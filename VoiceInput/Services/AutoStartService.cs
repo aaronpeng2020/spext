@@ -8,7 +8,7 @@ namespace VoiceInput.Services
 {
     public class AutoStartService
     {
-        private const string APP_NAME = "VoiceInput";
+        private const string APP_NAME = "SPEXT";
         private const string RUN_KEY = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
 
         public bool IsAutoStartEnabled()
