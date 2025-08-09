@@ -6,11 +6,11 @@ namespace VoiceInput.Services
 {
     public class SecureStorageService
     {
-        private const string CREDENTIAL_TARGET = "VoiceInput_APIKey";
-        private const string PROXY_CREDENTIAL_TARGET = "VoiceInput_Proxy";
-        private const string WHISPER_CREDENTIAL_TARGET = "VoiceInput_WhisperAPIKey";
-        private const string GPT_CREDENTIAL_TARGET = "VoiceInput_GPTAPIKey";
-        private const string TTS_CREDENTIAL_TARGET = "VoiceInput_TTSAPIKey";
+        private const string CREDENTIAL_TARGET = "SPEXT_APIKey";
+        private const string PROXY_CREDENTIAL_TARGET = "SPEXT_Proxy";
+        private const string WHISPER_CREDENTIAL_TARGET = "SPEXT_WhisperAPIKey";
+        private const string GPT_CREDENTIAL_TARGET = "SPEXT_GPTAPIKey";
+        private const string TTS_CREDENTIAL_TARGET = "SPEXT_TTSAPIKey";
 
         public void SaveApiKey(string apiKey)
         {
@@ -19,7 +19,7 @@ namespace VoiceInput.Services
                 using (var credential = new Credential())
                 {
                     credential.Target = CREDENTIAL_TARGET;
-                    credential.Username = "VoiceInput";
+                    credential.Username = "SPEXT";
                     credential.Password = apiKey;
                     credential.Type = CredentialType.Generic;
                     credential.PersistanceType = PersistanceType.LocalComputer;
@@ -39,6 +39,17 @@ namespace VoiceInput.Services
         {
             try
             {
+                // 先检查凭据是否存在
+                using (var checkCredential = new Credential { Target = CREDENTIAL_TARGET })
+                {
+                    if (!checkCredential.Exists())
+                    {
+                        LoggerService.Log("API密钥不存在于Windows凭据管理器");
+                        return null;
+                    }
+                }
+                
+                // 如果存在，尝试加载
                 using (var credential = new Credential())
                 {
                     credential.Target = CREDENTIAL_TARGET;
@@ -49,11 +60,16 @@ namespace VoiceInput.Services
                         LoggerService.Log("从Windows凭据管理器加载API密钥成功");
                         return credential.Password;
                     }
+                    else
+                    {
+                        LoggerService.Log("API密钥存在但内容为空");
+                    }
                 }
             }
             catch (Exception ex)
             {
-                LoggerService.Log($"加载API密钥失败: {ex.Message}");
+                LoggerService.Log($"加载API密钥时发生错误: {ex.Message}");
+                LoggerService.Log($"错误详情: {ex.ToString()}");
             }
 
             return null;
@@ -118,6 +134,17 @@ namespace VoiceInput.Services
         {
             try
             {
+                // 先检查凭据是否存在
+                using (var checkCredential = new Credential { Target = PROXY_CREDENTIAL_TARGET })
+                {
+                    if (!checkCredential.Exists())
+                    {
+                        LoggerService.Log("代理凭据不存在于Windows凭据管理器");
+                        return (null, null);
+                    }
+                }
+                
+                // 如果存在，尝试加载
                 using (var credential = new Credential())
                 {
                     credential.Target = PROXY_CREDENTIAL_TARGET;
@@ -128,11 +155,16 @@ namespace VoiceInput.Services
                         LoggerService.Log("从Windows凭据管理器加载代理凭据成功");
                         return (credential.Username, credential.Password);
                     }
+                    else
+                    {
+                        LoggerService.Log("代理凭据存在但内容为空");
+                    }
                 }
             }
             catch (Exception ex)
             {
-                LoggerService.Log($"加载代理凭据失败: {ex.Message}");
+                LoggerService.Log($"加载代理凭据时发生错误: {ex.Message}");
+                LoggerService.Log($"错误详情: {ex.ToString()}");
             }
 
             return (null, null);
@@ -162,7 +194,7 @@ namespace VoiceInput.Services
                 using (var credential = new Credential())
                 {
                     credential.Target = WHISPER_CREDENTIAL_TARGET;
-                    credential.Username = "VoiceInput_Whisper";
+                    credential.Username = "SPEXT_Whisper";
                     credential.Password = apiKey;
                     credential.Type = CredentialType.Generic;
                     credential.PersistanceType = PersistanceType.LocalComputer;
@@ -182,6 +214,17 @@ namespace VoiceInput.Services
         {
             try
             {
+                // 先检查凭据是否存在
+                using (var checkCredential = new Credential { Target = WHISPER_CREDENTIAL_TARGET })
+                {
+                    if (!checkCredential.Exists())
+                    {
+                        LoggerService.Log("Whisper API密钥不存在于Windows凭据管理器");
+                        return null;
+                    }
+                }
+                
+                // 如果存在，尝试加载
                 using (var credential = new Credential())
                 {
                     credential.Target = WHISPER_CREDENTIAL_TARGET;
@@ -192,11 +235,16 @@ namespace VoiceInput.Services
                         LoggerService.Log("从Windows凭据管理器加载Whisper API密钥成功");
                         return credential.Password;
                     }
+                    else
+                    {
+                        LoggerService.Log("Whisper API密钥存在但内容为空");
+                    }
                 }
             }
             catch (Exception ex)
             {
-                LoggerService.Log($"加载Whisper API密钥失败: {ex.Message}");
+                LoggerService.Log($"加载Whisper API密钥时发生错误: {ex.Message}");
+                LoggerService.Log($"错误详情: {ex.ToString()}");
             }
 
             return null;
@@ -241,7 +289,7 @@ namespace VoiceInput.Services
                 using (var credential = new Credential())
                 {
                     credential.Target = GPT_CREDENTIAL_TARGET;
-                    credential.Username = "VoiceInput_GPT";
+                    credential.Username = "SPEXT_GPT";
                     credential.Password = apiKey;
                     credential.Type = CredentialType.Generic;
                     credential.PersistanceType = PersistanceType.LocalComputer;
@@ -261,6 +309,17 @@ namespace VoiceInput.Services
         {
             try
             {
+                // 先检查凭据是否存在
+                using (var checkCredential = new Credential { Target = GPT_CREDENTIAL_TARGET })
+                {
+                    if (!checkCredential.Exists())
+                    {
+                        LoggerService.Log("GPT API密钥不存在于Windows凭据管理器");
+                        return null;
+                    }
+                }
+                
+                // 如果存在，尝试加载
                 using (var credential = new Credential())
                 {
                     credential.Target = GPT_CREDENTIAL_TARGET;
@@ -271,11 +330,16 @@ namespace VoiceInput.Services
                         LoggerService.Log("从Windows凭据管理器加载GPT API密钥成功");
                         return credential.Password;
                     }
+                    else
+                    {
+                        LoggerService.Log("GPT API密钥存在但内容为空");
+                    }
                 }
             }
             catch (Exception ex)
             {
-                LoggerService.Log($"加载GPT API密钥失败: {ex.Message}");
+                LoggerService.Log($"加载GPT API密钥时发生错误: {ex.Message}");
+                LoggerService.Log($"错误详情: {ex.ToString()}");
             }
 
             return null;
@@ -320,7 +384,7 @@ namespace VoiceInput.Services
                 using (var credential = new Credential())
                 {
                     credential.Target = TTS_CREDENTIAL_TARGET;
-                    credential.Username = "VoiceInput_TTS";
+                    credential.Username = "SPEXT_TTS";
                     credential.Password = apiKey;
                     credential.Type = CredentialType.Generic;
                     credential.PersistanceType = PersistanceType.LocalComputer;
@@ -340,6 +404,17 @@ namespace VoiceInput.Services
         {
             try
             {
+                // 先检查凭据是否存在
+                using (var checkCredential = new Credential { Target = TTS_CREDENTIAL_TARGET })
+                {
+                    if (!checkCredential.Exists())
+                    {
+                        LoggerService.Log("TTS API密钥不存在于Windows凭据管理器");
+                        return null;
+                    }
+                }
+                
+                // 如果存在，尝试加载
                 using (var credential = new Credential())
                 {
                     credential.Target = TTS_CREDENTIAL_TARGET;
@@ -350,11 +425,16 @@ namespace VoiceInput.Services
                         LoggerService.Log("从Windows凭据管理器加载TTS API密钥成功");
                         return credential.Password;
                     }
+                    else
+                    {
+                        LoggerService.Log("TTS API密钥存在但内容为空");
+                    }
                 }
             }
             catch (Exception ex)
             {
-                LoggerService.Log($"加载TTS API密钥失败: {ex.Message}");
+                LoggerService.Log($"加载TTS API密钥时发生错误: {ex.Message}");
+                LoggerService.Log($"错误详情: {ex.ToString()}");
             }
 
             return null;

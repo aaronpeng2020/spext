@@ -9,6 +9,10 @@
     <Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Resources\app.ico</ApplicationIcon>
+    <AssemblyName>SPEXT</AssemblyName>
+    <Product>SPEXT</Product>
+    <ProductName>SPEXT 语音输入法</ProductName>
+    <AssemblyTitle>SPEXT</AssemblyTitle>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">

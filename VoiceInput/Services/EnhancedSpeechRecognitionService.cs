@@ -74,7 +74,9 @@ namespace VoiceInput.Services
                 throw new ArgumentNullException(nameof(profile));
             }
 
-            if (string.IsNullOrEmpty(_configManager.ApiKey))
+            // 检查是否有可用的 API Key（主密钥或 Whisper 专用密钥）
+            var availableApiKey = _secureStorage.LoadWhisperApiKey() ?? _configManager.ApiKey;
+            if (string.IsNullOrEmpty(availableApiKey))
             {
                 _logger.Error("API密钥未配置");
                 throw new InvalidOperationException("API密钥未配置，请在设置中配置您的OpenAI API密钥");

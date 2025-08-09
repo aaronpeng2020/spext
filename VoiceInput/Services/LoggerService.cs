@@ -8,13 +8,13 @@ namespace VoiceInput.Services
     {
         private static readonly string LogDirectory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "VoiceInput",
+            "SPEXT",
             "Logs"
         );
         
         private static readonly string LogFilePath = Path.Combine(
             LogDirectory,
-            $"VoiceInput_{DateTime.Now:yyyyMMdd}.log"
+            $"spext_{DateTime.Now:yyyyMMdd}.log"
         );
         
         private static readonly object _lockObject = new object();

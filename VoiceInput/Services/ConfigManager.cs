@@ -174,7 +174,16 @@ namespace VoiceInput.Services
 
         private void LoadApiKey()
         {
+            // 优先加载主 API Key，如果不存在则尝试加载 Whisper API Key 作为后备
             _cachedApiKey = _secureStorage.LoadApiKey();
+            if (string.IsNullOrEmpty(_cachedApiKey))
+            {
+                _cachedApiKey = _secureStorage.LoadWhisperApiKey();
+                if (!string.IsNullOrEmpty(_cachedApiKey))
+                {
+                    LoggerService.Log("使用 Whisper API Key 作为主 API Key");
+                }
+            }
         }
 
         private void LoadProxyCredentials()
