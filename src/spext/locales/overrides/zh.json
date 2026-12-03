@@ -26,6 +26,10 @@
         "secureInputLabel": "安全输入",
         "verdictBlocked": "「安全输入」正在拦截按键事件——问题解决前，含普通按键的快捷键都无法使用。",
         "verdictSuspicious": "收到了修饰键事件，但没有收到按键事件——虽然「安全输入」显示为关闭，仍有程序在拦截按键。请在 GitHub 上反馈此问题。"
+      },
+      "recordingRetention": {
+        "title": "自动删除历史记录",
+        "description": "到期后整条历史（文字和录音）一起删除。SPEXT 默认不删文字；录音文件另按「录音文件保留」清理。"
       }
     }
   },

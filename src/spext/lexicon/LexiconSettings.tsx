@@ -1,4 +1,4 @@
-// 设置里的「词库」页：个人词库的词条和改正对的查看、搜索、增删改，从历史生成词库，导入导出。
+// 设置里的「词库」页：个人词库的词条和改正对的查看、搜索、增删改，从历史生成词库，从修改中学习（工作包 2），导入导出。
 // 后端见 src-tauri/src/spext/lexicon.rs，逻辑在 crates/spext-core/src/lexicon/；设计见 docs/m2.md。
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,9 +18,13 @@ import { Input } from "@/components/ui/Input";
 import { SettingContainer } from "@/components/ui/SettingContainer";
 import { SettingsGroup } from "@/components/ui/SettingsGroup";
 import { Switch } from "@/components/ui/Switch";
+import { ModeShortcut } from "@/spext/modes/ModeShortcut";
 
 /** 列表里一次最多显示几个词（搜索可以找到其余的）。 */
 const PAGE = 200;
+
+/** 和后端 spext::fix::BINDING_ID 一致。 */
+export const FIX_LAST_BINDING = "spext_fix_last";
 
 const errorText = (t: TFunction, code: string) => {
   const key = `spext.lexicon.errors.${code}`;
@@ -123,11 +127,107 @@ const TermRow: React.FC<{
   );
 };
 
+const STATUS_STYLE: Record<string, string> = {
+  replace: "bg-logo-primary/15 text-ink-1",
+  hint: "bg-mid-gray/15 text-ink-3",
+  contested: "bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  blocked: "bg-mid-gray/10 text-ink-3 line-through",
+};
+
+const PairStatusBadge: React.FC<{ pair: LexiconPair }> = ({ pair }) => {
+  const { t } = useTranslation();
+  // 「直接替换」还要看词频等条件（后端的 auto_replace），够了次数但没被提升的显示「只提示」
+  const status =
+    pair.status === "replace" && !pair.auto_replace ? "hint" : pair.status;
+  return (
+    <span
+      className={`text-xs px-1.5 py-0.5 rounded ${STATUS_STYLE[status] ?? ""}`}
+      title={t(`spext.lexicon.status.${status}Hint`)}
+    >
+      {t(`spext.lexicon.status.${status}`)}
+    </span>
+  );
+};
+
+/** 这一对是怎么学来的：改对、被否定的次数和句子；可以停用。 */
+const PairLearning: React.FC<{
+  pair: LexiconPair;
+  onDisable: (id: string, disabled: boolean) => void;
+}> = ({ pair, onDisable }) => {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const hasDetails =
+    pair.examples.length > 0 || pair.counter_examples.length > 0;
+  return (
+    <div className="mt-1 text-xs text-ink-3">
+      <div className="flex items-center gap-3">
+        {hasDetails && (
+          <button
+            type="button"
+            className="hover:text-logo-primary cursor-pointer"
+            onClick={() => setOpen(!open)}
+          >
+            {t(
+              open
+                ? "spext.lexicon.pairs.hideDetails"
+                : "spext.lexicon.pairs.details",
+            )}
+          </button>
+        )}
+        <label className="flex items-center gap-1">
+          <input
+            type="checkbox"
+            checked={pair.disabled}
+            onChange={(e) => onDisable(pair.id, e.target.checked)}
+          />
+          {t("spext.lexicon.pairs.disabled")}
+        </label>
+      </div>
+      {!open && pair.examples.length > 0 && (
+        <p className="mt-1 truncate">
+          {t("spext.lexicon.pairs.example", { text: pair.examples[0] })}
+        </p>
+      )}
+      {open && (
+        <div className="mt-1 space-y-1">
+          {pair.examples.length > 0 && (
+            <div>
+              <p>{t("spext.lexicon.pairs.examples", { count: pair.count })}</p>
+              <ul className="ms-3 list-disc">
+                {pair.examples.map((x, i) => (
+                  <li key={`e${i}`}>{x}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {pair.counter_examples.length > 0 && (
+            <div>
+              <p>
+                {t("spext.lexicon.pairs.counterExamples", {
+                  count: pair.rejected,
+                  right: pair.right,
+                  wrong: pair.wrong,
+                })}
+              </p>
+              <ul className="ms-3 list-disc">
+                {pair.counter_examples.map((x, i) => (
+                  <li key={`c${i}`}>{x}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
 const PairRow: React.FC<{
   pair: LexiconPair;
   onSave: (p: LexiconPair) => Promise<boolean>;
   onDelete: (id: string) => void;
-}> = ({ pair, onSave, onDelete }) => {
+  onDisable: (id: string, disabled: boolean) => void;
+}> = ({ pair, onSave, onDelete, onDisable }) => {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
   const [wrong, setWrong] = useState(pair.wrong);
@@ -170,26 +270,11 @@ const PairRow: React.FC<{
             <span className="text-ink-1">{pair.right}</span>
           </div>
         )}
-        <span
-          className={`text-xs px-1.5 py-0.5 rounded ${
-            pair.auto_replace
-              ? "bg-logo-primary/15 text-ink-1"
-              : "bg-mid-gray/15 text-ink-3"
-          }`}
-          title={t(
-            pair.auto_replace
-              ? "spext.lexicon.pairs.replaceHint"
-              : "spext.lexicon.pairs.hintOnlyHint",
-          )}
-        >
-          {t(
-            pair.auto_replace
-              ? "spext.lexicon.pairs.replace"
-              : "spext.lexicon.pairs.hintOnly",
-          )}
-        </span>
-        <span className="text-xs text-ink-3 w-14 text-end">
+        <PairStatusBadge pair={pair} />
+        <span className="text-xs text-ink-3 w-24 text-end">
           {t("spext.lexicon.pairs.count", { count: pair.count })}
+          {pair.rejected > 0 &&
+            ` · ${t("spext.lexicon.pairs.rejected", { count: pair.rejected })}`}
         </span>
         {editing ? (
           <>
@@ -240,11 +325,7 @@ const PairRow: React.FC<{
           {t(`spext.lexicon.pairSource.${pair.source}`)}
         </span>
       </label>
-      {pair.examples.length > 0 && (
-        <p className="mt-1 text-xs text-ink-3 truncate">
-          {t("spext.lexicon.pairs.example", { text: pair.examples[0] })}
-        </p>
-      )}
+      <PairLearning pair={pair} onDisable={onDisable} />
     </div>
   );
 };
@@ -439,6 +520,29 @@ export const LexiconSettingsPage: React.FC = () => {
           />
         </SettingContainer>
         <SettingContainer
+          title={t("spext.lexicon.learn.title")}
+          description={t("spext.lexicon.learn.description")}
+          grouped
+          layout="horizontal"
+        >
+          <Switch
+            checked={settings?.learn_from_edits ?? true}
+            onChange={(v) => void setSettings({ learn_from_edits: v })}
+            ariaLabel={t("spext.lexicon.learn.title")}
+          />
+        </SettingContainer>
+        <SettingContainer
+          title={t("spext.lexicon.fixLast.title")}
+          description={t("spext.lexicon.fixLast.description")}
+          grouped
+          layout="horizontal"
+        >
+          <ModeShortcut
+            modeId={FIX_LAST_BINDING}
+            modeName={t("spext.lexicon.fixLast.title")}
+          />
+        </SettingContainer>
+        <SettingContainer
           title={t("spext.lexicon.io.title")}
           description={t("spext.lexicon.io.description")}
           grouped
@@ -524,6 +628,9 @@ export const LexiconSettingsPage: React.FC = () => {
               )
             }
             onDelete={(id) => void run(commands.deleteLexiconPair(id))}
+            onDisable={(id, disabled) =>
+              void run(commands.setLexiconPairDisabled(id, disabled))
+            }
           />
         ))}
         {view && view.pairs.length === 0 && (

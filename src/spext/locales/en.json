@@ -310,7 +310,13 @@
       "hintOnlyHint": "Only suggested to the LLM, which decides from context",
       "count": "{{count}}×",
       "example": "Example: {{text}}",
-      "empty": "No corrections yet."
+      "empty": "No corrections yet.",
+      "rejected": "rejected {{count}}×",
+      "details": "How it was learned",
+      "hideDetails": "Hide",
+      "examples": "Corrected {{count}}×, recent sentences:",
+      "counterExamples": "Changed “{{right}}” back to “{{wrong}}” {{count}}×, recent sentences:",
+      "disabled": "Disabled"
     },
     "terms": {
       "title": "Words ({{count}})",
@@ -338,6 +344,89 @@
       "title": "jieba, pinyin",
       "description": "Word segmentation and pinyin for the personal lexicon",
       "details": "Segmentation uses jieba-rs and the jieba dictionary (both MIT; words with frequency below 5 removed). Pinyin uses the pinyin crate and pinyin-data readings (both MIT)."
+    },
+    "status": {
+      "replace": "Replace",
+      "replaceHint": "Replaced by the rules",
+      "hint": "Suggest",
+      "hintHint": "Only suggested to the LLM, which decides from context",
+      "contested": "By context",
+      "contestedHint": "You both made and reverted this fix: suggested only when the sentence looks like the ones you corrected",
+      "blocked": "Off",
+      "blockedHint": "Rejected at least as often as confirmed, or disabled by you: never suggested or replaced"
+    },
+    "learn": {
+      "title": "Learn from my edits",
+      "description": "When you edit an entry in History, use “Fix last dictation” or “Paste original”, SPEXT picks out homophone, near-homophone and English-term fixes and records them as corrections: 3 or more fixes are replaced directly; ones you change back are demoted to suggestions, and stop being suggested if you keep changing them back. Rewording and rewrites aren't learned. Stays on this device."
+    },
+    "fixLast": {
+      "title": "Fix last dictation",
+      "description": "Opens a small editor with the text you just dictated. Press Enter: when the cursor is surely still right after it, the text is replaced in place; otherwise the edited text only goes to the clipboard, so nothing of yours gets deleted. The edit is saved in History and learned from if the switch above is on."
+    }
+  },
+  "history": {
+    "search": "Search raw, corrected and edited text",
+    "range": {
+      "all": "All time",
+      "today": "Today",
+      "week": "Last 7 days",
+      "month": "Last 30 days"
+    },
+    "allModes": "All modes",
+    "editedOnly": "Edited only",
+    "matches": "{{count}} found",
+    "clearFilter": "Clear filters",
+    "noMatch": "No matching entries.",
+    "edit": "Edit",
+    "save": "Save",
+    "cancel": "Cancel",
+    "editHint": "⌘/Ctrl+Enter to save, Esc to cancel",
+    "saveFailed": "Couldn't save the edit",
+    "learned": "Learned: {{pairs}}",
+    "rejected": "Noted: don't change {{pairs}}",
+    "rewrite": "Too many changes: treated as a rewrite, not learned",
+    "versions": "Versions",
+    "hideVersions": "Hide",
+    "version": {
+      "raw": "Recognized",
+      "corrected": "Corrected",
+      "history": "Your edit",
+      "fixLast": "Your edit",
+      "pasteOriginal": "Pasted original"
+    },
+    "edited": {
+      "history": "Edited",
+      "fixLast": "Fixed",
+      "pasteOriginal": "Original pasted"
+    },
+    "restore": "Restore",
+    "restoreHint": "Drop your edit and undo what was learned from it",
+    "audioGone": "Recording deleted after the retention period",
+    "audioRetention": {
+      "title": "Keep Recordings",
+      "description": "Only the audio files are deleted when they expire; the text history stays searchable and editable. Starred entries and transcribed files are kept.",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days",
+      "forever": "Forever"
+    }
+  },
+  "fixLast": {
+    "title": "Fix last dictation",
+    "hintReplace": "Enter replaces it in place · Shift+Enter new line · Esc cancel",
+    "hintCopy": "Enter copies it ({{reason}}) · Esc cancel",
+    "reason": {
+      "no_recent_paste": "nothing dictated lately, editing the latest entry",
+      "too_old": "more than 2 minutes since it was typed",
+      "auto_submit": "auto-submit is on",
+      "no_keystrokes": "the paste method doesn't use keystrokes",
+      "unsupported": "text fields can't be read on this system",
+      "unreadable": "this app's text field can't be read",
+      "other_app": "a different app is in front",
+      "text_changed": "the text before the cursor has changed"
+    },
+    "notice": {
+      "title": "Edited Text Copied",
+      "explanation": "It couldn't be replaced safely in place, so the edited text is on the clipboard: paste it yourself. The edit is saved in History."
     }
   }
 }

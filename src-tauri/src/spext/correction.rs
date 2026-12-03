@@ -818,6 +818,250 @@ mod tests {
         }
     }
 
+    /// 学习闭环的模拟评测（M2 工作包 2，docs/m2.md「评测」）：从空的改正对开始（只有公共底子的历史统计），
+    /// 模拟用户把输错的训练句改对、把改错的反例改回去，走应用同一套学习代码（`spext_core::lexicon::learn`），
+    /// 每轮之后测工作包 1 的同音词用例。由 `eval/correction/learn.py` 调用，默认忽略。环境变量：
+    ///
+    /// - `SPEXT_EVAL_BACKEND`：`app`（内置 LLM，另需 `e2e_local_llm_eval` 的那几个变量）或 `none`（只有规则层和直接替换）
+    /// - `SPEXT_EVAL_LEARNING`：训练句（learning_cases.jsonl）；`SPEXT_EVAL_CASES`：测试用例（homophone_cases.jsonl）
+    /// - `SPEXT_EVAL_GENERAL`：可选，第 0 轮和第 3 轮再测的一般用例（cases.jsonl）
+    /// - `SPEXT_EVAL_LEXICON_BASE`：公共底子；`SPEXT_EVAL_OUT`：结果 jsonl；`SPEXT_EVAL_BUDGET_MS`：默认 1500（和应用一样）
+    #[test]
+    #[ignore]
+    fn e2e_learning_eval() {
+        use spext_core::lexicon::{harvest, index::LexiconIndex, learn, now_ms, store::Store};
+        use spext_core::rules::{self, RuleOptions};
+        use std::io::Write;
+        let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+        let jsonl = |p: String| -> Vec<serde_json::Value> {
+            std::fs::read_to_string(p)
+                .unwrap()
+                .lines()
+                .filter(|l| !l.trim().is_empty())
+                .map(|l| serde_json::from_str(l).unwrap())
+                .collect()
+        };
+        let use_llm = env("SPEXT_EVAL_BACKEND").as_deref() != Some("none");
+        let learning = jsonl(env("SPEXT_EVAL_LEARNING").expect("SPEXT_EVAL_LEARNING"));
+        let cases = jsonl(env("SPEXT_EVAL_CASES").expect("SPEXT_EVAL_CASES"));
+        let general = env("SPEXT_EVAL_GENERAL").map(jsonl).unwrap_or_default();
+        let base: serde_json::Value = env("SPEXT_EVAL_LEXICON_BASE")
+            .map(|p| serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap())
+            .unwrap_or(serde_json::json!({}));
+        let budget = Duration::from_millis(
+            env("SPEXT_EVAL_BUDGET_MS")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(super::DEFAULT_TIMEOUT_MS),
+        );
+        let mut out =
+            std::fs::File::create(env("SPEXT_EVAL_OUT").expect("SPEXT_EVAL_OUT")).unwrap();
+
+        let mut s = ready_settings();
+        if use_llm {
+            let server = env("SPEXT_LLAMA_SERVER").expect("SPEXT_LLAMA_SERVER");
+            let models = env("SPEXT_LLM_EVAL_MODELS_DIR").expect("SPEXT_LLM_EVAL_MODELS_DIR");
+            let model = env("SPEXT_LLM_EVAL_MODEL").unwrap_or_else(|| "qwen3.5-4b".into());
+            let gpu = env("SPEXT_LLM_EVAL_GPU").as_deref() != Some("0");
+            super::super::local_llm::install_for_eval(server.into(), models.into(), gpu);
+            super::super::local_llm::ensure_provider(&mut s);
+            s.post_process_provider_id = super::super::local_llm::PROVIDER_ID.into();
+            s.post_process_models
+                .insert(super::super::local_llm::PROVIDER_ID.into(), model.clone());
+            assert!(
+                super::super::llm::provider_ready(&s),
+                "model {model} not found"
+            );
+        }
+        let rules_text = correction_rules(&s).unwrap();
+
+        // 空的改正对 + 公共底子的历史统计（一个用了一阵的开发者用户）
+        let store = Store::open_in_memory().unwrap();
+        let history: Vec<String> = base["history"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|t| t.as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let idx0 = LexiconIndex::build(&store.snapshot().unwrap());
+        harvest::ingest(&store, &idx0, &history, now_ms()).unwrap();
+        harvest::promote(&store).unwrap();
+        let rebuild = |store: &Store| LexiconIndex::build(&store.snapshot().unwrap());
+        let mut idx = rebuild(&store);
+
+        // 应用的路径：规则层 → 直接替换 → 同音候选 → LLM（none 时到直接替换为止）
+        let process = |idx: &LexiconIndex, input: &str| -> serde_json::Value {
+            let rule_text = idx
+                .apply_replacements(&rules::apply(input, &RuleOptions::default()))
+                .0;
+            let context = PromptContext {
+                hints: idx.candidates(&rule_text, spext_core::lexicon::index::MAX_HINTS),
+            };
+            let hints: Vec<String> = context
+                .hints
+                .iter()
+                .map(|h| format!("{}→{}", h.original, h.suggestion))
+                .collect();
+            if !use_llm {
+                return serde_json::json!({"rule_text": rule_text, "text": rule_text, "hints": hints, "status": "none", "ms": 0});
+            }
+            let started = Instant::now();
+            let p = tauri::async_runtime::block_on(run(
+                &s,
+                &rule_text,
+                &rules_text,
+                &context,
+                budget,
+                request,
+            ));
+            let rec = p.spext_correction.unwrap();
+            serde_json::json!({
+                "rule_text": rule_text, "text": p.final_text, "hints": hints, "status": rec.status,
+                "ms": rec.latency_ms.unwrap_or(started.elapsed().as_millis() as u64),
+            })
+        };
+        let norm = |t: &str| -> String {
+            t.chars()
+                .filter(|c| c.is_alphanumeric())
+                .flat_map(char::to_lowercase)
+                .collect()
+        };
+        let mut emit = |v: serde_json::Value| {
+            writeln!(out, "{v}").unwrap();
+        };
+        let test = |phase: &str,
+                    idx: &LexiconIndex,
+                    set: &[serde_json::Value],
+                    emit: &mut dyn FnMut(serde_json::Value)| {
+            for c in set {
+                let mut r = process(idx, c["input"].as_str().unwrap());
+                r["phase"] = phase.into();
+                r["id"] = c["id"].clone();
+                emit(r);
+            }
+            eprintln!("{phase}: {} cases", set.len());
+        };
+        // 模拟用户：输出和期望不一样就改成期望，走学习
+        // `entry`：这句话在历史里的条目（同一条再改会先撤回上次学到的，所以每次说都是新条目）
+        let correct = |store: &Store,
+                       entry: &str,
+                       row: &serde_json::Value,
+                       r: &mut serde_json::Value|
+         -> bool {
+            let text = r["text"].as_str().unwrap().to_string();
+            let expected = row["expected"].as_str().unwrap();
+            let bad = row["must_not"]
+                .as_array()
+                .is_some_and(|m| m.iter().any(|w| text.contains(w.as_str().unwrap())));
+            if !bad && norm(&text) == norm(expected) {
+                r["edited"] = false.into();
+                return false;
+            }
+            let a = learn::analyze_in(store, r["rule_text"].as_str().unwrap(), &text, expected)
+                .unwrap();
+            let report = learn::apply(store, entry, &a).unwrap();
+            r["edited"] = true.into();
+            r["outcome"] = a.outcome.code().into();
+            r["learned"] = serde_json::json!(report.learned);
+            r["rejected"] = serde_json::json!(report.rejected);
+            true
+        };
+        let pairs = |store: &Store| -> serde_json::Value {
+            let list: Vec<serde_json::Value> = store
+                .list_pairs()
+                .unwrap()
+                .into_iter()
+                .map(|p| {
+                    let info = spext_core::lexicon::PairInfo {
+                        count: p.count,
+                        rejected: p.rejected,
+                        confirmed: p.confirmed,
+                        disabled: p.disabled,
+                        ..Default::default()
+                    };
+                    serde_json::json!({"wrong": p.wrong, "right": p.right, "count": p.count, "rejected": p.rejected,
+                        "status": format!("{:?}", spext_core::lexicon::pair_status(&info))})
+                })
+                .collect();
+            serde_json::json!(list)
+        };
+
+        if use_llm {
+            super::super::local_llm::stop_for_eval();
+        }
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            if use_llm {
+                let _ = process(&idx, "你好"); // 冷启动，不计
+            }
+            test("N0", &idx, &cases, &mut emit);
+            test("G0", &idx, &general, &mut emit);
+            for round in 1..=3u64 {
+                for row in learning
+                    .iter()
+                    .filter(|r| r["kind"] == "train" && r["round"] == round)
+                {
+                    let mut r = process(&idx, row["input"].as_str().unwrap());
+                    if correct(&store, row["id"].as_str().unwrap(), row, &mut r) {
+                        idx = rebuild(&store);
+                    }
+                    r["phase"] = format!("train{round}").into();
+                    r["id"] = row["id"].clone();
+                    emit(r);
+                }
+                test(&format!("N{round}"), &idx, &cases, &mut emit);
+                emit(serde_json::json!({"phase": format!("pairs{round}"), "pairs": pairs(&store)}));
+            }
+            test("G3", &idx, &general, &mut emit);
+            for round in 1..=2u64 {
+                for row in learning
+                    .iter()
+                    .filter(|r| r["kind"] == "reject" && r["round"] == round)
+                {
+                    let mut r = process(&idx, row["input"].as_str().unwrap());
+                    if correct(&store, row["id"].as_str().unwrap(), row, &mut r) {
+                        idx = rebuild(&store);
+                    }
+                    r["phase"] = format!("reject{round}").into();
+                    r["id"] = row["id"].clone();
+                    emit(r);
+                }
+                test(&format!("R{round}"), &idx, &cases, &mut emit);
+                emit(
+                    serde_json::json!({"phase": format!("pairsR{round}"), "pairs": pairs(&store)}),
+                );
+            }
+            // 收敛：再说一遍第 1 轮的训练句（改错的照样改对），再说一遍第 1 轮的反例句（改错的照样改回）
+            for (kind, phase, test_phase) in [
+                ("train", "again_train", "C4"),
+                ("reject", "again_reject", "R3"),
+            ] {
+                for row in learning
+                    .iter()
+                    .filter(|r| r["kind"] == kind && r["round"] == 1)
+                {
+                    let entry = format!("{}-again", row["id"].as_str().unwrap());
+                    let mut r = process(&idx, row["input"].as_str().unwrap());
+                    if correct(&store, &entry, row, &mut r) {
+                        idx = rebuild(&store);
+                    }
+                    r["phase"] = phase.into();
+                    r["id"] = entry.into();
+                    emit(r);
+                }
+                test(test_phase, &idx, &cases, &mut emit);
+            }
+            emit(serde_json::json!({"phase": "pairsEnd", "pairs": pairs(&store)}));
+            test("GEnd", &idx, &general, &mut emit);
+        }));
+        if use_llm {
+            super::super::local_llm::stop_for_eval();
+        }
+        if let Err(e) = result {
+            std::panic::resume_unwind(e);
+        }
+    }
+
     #[test]
     fn timeout_is_clamped() {
         assert_eq!(clamp_timeout(0), MIN_TIMEOUT_MS);

@@ -40,6 +40,17 @@ pub struct ExportPair {
     pub confirmed: bool,
     #[serde(default)]
     pub examples: Vec<String>,
+    /// 被否定的次数（工作包 2）
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub rejected: u64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub disabled: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub counter_examples: Vec<String>,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 fn one() -> u64 {
@@ -86,6 +97,9 @@ pub fn export(store: &Store) -> Result<Export> {
                 count: p.count,
                 confirmed: p.confirmed,
                 examples: p.examples,
+                rejected: p.rejected,
+                disabled: p.disabled,
+                counter_examples: p.counter_examples,
             })
             .collect(),
     })
@@ -104,7 +118,8 @@ pub fn export_text(store: &Store) -> Result<String> {
     }
     if !e.corrections.is_empty() {
         out.push_str("\n# 改正对：左边常被错识别成右边\n");
-        for p in e.corrections {
+        // 只有否定的改正对（次数 0）不写：文本格式表达不了「这一对是错的」
+        for p in e.corrections.iter().filter(|p| p.count > 0) {
             out.push_str(&format!("{} -> {}\n", p.wrong, p.right));
         }
     }
@@ -129,18 +144,36 @@ fn import_parsed(store: &Store, e: Export) -> Result<ImportSummary> {
         }
     }
     for p in e.corrections {
-        let first = p.examples.first().map(String::as_str);
-        match store.add_pair(
-            &p.wrong,
-            &p.right,
-            PairSource::Import,
-            p.confirmed,
-            p.count.max(1),
-            first,
-        ) {
+        // 只有否定的改正对：不让对词进词库，次数保持 0
+        let negative_only = p.count == 0 && p.rejected > 0;
+        let added = if negative_only {
+            store
+                .learned_pair(&p.wrong, &p.right, false)
+                .map(|id| id.unwrap_or_default())
+        } else {
+            let first = p.examples.first().map(String::as_str);
+            store.add_pair(
+                &p.wrong,
+                &p.right,
+                PairSource::Import,
+                p.confirmed,
+                p.count.max(1),
+                first,
+            )
+        };
+        match added {
+            Ok(id) if id.is_empty() => s.skipped += 1,
             Ok(id) => {
-                for ex in p.examples.iter().skip(1) {
-                    store.add_pair_count(&id, 0, Some(ex))?;
+                let skip = usize::from(!negative_only);
+                for ex in p.examples.iter().skip(skip) {
+                    store.add_example(&id, Some(ex), false)?;
+                }
+                for ex in &p.counter_examples {
+                    store.add_example(&id, Some(ex), true)?;
+                }
+                store.bump_pair(&id, 0, p.rejected as i64)?;
+                if p.disabled {
+                    store.set_pair_disabled(&id, true)?;
                 }
                 s.corrections += 1;
             }
@@ -178,6 +211,9 @@ pub fn import(store: &Store, content: &str) -> Result<ImportSummary> {
                 count: 1,
                 confirmed: false,
                 examples: Vec::new(),
+                rejected: 0,
+                disabled: false,
+                counter_examples: Vec::new(),
             }),
             None => e.terms.push(ExportTerm {
                 term: line.into(),
@@ -225,6 +261,37 @@ mod tests {
         // 再导入一次：词不重复、使用次数不翻倍
         import(&b, &json).unwrap();
         assert_eq!(b.list_terms().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn rejections_and_negative_pairs_round_trip() {
+        let a = Store::open_in_memory().unwrap();
+        let id = a
+            .add_pair(
+                "登陆",
+                "登录",
+                PairSource::Manual,
+                false,
+                2,
+                Some("登陆以后跳到首页"),
+            )
+            .unwrap();
+        a.bump_pair(&id, 0, 1).unwrap();
+        a.add_example(&id, Some("台风在广东登陆"), true).unwrap();
+        let neg = a.learned_pair("会画", "会话", false).unwrap().unwrap();
+        a.bump_pair(&neg, 0, 2).unwrap();
+        a.set_pair_disabled(&neg, true).unwrap();
+        let json = export_json(&a).unwrap();
+        assert!(!export_text(&a).unwrap().contains("会画"));
+        let b = Store::open_in_memory().unwrap();
+        import(&b, &json).unwrap();
+        let pairs = b.list_pairs().unwrap();
+        let p = pairs.iter().find(|p| p.wrong == "登陆").unwrap();
+        assert_eq!((p.count, p.rejected), (2, 1));
+        assert_eq!(p.counter_examples, vec!["台风在广东登陆"]);
+        let n = pairs.iter().find(|p| p.wrong == "会画").unwrap();
+        assert_eq!((n.count, n.rejected, n.disabled), (0, 2, true));
+        assert!(b.term_id("会话").unwrap().is_none());
     }
 
     #[test]

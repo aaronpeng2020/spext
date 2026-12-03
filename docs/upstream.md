@@ -238,6 +238,29 @@ SPEXT 的代码在 `src-tauri/src/spext/{modes,hotkeys,llm,history}.rs`、`src/s
 - 上游改了 `transcription_history` 表（`id`、`transcription_text`、`post_processed_text` 三列），`spext::lexicon::read_history_since` 跟着改。
 - 上游改了 `custom_words` 的存法，`spext::lexicon` 里并入索引的那段跟着改。
 
+### 从修改中学习、历史长期保留（M2 工作包 2）
+
+逻辑在 `crates/spext-core/src/lexicon/learn.rs`（对齐、分类、哪一层、写进词库）、`src-tauri/src/spext/`（`entries.rs` 改后文本和历史页查询、`learning.rs`、`retention.rs` 保留设置和录音清理、`fix.rs`「修正上一句」、`ax.rs` macOS 读输入框）、`src/spext/history/`、`src/spext/fix/`。改后的文本存在 `history.db` 里 SPEXT 自己的表 `spext_entry_edits`，Handy 的历史表一列不改。设计见 [m2.md](m2.md)。上游文件里的调用点：
+
+| 文件 | 改动 | 原因 |
+|------|------|------|
+| `src-tauri/src/lib.rs` | `initialize_core_logic` 里 `spext::retention::init(app_handle)`；命令列表加 `spext::entries::*`（3 个）、`spext::retention::*`（2 个）、`spext::fix::*`（3 个）、`spext::lexicon::set_lexicon_pair_disabled` | 升级用户的保留设置迁移一次、清理过期录音；历史页、录音保留、「修正上一句」、停用改正对 |
+| `src-tauri/src/notices.rs` | `NoticeCode` 加 `FixLastCopied`（警告级），托盘标题取 `spext::fix::tray_title` | 「修正上一句」不能在原处替换时提示「改后的文字已复制」 |
+| `src-tauri/capabilities/default.json` | `windows` 加 `spext_fix` | 「修正上一句」的编辑框窗口要调命令 |
+| `src/components/settings/history/HistorySettings.tsx` | 取一页换成 `commands.getSpextHistoryPage`（带筛选，另外带回改后文本、录音在不在）；加 `HistoryToolbar`；显示和复制的文本换成 `displayText`（改后 > 校正后 > 原文）；每条加编辑按钮、`HistoryEditor`、`HistoryVersions`；录音被清理了的不显示播放器、「重新转写」置灰；有筛选时新条目不插进列表；监听 `spext-history-edited` 刷新 | 搜索筛选、编辑、录音按期限清理 |
+| `src/components/settings/advanced/AdvancedSettings.tsx` | 历史分组加 `AudioRetentionSetting` | 录音文件保留天数 |
+| `src/lib/notices.ts` | `FixLastCopied` 的标题和说明（文字在 `src/spext/locales/`） | 同上 |
+| `vite.config.ts` | `rollupOptions.input` 加 `spext_fix` | 编辑框是单独的页面 |
+| `src/bindings.ts` | 重新生成（调试版 `handy --list-models`） | tauri-specta 生成 |
+
+默认值：全新安装 `recording_retention_period = Never`（`spext::defaults` 里调 `retention::apply_new_install_default`）；「修正上一句」的默认快捷键由 `spext::undo::add_default_binding` 一起加（已有调用点）；粘贴后记下文本由 `spext::undo::remember` 转给 `spext::fix::remember`（已有调用点）。「自动删除录音」在中英文界面改叫「自动删除历史记录」（`src/spext/locales/overrides/`），因为 Handy 删的是整条记录。
+
+合并上游时重点看：
+- 上游改了 `get_history_entries` 或 `HistoryEntry` 的字段，`spext::entries::page_in` 的查询和 `map_row` 跟着改（它直接读 `transcription_history`）。
+- 上游改了 `HistorySettings.tsx` 的分页、条目组件，上面几处调用点重新接。
+- 上游改了保留设置的含义（`recording_retention_period`、`history_limit`、`cleanup_*`），`spext::retention` 的迁移条件跟着看。
+- 上游改了 `NoticeCode` 或 `notices.ts` 的结构，`FixLastCopied` 跟着改。
+
 ### 切断上游的发布通道
 
 | 文件 | 改动 | 原因 |

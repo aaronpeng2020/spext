@@ -19,20 +19,24 @@ SPEXT v2 是开源 AI 输入助手。桌面端 Fork 自 [Handy](https://github.c
 
 ```
 src/                  前端（React + TS + Tailwind，i18n 在 src/i18n/locales/）
-  spext/              SPEXT 自己的前端代码：品牌常量、换名、模式、校正设置、自己的界面文字（locales/）
+  spext/              SPEXT 自己的前端代码：品牌常量、换名、模式、校正设置、词库、历史页的搜索和编辑（history/）、
+                      「修正上一句」的编辑框（fix/，单独的窗口页面）、自己的界面文字（locales/）
 src-tauri/            Rust 后端和 Tauri 配置（tauri.conf.json）
   src/managers/       音频、模型、转写、历史等核心逻辑
   src/commands/       给前端调用的 Tauri 命令
-  src/spext/          SPEXT 自己的 Rust 代码：品牌常量、开关、新安装默认值、下载镜像、模式、校正接入、撤销、本机内置 LLM、个人词库
+  src/spext/          SPEXT 自己的 Rust 代码：品牌常量、开关、新安装默认值、下载镜像、模式、校正接入、撤销、本机内置 LLM、个人词库、
+                      历史页查询和改后文本（entries）、从修改中学习（learning）、历史保留和录音清理（retention）、「修正上一句」（fix、ax）
   resources/spext-llm/  随应用分发的 llama-server（不入库，由 crates/spext-llm/build-llama-server.* 编译生成）
 tests/                Playwright 端到端测试
 scripts/              上游的辅助脚本
 .github/workflows/    spext-ci.yml（macOS + Windows）是我们的；其余是上游的 Linux 检查
 crates/spext-core/    SPEXT 的共享核心库（纯 Rust，不依赖 Tauri）：校正的规则层、提示词组装、输出检查、撤销、
-                      个人词库（src/lexicon/：SQLite 存储、拼音、同音候选、直接替换、热词、从历史统计；data/ 是裁过的 jieba 词典）
+                      个人词库（src/lexicon/：SQLite 存储、拼音、同音候选、直接替换、热词、从历史统计、从用户的修改中学习 learn.rs；
+                      data/ 是裁过的 jieba 词典）
 crates/spext-llm/     本机内置 LLM（不依赖 Tauri）：模型目录、按硬件推荐、启动和守护 llama-server；编译 llama-server 的脚本
 docs/                 SPEXT 的文档（PLAN.md、phase0/、m1.md、m2.md、upstream.md）
-eval/                 SPEXT 的评测脚本（音频和模型不入库）；eval/correction/ 是 LLM 校正的文本测试集（含同音词用例和模拟词库）；
+eval/                 SPEXT 的评测脚本（音频和模型不入库）；eval/correction/ 是 LLM 校正的文本测试集（含同音词用例、模拟词库、
+                      学习闭环的训练句 learning_cases.jsonl）；
                       eval/hotword_score.py 是热词实验的算分
 prototypes/           SPEXT 阶段 0 的原型
 ```
@@ -68,6 +72,8 @@ python3 eval/correction/run.py --backend app --models-dir <放 GGUF 的目录> -
 python3 eval/correction/run.py --backend none --tag rules-only   # 校正评测（见 eval/correction/README.md）
 python3 eval/correction/run.py --backend app --models-dir <目录> --cases homophone_cases.jsonl \
     --lexicon hints --lexicon-base lexicon_base.json --tag <名字>   # 同音词评测：--lexicon off|hints|rules 对应 M1 / 只提示 / 提示 + 直接替换
+python3 eval/correction/learn.py --backend app --models-dir <目录> --tag learn-4b   # 学习闭环的模拟评测（--backend none 不用 LLM）
+cd src-tauri && cargo test --release history_page_speed -- --ignored --nocapture   # 5 万条历史时一页的查询时间
 cd src-tauri && cargo clippy     # Rust lint
 ```
 

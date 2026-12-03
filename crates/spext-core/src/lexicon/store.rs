@@ -101,6 +101,18 @@ const MIGRATIONS: &[&str] = &[
         docs INTEGER NOT NULL,
         last_seen INTEGER NOT NULL
      );",
+    // 2：M2 工作包 2（从用户的修改中学习）
+    "ALTER TABLE corrections ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0;
+     ALTER TABLE correction_counts ADD COLUMN rejected INTEGER NOT NULL DEFAULT 0;
+     ALTER TABLE correction_examples ADD COLUMN negative INTEGER NOT NULL DEFAULT 0;
+     CREATE TABLE learn_events (
+        id TEXT PRIMARY KEY,
+        entry TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        target TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+     );
+     CREATE INDEX learn_events_entry ON learn_events (entry);",
 ];
 
 /// 界面上的一个词条。
@@ -127,9 +139,58 @@ pub struct PairRow {
     pub source: PairSource,
     pub confirmed: bool,
     pub count: u64,
+    /// 被否定的次数（各设备之和）
+    pub rejected: u64,
+    pub disabled: bool,
+    /// 改对时的句子，新的在前
     pub examples: Vec<String>,
+    /// 被否定时的句子，新的在前
+    pub counter_examples: Vec<String>,
     pub created_at: i64,
     pub updated_at: i64,
+}
+
+/// 按「错词、对词」查到的改正对（包括删掉的）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PairState {
+    pub id: String,
+    pub deleted: bool,
+    pub count: u64,
+    pub rejected: u64,
+}
+
+/// 每条历史学到了什么（[`super::learn`] 撤回时用）。只在本机，不同步。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EventKind {
+    /// 改正对次数 +1（target 是改正对 id）
+    Confirm,
+    /// 改正对被否定 +1（target 是改正对 id）
+    Reject,
+    /// 词条使用次数 +1（target 是词条 id）
+    Use,
+    /// 加了一条上下文样例（target 是样例 id）
+    Example,
+}
+
+impl EventKind {
+    fn code(self) -> &'static str {
+        match self {
+            Self::Confirm => "confirm",
+            Self::Reject => "reject",
+            Self::Use => "use",
+            Self::Example => "example",
+        }
+    }
+
+    fn from_code(s: &str) -> Option<Self> {
+        Some(match s {
+            "confirm" => Self::Confirm,
+            "reject" => Self::Reject,
+            "use" => Self::Use,
+            "example" => Self::Example,
+            _ => return None,
+        })
+    }
 }
 
 /// 历史统计的中间结果。
@@ -423,29 +484,186 @@ impl Store {
 
     /// 这台设备上这个改正对又发生了 `n` 次，可附一条上下文样例。
     pub fn add_pair_count(&self, id: &str, n: u64, context: Option<&str>) -> Result<()> {
-        let now = now_ms();
-        if n > 0 {
-            self.conn.execute(
-                "INSERT INTO correction_counts (pair_id, device_id, count, updated_at) VALUES (?1, ?2, ?3, ?4)
-                 ON CONFLICT(pair_id, device_id) DO UPDATE SET count = count + excluded.count, updated_at = excluded.updated_at",
-                params![id, self.device, n as i64, now],
-            )?;
-        }
-        if let Some(ctx) = context.map(str::trim).filter(|c| !c.is_empty()) {
-            self.conn.execute(
-                "INSERT INTO correction_examples (id, pair_id, context, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4)",
-                params![new_id(), id, ctx, now],
-            )?;
-            // 只留最近的几条
-            self.conn.execute(
-                "UPDATE correction_examples SET deleted = 1, updated_at = ?3
-                 WHERE pair_id = ?1 AND deleted = 0 AND id NOT IN (
-                    SELECT id FROM correction_examples WHERE pair_id = ?1 AND deleted = 0
-                    ORDER BY created_at DESC, id DESC LIMIT ?2)",
-                params![id, MAX_EXAMPLES as i64, now],
-            )?;
-        }
+        self.bump_pair(id, n as i64, 0)?;
+        self.add_example(id, context, false)?;
         Ok(())
+    }
+
+    /// 这台设备上这个改正对的次数、被否定次数各加多少（可以是负的，撤回时用；不会减到 0 以下）。
+    pub fn bump_pair(&self, id: &str, count: i64, rejected: i64) -> Result<()> {
+        if count == 0 && rejected == 0 {
+            return Ok(());
+        }
+        self.conn.execute(
+            "INSERT INTO correction_counts (pair_id, device_id, count, rejected, updated_at)
+             VALUES (?1, ?2, MAX(?3, 0), MAX(?4, 0), ?5)
+             ON CONFLICT(pair_id, device_id) DO UPDATE SET
+                count = MAX(count + ?3, 0), rejected = MAX(rejected + ?4, 0), updated_at = ?5",
+            params![id, self.device, count, rejected, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    /// 加一条上下文样例（`negative`：被否定时的句子）。正例、反例各只留最近 [`MAX_EXAMPLES`] 条。
+    /// 返回样例的 id（没加时为 `None`）。
+    pub fn add_example(
+        &self,
+        pair_id: &str,
+        context: Option<&str>,
+        negative: bool,
+    ) -> Result<Option<String>> {
+        let Some(ctx) = context.map(str::trim).filter(|c| !c.is_empty()) else {
+            return Ok(None);
+        };
+        let now = now_ms();
+        let id = new_id();
+        self.conn.execute(
+            "INSERT INTO correction_examples (id, pair_id, context, created_at, updated_at, negative)
+             VALUES (?1, ?2, ?3, ?4, ?4, ?5)",
+            params![id, pair_id, ctx, now, negative as i64],
+        )?;
+        self.conn.execute(
+            "UPDATE correction_examples SET deleted = 1, updated_at = ?3
+             WHERE pair_id = ?1 AND deleted = 0 AND negative = ?4 AND id NOT IN (
+                SELECT id FROM correction_examples WHERE pair_id = ?1 AND deleted = 0 AND negative = ?4
+                ORDER BY created_at DESC, id DESC LIMIT ?2)",
+            params![pair_id, MAX_EXAMPLES as i64, now, negative as i64],
+        )?;
+        Ok(Some(id))
+    }
+
+    /// 删掉（打删除标记）一条上下文样例。
+    pub fn delete_example(&self, id: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE correction_examples SET deleted = 1, updated_at = ?2 WHERE id = ?1 AND deleted = 0",
+            params![id, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    /// 按错词、对词（归一后比较）找改正对，删掉的也返回。
+    pub fn pair_state(&self, wrong: &str, right: &str) -> Result<Option<PairState>> {
+        let (wk, rk) = (match_key(&clean_term(wrong)), match_key(&clean_term(right)));
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT c.id, c.deleted,
+                    COALESCE((SELECT SUM(n.count) FROM correction_counts n WHERE n.pair_id = c.id), 0),
+                    COALESCE((SELECT SUM(n.rejected) FROM correction_counts n WHERE n.pair_id = c.id), 0)
+                 FROM corrections c WHERE c.wrong_key = ?1 AND c.right_key = ?2",
+                params![wk, rk],
+                |r| {
+                    Ok(PairState {
+                        id: r.get(0)?,
+                        deleted: r.get::<_, i64>(1)? != 0,
+                        count: r.get::<_, i64>(2)?.max(0) as u64,
+                        rejected: r.get::<_, i64>(3)?.max(0) as u64,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    /// 学习用：找到或新建一个「学到的」改正对（次数先不加）。用户删过的（有墓碑）不加回来，返回 `None`。
+    /// `with_term`：对词同时进词库（学到的改正）；只有否定的改正对不加（对词其实是错的）。
+    pub fn learned_pair(
+        &self,
+        wrong: &str,
+        right: &str,
+        with_term: bool,
+    ) -> Result<Option<String>> {
+        let wrong = Self::validate_term(wrong)?;
+        let right = Self::validate_term(right)?;
+        let (wk, rk) = (match_key(&wrong), match_key(&right));
+        if wk == rk {
+            return Err(Error::Invalid("same"));
+        }
+        let id = match self.pair_state(&wrong, &right)? {
+            Some(p) if p.deleted => return Ok(None),
+            Some(p) => p.id,
+            None => {
+                let id = new_id();
+                let now = now_ms();
+                self.conn.execute(
+                    "INSERT INTO corrections (id, wrong, right, wrong_key, right_key, pinyin_key, source, confirmed, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'learned', 0, ?7, ?7)",
+                    params![id, wrong, right, wk, rk, pinyin::display(&wrong), now],
+                )?;
+                id
+            }
+        };
+        if with_term {
+            self.add_term(&right, Source::Correction)?;
+        }
+        Ok(Some(id))
+    }
+
+    /// 停用 / 启用一个改正对。
+    pub fn set_pair_disabled(&self, id: &str, disabled: bool) -> Result<()> {
+        self.conn.execute(
+            "UPDATE corrections SET disabled = ?2, updated_at = ?3 WHERE id = ?1",
+            params![id, disabled as i64, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    /// 词库里（没删的）这个写法的词条 id。
+    pub fn term_id(&self, term: &str) -> Result<Option<String>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT id FROM lexicon WHERE term_key = ?1 AND deleted = 0",
+                [match_key(&clean_term(term))],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
+    /// 撤回一次使用（不会减到 0 以下）。
+    pub fn unbump_usage(&self, id: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE lexicon_usage SET uses = MAX(uses - 1, 0), updated_at = ?3 WHERE term_id = ?1 AND device_id = ?2",
+            params![id, self.device, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    // -----------------------------------------------------------------------
+    // 学习的记账（本机）
+    // -----------------------------------------------------------------------
+
+    pub fn record_event(&self, entry: &str, kind: EventKind, target: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO learn_events (id, entry, kind, target, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![new_id(), entry, kind.code(), target, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    /// 取出并删掉这条历史的全部记账。
+    pub fn take_events(&self, entry: &str) -> Result<Vec<(EventKind, String)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT kind, target FROM learn_events WHERE entry = ?1 ORDER BY created_at, id",
+        )?;
+        let rows = stmt
+            .query_map([entry], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        self.conn
+            .execute("DELETE FROM learn_events WHERE entry = ?1", [entry])?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(k, t)| EventKind::from_code(&k).map(|k| (k, t)))
+            .collect())
+    }
+
+    /// 一组写操作放进一个事务（学习一条修改要改好几张表）。
+    pub fn transaction<T>(&self, f: impl FnOnce(&Self) -> Result<T>) -> Result<T> {
+        let tx = self.conn.unchecked_transaction()?;
+        let out = f(self)?;
+        tx.commit()?;
+        Ok(out)
     }
 
     pub fn update_pair(&self, id: &str, wrong: &str, right: &str, confirmed: bool) -> Result<()> {
@@ -483,10 +701,13 @@ impl Store {
         Ok(())
     }
 
+    /// 改正对列表（新改的在前）。学到的改正对撤回后次数、否定都是 0 的不列出（等于没学过）。
     pub fn list_pairs(&self) -> Result<Vec<PairRow>> {
         let mut stmt = self.conn.prepare(
             "SELECT c.id, c.wrong, c.right, c.pinyin_key, c.source, c.confirmed, c.created_at, c.updated_at,
-                    COALESCE((SELECT SUM(n.count) FROM correction_counts n WHERE n.pair_id = c.id), 0)
+                    COALESCE((SELECT SUM(n.count) FROM correction_counts n WHERE n.pair_id = c.id), 0),
+                    COALESCE((SELECT SUM(n.rejected) FROM correction_counts n WHERE n.pair_id = c.id), 0),
+                    c.disabled
              FROM corrections c WHERE c.deleted = 0 ORDER BY c.updated_at DESC",
         )?;
         let mut rows = stmt
@@ -501,17 +722,29 @@ impl Store {
                     created_at: r.get(6)?,
                     updated_at: r.get(7)?,
                     count: r.get::<_, i64>(8)?.max(0) as u64,
+                    rejected: r.get::<_, i64>(9)?.max(0) as u64,
+                    disabled: r.get::<_, i64>(10)? != 0,
                     examples: Vec::new(),
+                    counter_examples: Vec::new(),
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
+        rows.retain(|p| !(p.source == PairSource::Learned && p.count == 0 && p.rejected == 0));
         let mut ex = self.conn.prepare(
-            "SELECT context FROM correction_examples WHERE pair_id = ?1 AND deleted = 0 ORDER BY created_at DESC",
+            "SELECT context, negative FROM correction_examples WHERE pair_id = ?1 AND deleted = 0
+             ORDER BY created_at DESC, id DESC",
         )?;
         for row in &mut rows {
-            row.examples = ex
-                .query_map([&row.id], |r| r.get(0))?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
+            for item in ex.query_map([&row.id], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? != 0))
+            })? {
+                let (ctx, negative) = item?;
+                if negative {
+                    row.counter_examples.push(ctx);
+                } else {
+                    row.examples.push(ctx);
+                }
+            }
         }
         Ok(rows)
     }
@@ -544,6 +777,10 @@ impl Store {
                 count: p.count,
                 confirmed: p.confirmed,
                 source: p.source,
+                rejected: p.rejected,
+                disabled: p.disabled,
+                examples: p.examples,
+                counter_examples: p.counter_examples,
             })
             .collect();
         let topic = self.history_terms()?.into_iter().map(|h| h.term).collect();

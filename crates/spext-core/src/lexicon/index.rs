@@ -212,6 +212,71 @@ struct PairEntry {
     promoted: bool,
 }
 
+/// 改正对被否定之后的状态（docs/m2.md「否定之后怎么降级」）。直接替换另外还要满足
+/// 工作包 1 的条件（错词不是常用词、读音唯一……），见 [`LexiconIndex::is_promoted`]。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PairStatus {
+    /// 次数够、没被否定（或改对的次数远多于被否定的）：可以直接替换
+    Replace,
+    /// 只提示
+    Hint,
+    /// 有争议：这句话更像以前改对的句子时才提示
+    Contested,
+    /// 不再提示（被否定得多、或用户停用了）；同一对的同音候选也不给
+    Blocked,
+}
+
+/// 一个改正对按次数、否定次数、「总是替换」、停用算出的状态。
+pub fn pair_status(p: &PairInfo) -> PairStatus {
+    let (c, r) = (p.count, p.rejected);
+    if p.disabled {
+        return PairStatus::Blocked;
+    }
+    if c == 0 {
+        // 只有否定的改正对（LLM 改错时建的）：压住同一对的同音候选
+        return match r {
+            0 => PairStatus::Blocked,
+            1 => PairStatus::Contested,
+            _ => PairStatus::Blocked,
+        };
+    }
+    if r >= c.max(2) {
+        return PairStatus::Blocked;
+    }
+    let replace = if r == 0 {
+        c >= PROMOTE_MIN_COUNT || p.confirmed
+    } else {
+        c >= PROMOTE_MIN_COUNT * (1 + r)
+    };
+    match (replace, r) {
+        (true, _) => PairStatus::Replace,
+        (false, 0) => PairStatus::Hint,
+        (false, _) => PairStatus::Contested,
+    }
+}
+
+/// 有争议的改正对：改对时、被否定时的句子里的词（归一化，不含这一对本身）。
+#[derive(Debug, Clone, Default)]
+struct Contest {
+    count: u64,
+    rejected: u64,
+    examples: Vec<HashSet<String>>,
+    counter: Vec<HashSet<String>>,
+}
+
+/// 一句话里两字以上的词（jieba 分词，归一化写法）。
+fn content_words(text: &str) -> HashSet<String> {
+    dict::get()
+        .jieba()
+        .cut(text, true)
+        .into_iter()
+        .filter(|t| {
+            t.word.chars().count() >= 2 && t.word.chars().any(|c| c.is_alphanumeric() || is_han(c))
+        })
+        .map(|t| match_key(t.word))
+        .collect()
+}
+
 /// 读音关系。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Relation {
@@ -241,6 +306,8 @@ pub struct Candidate {
     pub corrected: u64,
     /// 原文本身是常用词（词典词频 ≥ COMMON_FREQ，例如「借口」「推力」）：提示里要告诉 LLM
     pub original_common: bool,
+    /// 用户把「候选」改回「原文」过几次（这一对被否定的次数）
+    pub rejected: u64,
     pub score: f64,
 }
 
@@ -260,6 +327,10 @@ pub struct LexiconIndex {
     pairs_by_first: HashMap<Key, Vec<usize>>,
     /// 说话人常说的话题词（词库的词 + 历史里出现过的不太常用的词），归一化后的写法
     topic: HashSet<String>,
+    /// 不再提示的（错词, 对词），归一化后的写法
+    blocked: HashSet<(String, String)>,
+    /// 有争议的（错词, 对词）
+    contested: HashMap<(String, String), Contest>,
 }
 
 /// 一句里最多给 LLM 几条候选。
@@ -326,8 +397,40 @@ impl LexiconIndex {
         }
         for info in &snapshot.pairs {
             let wrong_units = units(&info.wrong);
-            if wrong_units.is_empty() || match_key(&info.wrong) == match_key(&info.right) {
+            let key = (match_key(&info.wrong), match_key(&info.right));
+            if wrong_units.is_empty() || key.0 == key.1 {
                 continue;
+            }
+            match pair_status(info) {
+                PairStatus::Blocked => {
+                    idx.blocked.insert(key);
+                    continue;
+                }
+                PairStatus::Contested => {
+                    let words = |list: &[String]| -> Vec<HashSet<String>> {
+                        list.iter()
+                            .map(|t| {
+                                let mut w = content_words(t);
+                                w.remove(&key.0);
+                                w.remove(&key.1);
+                                w
+                            })
+                            .collect()
+                    };
+                    idx.contested.insert(
+                        key.clone(),
+                        Contest {
+                            count: info.count,
+                            rejected: info.rejected,
+                            examples: words(&info.examples),
+                            counter: words(&info.counter_examples),
+                        },
+                    );
+                    if info.count == 0 {
+                        continue;
+                    }
+                }
+                PairStatus::Replace | PairStatus::Hint => {}
             }
             let i = idx.pairs.len();
             idx.pairs_by_first
@@ -362,8 +465,8 @@ impl LexiconIndex {
 
     /// 直接替换的条件，见 docs/m2.md「升级为直接替换的条件」。第 5 条（不拆别的词）在替换时看。
     fn promotable(&self, p: &PairEntry) -> bool {
-        // 1. 确认过
-        if p.info.count < PROMOTE_MIN_COUNT && !p.info.confirmed {
+        // 1. 确认过，且没被否定（被否定过的要改对的次数远多于否定，见 [`pair_status`]）
+        if pair_status(&p.info) != PairStatus::Replace {
             return false;
         }
         // 4. 至少两个汉字（纯英文的错词可能就是英文原话）
@@ -406,6 +509,29 @@ impl LexiconIndex {
             let key = match_key(t.word);
             key != skip && self.topic.contains(&key)
         })
+    }
+
+    /// 有争议的改正对：这句话（去掉这一处）和以前改对的句子共有的词，比和被否定的句子共有的多，才提示；
+    /// 一样多时，改对的次数多于否定才提示，否则看这句话里有没有说话人常说的话题词。
+    fn context_favors(&self, ct: &Contest, text: &str, c: &Candidate) -> bool {
+        let mut words = content_words(&format!("{}{}", &text[..c.start], &text[c.end..]));
+        words.remove(&match_key(&c.original));
+        words.remove(&match_key(&c.suggestion));
+        let best = |list: &[HashSet<String>]| {
+            list.iter()
+                .map(|w| w.intersection(&words).count())
+                .max()
+                .unwrap_or(0)
+        };
+        let (pos, neg) = (best(&ct.examples), best(&ct.counter));
+        match pos.cmp(&neg) {
+            std::cmp::Ordering::Greater => true,
+            std::cmp::Ordering::Less => false,
+            // 上下文看不出来：改对的次数多于否定就提示，否则退回话题门槛
+            std::cmp::Ordering::Equal => {
+                ct.count > ct.rejected || self.on_topic(text, c.start, c.end, &c.suggestion)
+            }
+        }
     }
 
     /// 改正对是否满足直接替换的条件（界面显示用）。
@@ -467,6 +593,7 @@ impl LexiconIndex {
                             original_uses: self.uses_of(original).unwrap_or(0),
                             corrected,
                             original_common: false,
+                            rejected: 0,
                             score: 0.0,
                         });
                     }
@@ -503,6 +630,7 @@ impl LexiconIndex {
                             original_uses: self.uses_of(&text[start..end]).unwrap_or(0),
                             corrected: pe.info.count.max(1),
                             original_common: false,
+                            rejected: 0,
                             score: 0.0,
                         });
                     }
@@ -510,7 +638,27 @@ impl LexiconIndex {
             }
         }
         if !out.is_empty() {
+            // 被否定得多、或停用的：不给
+            out.retain(|c| {
+                !self
+                    .blocked
+                    .contains(&(match_key(&c.original), match_key(&c.suggestion)))
+            });
             out.retain(|c| self.plausible(c, text));
+            // 有争议的：这句话更像以前改对的句子时才给
+            for c in &mut out {
+                if let Some(ct) = self
+                    .contested
+                    .get(&(match_key(&c.original), match_key(&c.suggestion)))
+                {
+                    c.rejected = ct.rejected;
+                }
+            }
+            out.retain(|c| {
+                self.contested
+                    .get(&(match_key(&c.original), match_key(&c.suggestion)))
+                    .is_none_or(|ct| self.context_favors(ct, text, c))
+            });
             let d = dict::get();
             for c in &mut out {
                 c.original_common = d.is_common(&c.original);
@@ -872,6 +1020,7 @@ mod tests {
             count,
             confirmed: false,
             source: PairSource::Manual,
+            ..Default::default()
         }
     }
 
@@ -991,6 +1140,84 @@ mod tests {
         assert_eq!(c[0].relation, Relation::Corrected);
         assert_eq!(c[0].suggestion, "hardware");
         assert_eq!(c[0].original, "How work");
+    }
+
+    #[test]
+    fn rejections_demote_then_block_a_pair() {
+        let mut p = pair("电闹", "电脑", 3);
+        assert_eq!(pair_status(&p), PairStatus::Replace);
+        p.rejected = 1;
+        assert_eq!(pair_status(&p), PairStatus::Contested);
+        p.count = 6;
+        assert_eq!(pair_status(&p), PairStatus::Replace);
+        p.count = 3;
+        p.rejected = 3;
+        assert_eq!(pair_status(&p), PairStatus::Blocked);
+        // 「总是替换」的也一样：否定一次就退回只提示
+        let mut q = pair("电闹", "电脑", 1);
+        q.confirmed = true;
+        assert_eq!(pair_status(&q), PairStatus::Replace);
+        q.rejected = 1;
+        assert_eq!(pair_status(&q), PairStatus::Contested);
+        q.rejected = 2;
+        assert_eq!(pair_status(&q), PairStatus::Blocked);
+        q.disabled = true;
+        assert_eq!(pair_status(&q), PairStatus::Blocked);
+        // 只有否定的
+        let mut n = pair("会画", "会话", 0);
+        n.rejected = 1;
+        assert_eq!(pair_status(&n), PairStatus::Contested);
+        n.rejected = 2;
+        assert_eq!(pair_status(&n), PairStatus::Blocked);
+
+        let idx = index(vec![], vec![pair("电闹", "电脑", 3)]);
+        assert_eq!(idx.apply_replacements("带电闹").0, "带电脑");
+        let mut r = pair("电闹", "电脑", 3);
+        r.rejected = 1;
+        r.examples = vec!["记得带电脑去公司".into()];
+        let idx = index(vec![], vec![r]);
+        // 不再直接替换，但和改对的句子像时仍提示
+        assert_eq!(idx.apply_replacements("带电闹").0, "带电闹");
+        assert_eq!(idx.candidates("明天带电闹去公司", 5).len(), 1);
+        // 和正例、反例都不像：改对 3 次多于否定 1 次，照样提示
+        assert_eq!(idx.candidates("电闹声太吵", 5).len(), 1);
+        // 改对和否定一样多、上下文也看不出来、没有话题词：不提示
+        let mut e = pair("电闹", "电脑", 1);
+        e.rejected = 1;
+        e.examples = vec!["记得带电脑去公司".into()];
+        e.counter_examples = vec!["电闹钟没电了".into()];
+        let idx = index(vec![], vec![e]);
+        assert!(idx.candidates("电闹声太吵", 5).is_empty());
+        assert_eq!(idx.candidates("明天带电闹去公司", 5).len(), 1);
+    }
+
+    #[test]
+    fn contested_pairs_follow_the_context() {
+        let mut p = pair("登陆", "登录", 2);
+        p.rejected = 1;
+        p.examples = vec!["登陆以后要跳到首页".into(), "用户登陆失败要提示".into()];
+        p.counter_examples = vec!["台风明天在福建登陆".into()];
+        let idx = index(vec![term("登录", 8)], vec![p]);
+        assert!(idx.candidates("台风预计今晚在广东登陆", 5).is_empty());
+        let c = idx.candidates("登陆以后要跳到用户首页", 5);
+        assert_eq!(c.len(), 1, "{c:?}");
+        assert_eq!((c[0].suggestion.as_str(), c[0].rejected), ("登录", 1));
+    }
+
+    #[test]
+    fn blocked_pairs_silence_the_same_homophone() {
+        assert!(!index(vec![term("会话", 37)], vec![])
+            .candidates("这个会画太长了", 5)
+            .is_empty());
+        let mut n = pair("会画", "会话", 0);
+        n.rejected = 2;
+        let idx = index(vec![term("会话", 37)], vec![n.clone()]);
+        assert!(idx.candidates("这个会画太长了", 5).is_empty());
+        n.rejected = 0;
+        n.count = 2;
+        n.disabled = true;
+        let idx = index(vec![term("会话", 37)], vec![n]);
+        assert!(idx.candidates("这个会画太长了", 5).is_empty());
     }
 
     #[test]

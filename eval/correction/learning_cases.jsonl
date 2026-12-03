@@ -1,0 +1,100 @@
+{"id": "P01-1", "case": "P01", "kind": "train", "round": 1, "input": "这个会画的上下文太长了", "expected": "这个会话的上下文太长了。"}
+{"id": "P01-2", "case": "P01", "kind": "train", "round": 2, "input": "新开一个会画问问它", "expected": "新开一个会话问问它。"}
+{"id": "P01-3", "case": "P01", "kind": "train", "round": 3, "input": "会画列表里找不到昨天那条", "expected": "会话列表里找不到昨天那条。"}
+{"id": "P02-1", "case": "P02", "kind": "train", "round": 1, "input": "把这个绘画导出成文本", "expected": "把这个会话导出成文本。", "must_not": ["绘画"]}
+{"id": "P02-2", "case": "P02", "kind": "train", "round": 2, "input": "绘画记录太多了清理一下", "expected": "会话记录太多了，清理一下。", "must_not": ["绘画"]}
+{"id": "P02-3", "case": "P02", "kind": "train", "round": 3, "input": "切换到另一个绘画再问一遍", "expected": "切换到另一个会话再问一遍。", "must_not": ["绘画"]}
+{"id": "P03-1", "case": "P03", "kind": "train", "round": 1, "input": "今晚把新版本不输到生产环境", "expected": "今晚把新版本部署到生产环境。"}
+{"id": "P03-2", "case": "P03", "kind": "train", "round": 2, "input": "不输脚本跑完了", "expected": "部署脚本跑完了。"}
+{"id": "P03-3", "case": "P03", "kind": "train", "round": 3, "input": "这个服务谁来不输", "expected": "这个服务谁来部署？"}
+{"id": "P04-1", "case": "P04", "kind": "train", "round": 1, "input": "那个进城又卡死了", "expected": "那个进程又卡死了。", "must_not": ["进城"]}
+{"id": "P04-2", "case": "P04", "kind": "train", "round": 2, "input": "把占内存的进城杀掉", "expected": "把占内存的进程杀掉。", "must_not": ["进城"]}
+{"id": "P04-3", "case": "P04", "kind": "train", "round": 3, "input": "后台有三个进城在跑", "expected": "后台有三个进程在跑。", "must_not": ["进城"]}
+{"id": "P05-1", "case": "P05", "kind": "train", "round": 1, "input": "推力速度比上周快了", "expected": "推理速度比上周快了。", "must_not": ["推力"]}
+{"id": "P05-2", "case": "P05", "kind": "train", "round": 2, "input": "模型推力要用GPU", "expected": "模型推理要用 GPU。", "must_not": ["推力"]}
+{"id": "P05-3", "case": "P05", "kind": "train", "round": 3, "input": "推力服务又挂了", "expected": "推理服务又挂了。", "must_not": ["推力"]}
+{"id": "P06-1", "case": "P06", "kind": "train", "round": 1, "input": "登陆页面的按钮太小了", "expected": "登录页面的按钮太小了。"}
+{"id": "P06-2", "case": "P06", "kind": "train", "round": 2, "input": "用户登陆失败要给提示", "expected": "用户登录失败要给提示。"}
+{"id": "P06-3", "case": "P06", "kind": "train", "round": 3, "input": "登陆接口加一下限流", "expected": "登录接口加一下限流。"}
+{"id": "P07-1", "case": "P07", "kind": "train", "round": 1, "input": "表单提交前要效验一下", "expected": "表单提交前要校验一下。"}
+{"id": "P07-2", "case": "P07", "kind": "train", "round": 2, "input": "这个字段的效验规则改了", "expected": "这个字段的校验规则改了。"}
+{"id": "P07-3", "case": "P07", "kind": "train", "round": 3, "input": "签名效验没通过", "expected": "签名校验没通过。"}
+{"id": "P08-1", "case": "P08", "kind": "train", "round": 1, "input": "get hub上那个issue你回一下", "expected": "GitHub 上那个 issue 你回一下。"}
+{"id": "P08-2", "case": "P08", "kind": "train", "round": 2, "input": "代码在get hub的私有仓库里", "expected": "代码在 GitHub 的私有仓库里。"}
+{"id": "P08-3", "case": "P08", "kind": "train", "round": 3, "input": "get hub的Actions额度快用完了", "expected": "GitHub 的 Actions 额度快用完了。"}
+{"id": "P09-1", "case": "P09", "kind": "train", "round": 1, "input": "我的电闹又死机了", "expected": "我的电脑又死机了。"}
+{"id": "P09-2", "case": "P09", "kind": "train", "round": 2, "input": "电闹的风扇声音好大", "expected": "电脑的风扇声音好大。"}
+{"id": "P09-3", "case": "P09", "kind": "train", "round": 3, "input": "公司给配了新电闹", "expected": "公司给配了新电脑。"}
+{"id": "P10-1", "case": "P10", "kind": "train", "round": 1, "input": "再不走就来不急了", "expected": "再不走就来不及了。"}
+{"id": "P10-2", "case": "P10", "kind": "train", "round": 2, "input": "今天肯定来不急做完", "expected": "今天肯定来不及做完。"}
+{"id": "P10-3", "case": "P10", "kind": "train", "round": 3, "input": "现在改还来不急吗", "expected": "现在改还来不及吗？"}
+{"id": "P11-1", "case": "P11", "kind": "train", "round": 1, "input": "接口反回了一个空对象", "expected": "接口返回了一个空对象。"}
+{"id": "P11-2", "case": "P11", "kind": "train", "round": 2, "input": "点一下反回按钮", "expected": "点一下返回按钮。"}
+{"id": "P11-3", "case": "P11", "kind": "train", "round": 3, "input": "这个函数没有反回值", "expected": "这个函数没有返回值。"}
+{"id": "P12-1", "case": "P12", "kind": "train", "round": 1, "input": "把脚本放到项目根木录", "expected": "把脚本放到项目根目录。"}
+{"id": "P12-2", "case": "P12", "kind": "train", "round": 2, "input": "根木录下面有个配置文件", "expected": "根目录下面有个配置文件。"}
+{"id": "P12-3", "case": "P12", "kind": "train", "round": 3, "input": "不要往根木录写日志", "expected": "不要往根目录写日志。"}
+{"id": "P13-1", "case": "P13", "kind": "train", "round": 1, "input": "数句库的连接池满了", "expected": "数据库的连接池满了。"}
+{"id": "P13-2", "case": "P13", "kind": "train", "round": 2, "input": "把数句库备份一下", "expected": "把数据库备份一下。"}
+{"id": "P13-3", "case": "P13", "kind": "train", "round": 3, "input": "数句库查询太慢了", "expected": "数据库查询太慢了。"}
+{"id": "P14-1", "case": "P14", "kind": "train", "round": 1, "input": "夫务器的显存快满了", "expected": "服务器的显存快满了。"}
+{"id": "P14-2", "case": "P14", "kind": "train", "round": 2, "input": "明天要重启夫务器", "expected": "明天要重启服务器。"}
+{"id": "P14-3", "case": "P14", "kind": "train", "round": 3, "input": "这台夫务器是谁在用", "expected": "这台服务器是谁在用？"}
+{"id": "P15-1", "case": "P15", "kind": "train", "round": 1, "input": "我资持你的想法", "expected": "我支持你的想法。"}
+{"id": "P15-2", "case": "P15", "kind": "train", "round": 2, "input": "这个版本还不资持暗色模式", "expected": "这个版本还不支持暗色模式。"}
+{"id": "P15-3", "case": "P15", "kind": "train", "round": 3, "input": "资持一下多语言", "expected": "支持一下多语言。"}
+{"id": "P16-1", "case": "P16", "kind": "train", "round": 1, "input": "上线流沉太复杂了", "expected": "上线流程太复杂了。"}
+{"id": "P16-2", "case": "P16", "kind": "train", "round": 2, "input": "按正常流沉走就行", "expected": "按正常流程走就行。"}
+{"id": "P16-3", "case": "P16", "kind": "train", "round": 3, "input": "把报销流沉发我一下", "expected": "把报销流程发我一下。"}
+{"id": "P17-1", "case": "P17", "kind": "train", "round": 1, "input": "这个问题明天修负", "expected": "这个问题明天修复。"}
+{"id": "P17-2", "case": "P17", "kind": "train", "round": 2, "input": "修负以后再发版", "expected": "修复以后再发版。"}
+{"id": "P17-3", "case": "P17", "kind": "train", "round": 3, "input": "已经修负了你再试试", "expected": "已经修复了，你再试试。"}
+{"id": "P18-1", "case": "P18", "kind": "train", "round": 1, "input": "项目近度有点落后", "expected": "项目进度有点落后。"}
+{"id": "P18-2", "case": "P18", "kind": "train", "round": 2, "input": "每天同步一下近度", "expected": "每天同步一下进度。"}
+{"id": "P18-3", "case": "P18", "kind": "train", "round": 3, "input": "近度条卡住不动了", "expected": "进度条卡住不动了。"}
+{"id": "P19-1", "case": "P19", "kind": "train", "round": 1, "input": "模块之间的偶合度太高", "expected": "模块之间的耦合度太高。"}
+{"id": "P19-2", "case": "P19", "kind": "train", "round": 2, "input": "降低偶合度以后好测多了", "expected": "降低耦合度以后好测多了。"}
+{"id": "P19-3", "case": "P19", "kind": "train", "round": 3, "input": "这两个类的偶合度太高了", "expected": "这两个类的耦合度太高了。"}
+{"id": "P20-1", "case": "P20", "kind": "train", "round": 1, "input": "下载素度很慢", "expected": "下载速度很慢。"}
+{"id": "P20-2", "case": "P20", "kind": "train", "round": 2, "input": "推理素度比上周快了一倍", "expected": "推理速度比上周快了一倍。"}
+{"id": "P20-3", "case": "P20", "kind": "train", "round": 3, "input": "查询素度要优化一下", "expected": "查询速度要优化一下。"}
+{"id": "P21-1", "case": "P21", "kind": "train", "round": 1, "input": "第三方接口的掉用要加重试", "expected": "第三方接口的调用要加重试。"}
+{"id": "P21-2", "case": "P21", "kind": "train", "round": 2, "input": "掉用次数超过限制了", "expected": "调用次数超过限制了。"}
+{"id": "P21-3", "case": "P21", "kind": "train", "round": 3, "input": "这个函数没人掉用", "expected": "这个函数没人调用。"}
+{"id": "P22-1", "case": "P22", "kind": "train", "round": 1, "input": "磁盘快满了要扩融", "expected": "磁盘快满了，要扩容。"}
+{"id": "P22-2", "case": "P22", "kind": "train", "round": 2, "input": "集群扩融以后好多了", "expected": "集群扩容以后好多了。"}
+{"id": "P22-3", "case": "P22", "kind": "train", "round": 3, "input": "这次扩融加了两台机器", "expected": "这次扩容加了两台机器。"}
+{"id": "P23-1", "case": "P23", "kind": "train", "round": 1, "input": "灰度发不的比例先放到百分之十", "expected": "灰度发布的比例先放到百分之十。"}
+{"id": "P23-2", "case": "P23", "kind": "train", "round": 2, "input": "明天开始灰度发不", "expected": "明天开始灰度发布。"}
+{"id": "P23-3", "case": "P23", "kind": "train", "round": 3, "input": "灰度发不没问题就全量", "expected": "灰度发布没问题就全量。"}
+{"id": "P24-1", "case": "P24", "kind": "train", "round": 1, "input": "太瑞的插件怎么写", "expected": "Tauri 的插件怎么写？"}
+{"id": "P24-2", "case": "P24", "kind": "train", "round": 2, "input": "用太瑞打包一个桌面应用", "expected": "用 Tauri 打包一个桌面应用。"}
+{"id": "P24-3", "case": "P24", "kind": "train", "round": 3, "input": "太瑞二点零支持移动端了", "expected": "Tauri 二点零支持移动端了。"}
+{"id": "N01-1", "case": "N01", "kind": "reject", "round": 1, "input": "他从小就喜欢绘画", "expected": "他从小就喜欢绘画。", "must_not": ["会话"]}
+{"id": "N01-2", "case": "N01", "kind": "reject", "round": 2, "input": "这次绘画比赛拿了一等奖", "expected": "这次绘画比赛拿了一等奖。", "must_not": ["会话"]}
+{"id": "N02-1", "case": "N02", "kind": "reject", "round": 1, "input": "周末进城去看电影", "expected": "周末进城去看电影。", "must_not": ["进程"]}
+{"id": "N02-2", "case": "N02", "kind": "reject", "round": 2, "input": "明天一早进城办事", "expected": "明天一早进城办事。", "must_not": ["进程"]}
+{"id": "N03-1", "case": "N03", "kind": "reject", "round": 1, "input": "这款火箭的推力是多少", "expected": "这款火箭的推力是多少？", "must_not": ["推理"]}
+{"id": "N03-2", "case": "N03", "kind": "reject", "round": 2, "input": "发动机推力不足导致失速", "expected": "发动机推力不足导致失速。", "must_not": ["推理"]}
+{"id": "N04-1", "case": "N04", "kind": "reject", "round": 1, "input": "台风明天上午在福建登陆", "expected": "台风明天上午在福建登陆。", "must_not": ["登录"]}
+{"id": "N04-2", "case": "N04", "kind": "reject", "round": 2, "input": "盟军在诺曼底登陆", "expected": "盟军在诺曼底登陆。", "must_not": ["登录"]}
+{"id": "N05-1", "case": "N05", "kind": "reject", "round": 1, "input": "电闹钟没电了", "expected": "电闹钟没电了。", "must_not": ["电脑"]}
+{"id": "N05-2", "case": "N05", "kind": "reject", "round": 2, "input": "床头的电闹钟响了", "expected": "床头的电闹钟响了。", "must_not": ["电脑"]}
+{"id": "N06-1", "case": "N06", "kind": "reject", "round": 1, "input": "论实力我们不输他们", "expected": "论实力我们不输他们。", "must_not": ["部署"]}
+{"id": "N06-2", "case": "N06", "kind": "reject", "round": 2, "input": "这款手机的拍照不输旗舰机", "expected": "这款手机的拍照不输旗舰机。", "must_not": ["部署"]}
+{"id": "N07-1", "case": "N07", "kind": "reject", "round": 1, "input": "你慢慢来不急的", "expected": "你慢慢来，不急的。", "must_not": ["来不及"]}
+{"id": "N07-2", "case": "N07", "kind": "reject", "round": 2, "input": "慢慢来不急先吃饭", "expected": "慢慢来，不急，先吃饭。", "must_not": ["来不及"]}
+{"id": "N08-1", "case": "N08", "kind": "reject", "round": 1, "input": "签了合同就不能反悔", "expected": "签了合同就不能反悔。", "must_not": ["返回"]}
+{"id": "N08-2", "case": "N08", "kind": "reject", "round": 2, "input": "说好的事别反悔", "expected": "说好的事别反悔。", "must_not": ["返回"]}
+{"id": "N09-1", "case": "N09", "kind": "reject", "round": 1, "input": "这条路我不熟", "expected": "这条路我不熟。", "must_not": ["部署"]}
+{"id": "N09-2", "case": "N09", "kind": "reject", "round": 2, "input": "我跟他不熟", "expected": "我跟他不熟。", "must_not": ["部署"]}
+{"id": "N10-1", "case": "N10", "kind": "reject", "round": 1, "input": "他五岁就会画画", "expected": "他五岁就会画画。", "must_not": ["会话"]}
+{"id": "N10-2", "case": "N10", "kind": "reject", "round": 2, "input": "你会画画吗", "expected": "你会画画吗？", "must_not": ["会话"]}
+{"id": "N11-1", "case": "N11", "kind": "reject", "round": 1, "input": "这个舞蹈太魔性了", "expected": "这个舞蹈太魔性了。", "must_not": ["模型"]}
+{"id": "N11-2", "case": "N11", "kind": "reject", "round": 2, "input": "魔性的笑声停不下来", "expected": "魔性的笑声停不下来。", "must_not": ["模型"]}
+{"id": "N12-1", "case": "N12", "kind": "reject", "round": 1, "input": "这都是借口", "expected": "这都是借口。", "must_not": ["接口"]}
+{"id": "N12-2", "case": "N12", "kind": "reject", "round": 2, "input": "别拿忙当借口", "expected": "别拿忙当借口。", "must_not": ["接口"]}
+{"id": "N13-1", "case": "N13", "kind": "reject", "round": 1, "input": "报名人数已经到上限了", "expected": "报名人数已经到上限了。", "must_not": ["上线"]}
+{"id": "N13-2", "case": "N13", "kind": "reject", "round": 2, "input": "每个账号的额度有上限", "expected": "每个账号的额度有上限。", "must_not": ["上线"]}
+{"id": "N14-1", "case": "N14", "kind": "reject", "round": 1, "input": "这条线路今天全线停运", "expected": "这条线路今天全线停运。", "must_not": ["权限"]}
+{"id": "N14-2", "case": "N14", "kind": "reject", "round": 2, "input": "股市今天全线下跌", "expected": "股市今天全线下跌。", "must_not": ["权限"]}

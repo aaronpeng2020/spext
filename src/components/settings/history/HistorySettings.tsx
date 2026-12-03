@@ -13,6 +13,7 @@ import {
   FileAudio,
   FilePlus,
   FolderOpen,
+  Pencil,
   RotateCcw,
   Star,
   Trash2,
@@ -21,11 +22,27 @@ import {
 import { useTranslation } from "react-i18next";
 import { notify } from "@/stores/noticeStore";
 import { HistoryModeTag } from "@/spext/modes/HistoryModeTag";
+// SPEXT: search, filters, edits (M2 work package 2)
+import { listen } from "@tauri-apps/api/event";
+import { HistoryToolbar } from "@/spext/history/HistoryToolbar";
+import {
+  HistoryEditor,
+  HistoryVersions,
+  learnedText,
+} from "@/spext/history/HistoryEdit";
+import {
+  EMPTY_FILTER,
+  displayText,
+  isFiltering,
+  toHistoryFilter,
+  type FilterState,
+} from "@/spext/history/historyFilter";
 import {
   commands,
   events,
   type HistoryEntry,
   type HistoryUpdatePayload,
+  type SpextEntryExtra,
 } from "@/bindings";
 import { useOsType } from "@/hooks/useOsType";
 import {
@@ -136,6 +153,12 @@ export const HistorySettings: React.FC = () => {
   const sentinelRef = useRef<HTMLDivElement>(null);
   const entriesRef = useRef<HistoryEntry[]>([]);
   const loadingRef = useRef(false);
+  // SPEXT: filter and each entry's edited text / audio state
+  const [filter, setFilter] = useState<FilterState>(EMPTY_FILTER);
+  const [total, setTotal] = useState<number | null>(null);
+  const [extras, setExtras] = useState<Record<string, SpextEntryExtra>>({});
+  const filterRef = useRef(filter);
+  filterRef.current = filter;
 
   // Keep ref in sync for use in IntersectionObserver callback
   useEffect(() => {
@@ -150,12 +173,21 @@ export const HistorySettings: React.FC = () => {
     if (isFirstPage) setLoading(true);
 
     try {
-      const result = await commands.getHistoryEntries(
+      // SPEXT: same paging as get_history_entries, plus filters and extras
+      const result = await commands.getSpextHistoryPage(
         cursor ?? null,
         PAGE_SIZE,
+        toHistoryFilter(filterRef.current),
       );
       if (result.status === "ok") {
         const { entries: newEntries, has_more } = result.data;
+        const pageExtras = result.data.extras;
+        setExtras((prev) => {
+          const next = isFirstPage ? {} : { ...prev };
+          for (const x of pageExtras) next[x.file_name] = x;
+          return next;
+        });
+        if (isFirstPage) setTotal(result.data.total);
         setEntries((prev) => {
           if (isFirstPage) return newEntries;
           const existingIds = new Set(prev.map((entry) => entry.id));
@@ -174,9 +206,17 @@ export const HistorySettings: React.FC = () => {
     }
   }, []);
 
-  // Initial load
+  // Initial load, and again when the filter changes
   useEffect(() => {
     loadPage();
+  }, [loadPage, filter]);
+
+  // SPEXT: "fix last" or "paste original" edited an entry
+  useEffect(() => {
+    const unlisten = listen("spext-history-edited", () => loadPage());
+    return () => {
+      unlisten.then((fn) => fn());
+    };
   }, [loadPage]);
 
   // Infinite scroll via IntersectionObserver
@@ -208,6 +248,8 @@ export const HistorySettings: React.FC = () => {
     const unlisten = events.historyUpdatePayload.listen((event) => {
       const payload: HistoryUpdatePayload = event.payload;
       if (payload.action === "added") {
+        // SPEXT: a filtered list only changes when it's reloaded
+        if (isFiltering(filterRef.current)) return;
         setEntries((prev) => [
           payload.entry,
           ...prev.filter((entry) => entry.id !== payload.entry.id),
@@ -315,7 +357,9 @@ export const HistorySettings: React.FC = () => {
   } else if (entries.length === 0 && reads.length === 0) {
     content = (
       <div className="px-4 py-3 text-center text-ink-2">
-        {t("settings.history.empty")}
+        {isFiltering(filter)
+          ? t("spext.history.noMatch")
+          : t("settings.history.empty")}
       </div>
     );
   } else {
@@ -332,7 +376,21 @@ export const HistorySettings: React.FC = () => {
                 entry={entry}
                 job={jobs[entry.id]}
                 onToggleSaved={() => toggleSaved(entry.id)}
-                onCopyText={() => copyToClipboard(entry.transcription_text)}
+                onCopyText={() =>
+                  copyToClipboard(displayText(entry, extras[entry.file_name]))
+                }
+                extra={extras[entry.file_name]}
+                onEdited={(edited) =>
+                  setExtras((prev) => ({
+                    ...prev,
+                    [entry.file_name]: {
+                      file_name: entry.file_name,
+                      audio: prev[entry.file_name]?.audio ?? true,
+                      edited_text: edited,
+                      edit_source: edited === null ? null : "history",
+                    },
+                  }))
+                }
                 getAudioUrl={getAudioUrl}
                 deleteAudio={deleteAudioEntry}
                 retryTranscription={commands.retryHistoryEntryTranscription}
@@ -369,6 +427,7 @@ export const HistorySettings: React.FC = () => {
             />
           </div>
         </div>
+        <HistoryToolbar filter={filter} onChange={setFilter} total={total} />
         <div className="bg-background border border-line rounded-lg overflow-visible">
           {content}
         </div>
@@ -386,6 +445,9 @@ interface HistoryEntryProps {
   deleteAudio: (id: number) => Promise<void>;
   retryTranscription: (id: number) => Promise<void>;
   cancelTranscription: (id: number) => Promise<void>;
+  // SPEXT
+  extra?: SpextEntryExtra;
+  onEdited: (edited: string | null) => void;
 }
 
 const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
@@ -397,8 +459,15 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   deleteAudio,
   retryTranscription,
   cancelTranscription,
+  extra,
+  onEdited,
 }) => {
   const { t, i18n } = useTranslation();
+  // SPEXT: the text shown is the user's edit, else the corrected text
+  const shown = displayText(entry, extra);
+  const [editing, setEditing] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const hasAudio = extra?.audio ?? true;
   const [showCopied, setShowCopied] = useState(false);
   // Pressed cancel: a running job stops after its current chunk.
   const [cancelling, setCancelling] = useState(false);
@@ -411,7 +480,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   useEffect(() => {
     if (!retrying) setCancelling(false);
   }, [retrying]);
-  const hasTranscription = entry.transcription_text.trim().length > 0;
+  const hasTranscription = shown.trim().length > 0;
   const folded = hasTranscription && !retrying && !expanded;
 
   // Offer "Show more" only when the folded text is actually cut off.
@@ -423,7 +492,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [folded, entry.transcription_text]);
+  }, [folded, shown]);
 
   const handleLoadAudio = useCallback(
     () => getAudioUrl(entry.file_name),
@@ -494,6 +563,13 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
             )}
           </IconButton>
           <IconButton
+            onClick={() => setEditing(true)}
+            disabled={!hasTranscription || retrying || editing}
+            title={t("spext.history.edit")}
+          >
+            <Pencil width={16} height={16} />
+          </IconButton>
+          <IconButton
             onClick={onToggleSaved}
             active={entry.saved}
             title={
@@ -522,7 +598,12 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
           ) : (
             <IconButton
               onClick={() => retryTranscription(entry.id)}
-              title={t("settings.history.retranscribe")}
+              disabled={!hasAudio}
+              title={
+                hasAudio
+                  ? t("settings.history.retranscribe")
+                  : t("spext.history.audioGone")
+              }
             >
               <RotateCcw width={16} height={16} />
             </IconButton>
@@ -537,6 +618,21 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
       </div>
 
       <div className="flex flex-col items-start gap-1 pb-2">
+        {editing && (
+          <HistoryEditor
+            entry={entry}
+            text={shown}
+            onDone={(edited, learned) => {
+              setEditing(false);
+              if (edited === null) return;
+              // Back to the output: the backend drops the edit
+              const output =
+                entry.post_processed_text || entry.transcription_text;
+              onEdited(edited === output ? null : edited);
+              setNote(learned ? learnedText(t, learned) : null);
+            }}
+          />
+        )}
         <p
           ref={textRef}
           className={`italic text-sm w-full ${
@@ -545,7 +641,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
               : hasTranscription
                 ? "text-text select-text cursor-text whitespace-pre-wrap break-words"
                 : "text-ink-3"
-          }`}
+          } ${editing ? "hidden" : ""}`}
           style={
             retrying
               ? TRANSCRIBE_PULSE
@@ -563,26 +659,44 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
           {retrying
             ? progressText
             : hasTranscription
-              ? entry.transcription_text
+              ? shown
               : entry.source_name
                 ? // Cancelled, interrupted by a quit, or failed.
                   t("settings.history.notTranscribed")
                 : t("settings.history.transcriptionFailed")}
         </p>
-        {hasTranscription && !retrying && (expanded || overflows) && (
-          <button
-            type="button"
-            onClick={() => setExpanded(!expanded)}
-            className="text-xs font-medium text-ink-3 hover:text-logo-primary cursor-pointer"
-          >
-            {expanded
-              ? t("settings.history.showLess")
-              : t("settings.history.showMore")}
-          </button>
+        {hasTranscription &&
+          !retrying &&
+          !editing &&
+          (expanded || overflows) && (
+            <button
+              type="button"
+              onClick={() => setExpanded(!expanded)}
+              className="text-xs font-medium text-ink-3 hover:text-logo-primary cursor-pointer"
+            >
+              {expanded
+                ? t("settings.history.showLess")
+                : t("settings.history.showMore")}
+            </button>
+          )}
+        {!retrying && (
+          <HistoryVersions
+            entry={entry}
+            extra={extra}
+            note={note}
+            onRestored={() => {
+              setNote(null);
+              onEdited(null);
+            }}
+          />
         )}
       </div>
 
-      <AudioPlayer onLoadRequest={handleLoadAudio} className="w-full" />
+      {hasAudio ? (
+        <AudioPlayer onLoadRequest={handleLoadAudio} className="w-full" />
+      ) : (
+        <p className="text-xs text-ink-3">{t("spext.history.audioGone")}</p>
+      )}
     </div>
   );
 };

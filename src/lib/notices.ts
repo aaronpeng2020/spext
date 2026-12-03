@@ -67,6 +67,10 @@ const NOTICE_DISPLAY: Record<NoticeCode, NoticeDisplay> = {
     title: "spext.asr.notice.failedTitle",
     explanation: (t) => t("spext.asr.notice.failed"),
   },
+  FixLastCopied: {
+    title: "spext.fixLast.notice.title",
+    explanation: (t) => t("spext.fixLast.notice.explanation"),
+  },
 };
 
 export const noticeDisplay = (code: NoticeCode) => NOTICE_DISPLAY[code];

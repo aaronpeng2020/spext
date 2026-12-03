@@ -50,6 +50,12 @@ pub fn add_default_binding(bindings: &mut HashMap<String, ShortcutBinding>) {
             current_binding: DEFAULT_SHORTCUT.to_string(),
         },
     );
+    super::fix::add_default_binding(bindings);
+}
+
+/// 作废记录（「修正上一句」在原处换掉了文字之后）。
+pub fn forget() {
+    *last() = None;
 }
 
 struct LastPaste {
@@ -67,6 +73,8 @@ fn last() -> std::sync::MutexGuard<'static, Option<LastPaste>> {
 
 /// 粘贴成功后调用（Handy 的粘贴线程里）。`original` 是没经过 LLM 的文本；和 `pasted` 一样时清掉记录。
 pub fn remember(app: &AppHandle, pasted: &str, original: &str) {
+    // 「修正上一句」（工作包 2）也要知道刚粘贴了什么，从这个已有的调用点转过去
+    super::fix::remember(app, pasted);
     let mut slot = last();
     if pasted == original {
         *slot = None;
@@ -92,7 +100,7 @@ enum Skip {
 fn take_plan(
     auto_submit: bool,
     paste_method: PasteMethod,
-) -> Result<spext_core::undo::UndoPlan, Skip> {
+) -> Result<(spext_core::undo::UndoPlan, String), Skip> {
     let entry = last().take().ok_or(Skip::Nothing)?;
     if entry.at.elapsed() > MAX_AGE {
         return Err(Skip::TooOld);
@@ -107,6 +115,7 @@ fn take_plan(
         return Err(Skip::NoKeystrokes);
     }
     spext_core::undo::plan(&entry.pasted, &entry.original, entry.trailing_space)
+        .map(|plan| (plan, entry.original))
         .ok_or(Skip::Nothing)
 }
 
@@ -142,7 +151,7 @@ fn modifiers_released() -> bool {
     true
 }
 
-fn wait_for_modifiers() {
+pub(super) fn wait_for_modifiers() {
     let deadline = Instant::now() + Duration::from_secs(2);
     while !modifiers_released() && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(20));
@@ -152,7 +161,7 @@ fn wait_for_modifiers() {
 }
 
 /// 在主线程上用 Handy 共用的 Enigo 按退格（和 Handy 的粘贴一样，macOS 要求在主线程）。
-fn press_backspaces(app: &AppHandle, count: usize) -> Result<(), String> {
+pub(super) fn press_backspaces(app: &AppHandle, count: usize) -> Result<(), String> {
     // 一批按太多，有的应用（Electron）会丢键；分批、中间歇一下
     const BATCH: usize = 8;
     let mut left = count;
@@ -186,8 +195,8 @@ fn press_backspaces(app: &AppHandle, count: usize) -> Result<(), String> {
 
 fn paste_original(app: &AppHandle) {
     let settings = get_settings(app);
-    let plan = match take_plan(settings.auto_submit, settings.paste_method) {
-        Ok(plan) => plan,
+    let (plan, original) = match take_plan(settings.auto_submit, settings.paste_method) {
+        Ok(p) => p,
         Err(skip) => {
             info!("Paste original: nothing done ({skip:?})");
             return;
@@ -207,8 +216,11 @@ fn paste_original(app: &AppHandle) {
         std::thread::sleep(Duration::from_millis(30));
         if let Err(e) = crate::utils::paste(text, app.clone()) {
             warn!("Paste original: paste failed: {e}");
+            return;
         }
     }
+    // 用户不要 LLM 改的：记进历史，也是一次改正（工作包 2）
+    super::fix::after_paste_original(app, &original);
 }
 
 struct PasteOriginalAction;
@@ -234,6 +246,7 @@ pub fn register(map: &mut HashMap<String, Arc<dyn ShortcutAction>>) {
         BINDING_ID.to_string(),
         Arc::new(PasteOriginalAction) as Arc<dyn ShortcutAction>,
     );
+    super::fix::register(map);
 }
 
 #[cfg(test)]
@@ -253,7 +266,7 @@ mod tests {
     #[test]
     fn plans_once_and_refuses_when_unsafe() {
         set("后天开会。", "明天，不对，后天开会", Duration::ZERO);
-        let plan = take_plan(false, PasteMethod::CtrlV).unwrap();
+        let (plan, _) = take_plan(false, PasteMethod::CtrlV).unwrap();
         assert_eq!(plan.backspaces, 5);
         assert_eq!(plan.insert.as_deref(), Some("明天，不对，后天开会"));
         // 只能用一次

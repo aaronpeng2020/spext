@@ -6,6 +6,12 @@
           "description": "Choose the recording overlay style. Wave shows a waveform that follows your voice and marks transcribing, correcting and typed; Minimal shows the original level bars; Live shows the transcript as you speak (streaming models only); None hides the overlay. None is recommended on Linux."
         }
       }
+    },
+    "debug": {
+      "recordingRetention": {
+        "title": "Auto-Delete History",
+        "description": "Deletes whole entries (text and audio) when they expire. SPEXT keeps text by default; audio files follow “Keep Recordings”."
+      }
     }
   }
 }
