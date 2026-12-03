@@ -168,11 +168,16 @@ jobs:
         run: cargo test --locked --lib e2e_local_llm_smoke -- --ignored --nocapture
 
   # 联想补全的 Windows 实现（M3 工作包 3）：在 runner 的桌面会话里真的启动记事本、打字、读、拦截、写入。
-  # crates/spext-assist-win 不依赖 Tauri，单独编译很快
+  # crates/spext-assist-win 不依赖 Tauri，单独编译只要一两分钟。
+  # 必过：单元测试、clippy、记事本上的完整流程（tests/desktop.rs）。
+  # 不拦合并（continue-on-error，结果看日志和 job summary）：中文输入法下的流程、实验、兼容表。
   assist-windows:
     name: assist (windows-latest)
     runs-on: windows-latest
     timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: crates/spext-assist-win
     steps:
       - uses: actions/checkout@v5
 
@@ -183,17 +188,37 @@ jobs:
           workspaces: ./crates/spext-assist-win -> target
           key: spext-assist-win
 
-      # 给实验加一个中文（简体）输入法；装不上不影响别的步骤
-      - name: Add zh-CN keyboard (experiment)
+      - name: Unit tests and clippy
+        run: |
+          cargo test --locked
+          cargo clippy --locked --all-targets -- -D warnings
+
+      # 读、灰字、拦截 Tab、写入、按词接受、钩子被摘掉后重装：都在记事本上真的跑
+      - name: Desktop tests (notepad)
+        timeout-minutes: 10
+        run: cargo test --locked --test desktop -- --ignored --test-threads=1 --nocapture --skip zh_ime
+
+      # 给中文输入法的测试加一个简体中文（微软拼音）；装不上不影响别的步骤
+      - name: Add zh-CN keyboard
         continue-on-error: true
         shell: pwsh
         run: |
           $l = Get-WinUserLanguageList
           $l.Add("zh-CN")
           Set-WinUserLanguageList $l -Force
-          Get-WinUserLanguageList | Format-List
+          Get-WinUserLanguageList | Select-Object LanguageTag, InputMethodTips | Format-List
+
+      - name: Desktop test (Microsoft Pinyin)
+        continue-on-error: true
+        timeout-minutes: 5
+        run: cargo test --locked --test desktop zh_ime -- --ignored --nocapture
 
       - name: Experiment
-        working-directory: crates/spext-assist-win
-        timeout-minutes: 10
+        continue-on-error: true
+        timeout-minutes: 5
         run: cargo run --locked --example experiment
+
+      - name: Compatibility table
+        continue-on-error: true
+        timeout-minutes: 10
+        run: cargo run --locked --example compat

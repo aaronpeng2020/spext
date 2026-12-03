@@ -135,6 +135,9 @@ pub trait KeyInterceptor: Send {
     fn start(&mut self, sink: runner::KeySink) -> Result<(), String>;
     /// 停止并拆掉拦截（可以重复调用）。
     fn stop(&mut self);
+    /// 运行中每隔几秒调一次（和权限检查一起）：确认拦截还在，不在就重装。
+    /// Windows 的低级钩子回调超时会被系统静默摘掉，要靠这里发现；macOS 系统会通知，不用做什么。
+    fn maintain(&mut self) {}
 }
 
 /// 写入焦点输入框。

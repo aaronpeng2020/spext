@@ -38,6 +38,8 @@ pub enum Skip {
     NoCaret,
     /// 读输入框失败（超时、应用不支持）
     ReadFailed,
+    /// 前台是权限更高的窗口（Windows：以管理员身份运行），读不到、拦不到、写不进
+    Elevated,
 }
 
 impl Skip {
@@ -56,6 +58,7 @@ impl Skip {
             Self::Composing => "composing",
             Self::NoCaret => "no_caret",
             Self::ReadFailed => "read_failed",
+            Self::Elevated => "elevated",
         }
     }
 }

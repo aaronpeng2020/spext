@@ -1,7 +1,7 @@
 //! 工作包 3 动手前的小实验：GitHub Actions 的 Windows runner 上能不能
 //! 1. 启动记事本并让它到前台；2. 用 SendInput 往里打字；3. 用 UI Automation 读回文字和光标矩形；
-//! 4. 装低级键盘钩子并收到按键；5. 钩子回调超时后会不会被系统静默摘掉；
-//! 6.（有中文输入法时）中文输入法下 KEYEVENTF_UNICODE 写入会不会被吞、能不能收到 IME_SHOW / HIDE。
+//!    4. 装低级键盘钩子并收到按键；5. 钩子回调超时后会不会被系统静默摘掉；
+//!    6.（有中文输入法时）中文输入法下 KEYEVENTF_UNICODE 写入会不会被吞、能不能收到 IME_SHOW / HIDE。
 //!
 //! 每一项都打印「OK / FAIL / SKIP + 细节」，不 panic；结束时按进程号结束自己启动的记事本。
 //! 运行：`cargo run --example experiment`（只在 Windows 上有内容）。
@@ -18,14 +18,16 @@ fn main() {
 
 #[cfg(windows)]
 mod win {
-    use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
     use std::time::{Duration, Instant};
     use windows::core::{Interface, BOOL, BSTR, PCWSTR};
     use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::System::Com::{
         CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, SAFEARRAY,
     };
-    use windows::Win32::System::Ole::{SafeArrayDestroy, SafeArrayGetLBound, SafeArrayGetUBound, SafeArrayGetElement};
+    use windows::Win32::System::Ole::{
+        SafeArrayDestroy, SafeArrayGetElement, SafeArrayGetLBound, SafeArrayGetUBound,
+    };
     use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
     use windows::Win32::UI::Accessibility::*;
     use windows::Win32::UI::HiDpi::{
@@ -41,7 +43,7 @@ mod win {
     static KB_MARKED: AtomicUsize = AtomicUsize::new(0);
     static LAST_VK: AtomicU32 = AtomicU32::new(0);
     static SLOW_EVENTS: AtomicUsize = AtomicUsize::new(0);
-    static SLOW_ARMED: AtomicBool = AtomicBool::new(false);
+    static SLOW_ARMED: AtomicUsize = AtomicUsize::new(0);
     static IME_SHOW: AtomicUsize = AtomicUsize::new(0);
     static IME_HIDE: AtomicUsize = AtomicUsize::new(0);
     static HOOK_THREAD: AtomicU32 = AtomicU32::new(0);
@@ -77,8 +79,11 @@ mod win {
     unsafe extern "system" fn slow_proc(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         if code >= 0 && (wp.0 as u32 == WM_KEYDOWN) {
             SLOW_EVENTS.fetch_add(1, Ordering::SeqCst);
-            if SLOW_ARMED.swap(false, Ordering::SeqCst) {
-                std::thread::sleep(Duration::from_millis(3000));
+            // 前 SLOW_ARMED 次按下各睡 2 秒
+            let n = SLOW_ARMED.load(Ordering::SeqCst);
+            if n > 0 {
+                SLOW_ARMED.store(n - 1, Ordering::SeqCst);
+                std::thread::sleep(Duration::from_millis(2000));
             }
         }
         unsafe { CallNextHookEx(None, code, wp, lp) }
@@ -140,7 +145,11 @@ mod win {
                 ki: KEYBDINPUT {
                     wVk: VIRTUAL_KEY(vk),
                     wScan: 0,
-                    dwFlags: if up { KEYEVENTF_KEYUP } else { Default::default() },
+                    dwFlags: if up {
+                        KEYEVENTF_KEYUP
+                    } else {
+                        Default::default()
+                    },
                     time: 0,
                     dwExtraInfo: extra,
                 },
@@ -227,7 +236,8 @@ mod win {
             let fg = GetForegroundWindow();
             let fg_tid = GetWindowThreadProcessId(fg, None);
             let me = GetCurrentThreadId();
-            let attached = fg_tid != 0 && fg_tid != me && AttachThreadInput(me, fg_tid, true).as_bool();
+            let attached =
+                fg_tid != 0 && fg_tid != me && AttachThreadInput(me, fg_tid, true).as_bool();
             let _ = ShowWindow(hwnd, SW_RESTORE);
             let _ = BringWindowToTop(hwnd);
             let _ = SetForegroundWindow(hwnd);
@@ -281,10 +291,18 @@ mod win {
     fn uia_read(uia: &IUIAutomation) -> Result<Read, String> {
         let t = Instant::now();
         unsafe {
-            let el = uia.GetFocusedElement().map_err(|e| format!("focused: {e}"))?;
+            let el = uia
+                .GetFocusedElement()
+                .map_err(|e| format!("focused: {e}"))?;
             let control = el.CurrentControlType().map(|c| c.0).unwrap_or(0);
-            let class = el.CurrentClassName().map(|s| s.to_string()).unwrap_or_default();
-            let framework = el.CurrentFrameworkId().map(|s| s.to_string()).unwrap_or_default();
+            let class = el
+                .CurrentClassName()
+                .map(|s| s.to_string())
+                .unwrap_or_default();
+            let framework = el
+                .CurrentFrameworkId()
+                .map(|s| s.to_string())
+                .unwrap_or_default();
             let password = el.CurrentIsPassword().map(|b| b.as_bool()).unwrap_or(false);
             let tp2: Option<IUIAutomationTextPattern2> =
                 el.GetCurrentPatternAs(UIA_TextPattern2Id).ok();
@@ -312,19 +330,40 @@ mod win {
                 ms: 0.0,
                 composition: None,
             };
-            if let Ok(te) = el.GetCurrentPatternAs::<IUIAutomationTextEditPattern>(UIA_TextEditPatternId) {
+            if let Ok(te) =
+                el.GetCurrentPatternAs::<IUIAutomationTextEditPattern>(UIA_TextEditPatternId)
+            {
                 r.composition = Some(te.GetActiveComposition().is_ok());
             }
             if let Some(c) = caret {
                 if let Ok(b) = c.Clone() {
-                    let _ = b.MoveEndpointByUnit(TextPatternRangeEndpoint_Start, TextUnit_Character, -200);
-                    let _ = b.MoveEndpointByRange(TextPatternRangeEndpoint_End, &c, TextPatternRangeEndpoint_Start);
-                    r.before = b.GetText(-1).map(|s: BSTR| s.to_string()).unwrap_or_default();
+                    let _ = b.MoveEndpointByUnit(
+                        TextPatternRangeEndpoint_Start,
+                        TextUnit_Character,
+                        -200,
+                    );
+                    let _ = b.MoveEndpointByRange(
+                        TextPatternRangeEndpoint_End,
+                        &c,
+                        TextPatternRangeEndpoint_Start,
+                    );
+                    r.before = b
+                        .GetText(-1)
+                        .map(|s: BSTR| s.to_string())
+                        .unwrap_or_default();
                 }
                 r.zero = c.GetBoundingRectangles().map(rects).unwrap_or_default();
                 if let Ok(p) = c.Clone() {
-                    let _ = p.MoveEndpointByUnit(TextPatternRangeEndpoint_Start, TextUnit_Character, -1);
-                    let _ = p.MoveEndpointByRange(TextPatternRangeEndpoint_End, &c, TextPatternRangeEndpoint_Start);
+                    let _ = p.MoveEndpointByUnit(
+                        TextPatternRangeEndpoint_Start,
+                        TextUnit_Character,
+                        -1,
+                    );
+                    let _ = p.MoveEndpointByRange(
+                        TextPatternRangeEndpoint_End,
+                        &c,
+                        TextPatternRangeEndpoint_Start,
+                    );
                     r.prev = p.GetBoundingRectangles().map(rects).unwrap_or_default();
                     if let Ok(v) = p.GetAttributeValue(UIA_FontSizeAttributeId) {
                         r.font = f64::try_from(&v).ok();
@@ -378,7 +417,12 @@ mod win {
             if GetGUIThreadInfo(tid, &mut gi).is_ok() {
                 format!(
                     "hwndCaret={:?} rcCaret=({},{},{},{}) focus={:?}",
-                    gi.hwndCaret.0, gi.rcCaret.left, gi.rcCaret.top, gi.rcCaret.right, gi.rcCaret.bottom, gi.hwndFocus.0
+                    gi.hwndCaret.0,
+                    gi.rcCaret.left,
+                    gi.rcCaret.top,
+                    gi.rcCaret.right,
+                    gi.rcCaret.bottom,
+                    gi.hwndFocus.0
                 )
             } else {
                 "GetGUIThreadInfo failed".into()
@@ -394,7 +438,11 @@ mod win {
         // 会话和桌面
         unsafe {
             let fg = GetForegroundWindow();
-            line("foreground at start", Some(!fg.is_invalid()), format!("{:?}", fg.0));
+            line(
+                "foreground at start",
+                Some(!fg.is_invalid()),
+                format!("{:?}", fg.0),
+            );
             let mut lii = LASTINPUTINFO {
                 cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32,
                 dwTime: 0,
@@ -403,7 +451,12 @@ mod win {
             line("GetLastInputInfo", Some(true), format!("{}", lii.dwTime));
         }
         match std::process::Command::new("reg")
-            .args(["query", r"HKCU\Control Panel\Desktop", "/v", "LowLevelHooksTimeout"])
+            .args([
+                "query",
+                r"HKCU\Control Panel\Desktop",
+                "/v",
+                "LowLevelHooksTimeout",
+            ])
             .output()
         {
             Ok(o) => line(
@@ -416,7 +469,11 @@ mod win {
 
         pump_thread(false);
         let installed = wait_until(2000, || HOOK_THREAD.load(Ordering::SeqCst) != 0);
-        line("hook thread", Some(installed), "WH_KEYBOARD_LL installed on a thread with GetMessage loop");
+        line(
+            "hook thread",
+            Some(installed),
+            "WH_KEYBOARD_LL installed on a thread with GetMessage loop",
+        );
 
         // 记事本
         let t = Instant::now();
@@ -438,9 +495,21 @@ mod win {
             let _ = child.kill();
             return;
         };
-        line("notepad window", Some(true), format!("pid {pid} hwnd {:?} {:.0}ms", hwnd.0, t.elapsed().as_secs_f64() * 1000.0));
+        line(
+            "notepad window",
+            Some(true),
+            format!(
+                "pid {pid} hwnd {:?} {:.0}ms",
+                hwnd.0,
+                t.elapsed().as_secs_f64() * 1000.0
+            ),
+        );
         let fg = foreground(hwnd);
-        line("notepad foreground", Some(fg), format!("fg={:?}", unsafe { GetForegroundWindow() }.0));
+        line(
+            "notepad foreground",
+            Some(fg),
+            format!("fg={:?}", unsafe { GetForegroundWindow() }.0),
+        );
         std::thread::sleep(Duration::from_millis(500));
 
         // 打字：VK 字母（像用户）
@@ -455,7 +524,11 @@ mod win {
         line(
             "hook receives SendInput",
             Some(got >= 11),
-            format!("downs seen={got} (expect 11) injected={} marked={} sendinput_ret={n}", KB_INJECTED.load(Ordering::SeqCst), KB_MARKED.load(Ordering::SeqCst)),
+            format!(
+                "downs seen={got} (expect 11) injected={} marked={} sendinput_ret={n}",
+                KB_INJECTED.load(Ordering::SeqCst),
+                KB_MARKED.load(Ordering::SeqCst)
+            ),
         );
         let marked_before = KB_MARKED.load(Ordering::SeqCst);
         send(&unicode(" 你好", MARK));
@@ -487,29 +560,43 @@ mod win {
         }
         line("system caret (GetGUIThreadInfo)", None, system_caret(hwnd));
 
-        // 慢钩子：会不会被摘掉
-        SLOW_ARMED.store(true, Ordering::SeqCst);
+        // 慢钩子：超时几次会被摘掉？每一轮让它超时一次，再看它还收不收得到按键
         pump_thread(true);
         wait_until(2000, || SLOW_THREAD.load(Ordering::SeqCst) != 0);
         std::thread::sleep(Duration::from_millis(200));
-        let t = Instant::now();
-        tap(VK_END.0);
-        let key_ms = t.elapsed().as_secs_f64() * 1000.0;
-        std::thread::sleep(Duration::from_millis(3500));
-        let slow_before = SLOW_EVENTS.load(Ordering::SeqCst);
-        let fast_before = KB_EVENTS.load(Ordering::SeqCst);
-        for _ in 0..3 {
+        let mut removed_after = None;
+        for round in 1..=5 {
+            SLOW_ARMED.store(1, Ordering::SeqCst);
+            let t = Instant::now();
             tap(VK_END.0);
+            let key_ms = t.elapsed().as_secs_f64() * 1000.0;
+            std::thread::sleep(Duration::from_millis(2500));
+            let slow_before = SLOW_EVENTS.load(Ordering::SeqCst);
+            let fast_before = KB_EVENTS.load(Ordering::SeqCst);
+            SLOW_ARMED.store(0, Ordering::SeqCst);
+            for _ in 0..3 {
+                tap(VK_END.0);
+            }
+            std::thread::sleep(Duration::from_millis(500));
+            let slow_after = SLOW_EVENTS.load(Ordering::SeqCst) - slow_before;
+            let fast_after = KB_EVENTS.load(Ordering::SeqCst) - fast_before;
+            line(
+                "slow hook round",
+                None,
+                format!("round {round}: SendInput blocked {key_ms:.0}ms; afterwards slow hook saw {slow_after}/3, normal hook {fast_after}/3"),
+            );
+            if slow_after == 0 {
+                removed_after = Some(round);
+                break;
+            }
         }
-        std::thread::sleep(Duration::from_millis(500));
-        let slow_after = SLOW_EVENTS.load(Ordering::SeqCst) - slow_before;
-        let fast_after = KB_EVENTS.load(Ordering::SeqCst) - fast_before;
         line(
-            "slow hook silently removed after timeout",
-            Some(slow_after == 0 && fast_after == 3),
-            format!(
-                "first SendInput took {key_ms:.0}ms; afterwards slow hook saw {slow_after} of 3, normal hook saw {fast_after} of 3"
-            ),
+            "slow hook silently removed after timeouts",
+            Some(removed_after.is_some()),
+            match removed_after {
+                Some(n) => format!("removed after {n} timeout(s), no notification"),
+                None => "still installed after 5 timeouts".into(),
+            },
         );
 
         // 中文输入法（有就试）
@@ -520,17 +607,55 @@ mod win {
                 GetKeyboardLayoutList(Some(&mut v));
                 v
             };
-            let list: Vec<String> = layouts.iter().map(|h| format!("{:08X}", h.0 as usize)).collect();
+            let list: Vec<String> = layouts
+                .iter()
+                .map(|h| format!("{:08X}", h.0 as usize))
+                .collect();
             line("keyboard layouts", None, list.join(" "));
-            let zh = layouts.iter().find(|h| (h.0 as usize & 0xFFFF) == 0x0804).copied();
+            let zh = layouts
+                .iter()
+                .find(|h| (h.0 as usize & 0xFFFF) == 0x0804)
+                .copied();
             match zh {
                 None => line("Chinese IME", None, "no 0804 layout installed"),
                 Some(h) => {
-                    let _ = PostMessageW(Some(hwnd), WM_INPUTLANGCHANGEREQUEST, WPARAM(0), LPARAM(h.0 as isize));
+                    let _ = PostMessageW(
+                        Some(hwnd),
+                        WM_INPUTLANGCHANGEREQUEST,
+                        WPARAM(0),
+                        LPARAM(h.0 as isize),
+                    );
                     std::thread::sleep(Duration::from_millis(500));
                     let tid = GetWindowThreadProcessId(hwnd, None);
                     let cur = GetKeyboardLayout(tid);
-                    line("switch notepad to 0804", Some((cur.0 as usize & 0xFFFF) == 0x0804), format!("{:08X}", cur.0 as usize));
+                    line(
+                        "switch notepad to 0804",
+                        Some((cur.0 as usize & 0xFFFF) == 0x0804),
+                        format!("{:08X}", cur.0 as usize),
+                    );
+                    {
+                        use spext_core::autocomplete::assist::ContextReader;
+                        let mut r = spext_assist_win::WinReader::new();
+                        line(
+                            "input source (zh, default mode)",
+                            None,
+                            format!("{:?}", r.input_source()),
+                        );
+                        tap(VK_SHIFT.0);
+                        std::thread::sleep(Duration::from_millis(300));
+                        line(
+                            "input source after Shift (zh, English mode?)",
+                            None,
+                            format!("{:?}", r.input_source()),
+                        );
+                        tap(VK_SHIFT.0);
+                        std::thread::sleep(Duration::from_millis(300));
+                        line(
+                            "input source after Shift again",
+                            None,
+                            format!("{:?}", r.input_source()),
+                        );
+                    }
                     // Unicode 写入
                     tap(VK_END.0);
                     send(&unicode("测试abc", MARK));
@@ -548,7 +673,15 @@ mod win {
                     if let Ok(u) = &uia {
                         let r = uia_read(u);
                         if let Ok(r) = &r {
-                            line("composition while typing pinyin", None, format!("composition={:?} tail={:?}", r.composition, r.before.chars().rev().take(10).collect::<String>()));
+                            line(
+                                "composition while typing pinyin",
+                                None,
+                                format!(
+                                    "composition={:?} tail={:?}",
+                                    r.composition,
+                                    r.before.chars().rev().take(10).collect::<String>()
+                                ),
+                            );
                         }
                     }
                     tap(VK_SPACE.0);
@@ -560,7 +693,11 @@ mod win {
                     line(
                         "IME_SHOW / IME_HIDE events",
                         None,
-                        format!("show={} hide={}", IME_SHOW.load(Ordering::SeqCst) - show0, IME_HIDE.load(Ordering::SeqCst)),
+                        format!(
+                            "show={} hide={}",
+                            IME_SHOW.load(Ordering::SeqCst) - show0,
+                            IME_HIDE.load(Ordering::SeqCst)
+                        ),
                     );
                 }
             }
@@ -570,8 +707,18 @@ mod win {
         let _ = child.wait();
         line("cleanup", Some(true), format!("killed notepad pid {pid}"));
         unsafe {
-            let _ = PostThreadMessageW(HOOK_THREAD.load(Ordering::SeqCst), WM_QUIT, WPARAM(0), LPARAM(0));
-            let _ = PostThreadMessageW(SLOW_THREAD.load(Ordering::SeqCst), WM_QUIT, WPARAM(0), LPARAM(0));
+            let _ = PostThreadMessageW(
+                HOOK_THREAD.load(Ordering::SeqCst),
+                WM_QUIT,
+                WPARAM(0),
+                LPARAM(0),
+            );
+            let _ = PostThreadMessageW(
+                SLOW_THREAD.load(Ordering::SeqCst),
+                WM_QUIT,
+                WPARAM(0),
+                LPARAM(0),
+            );
         }
         let _ = PCWSTR::null();
         println!("== done ==");

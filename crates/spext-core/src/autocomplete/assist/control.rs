@@ -33,6 +33,9 @@ pub struct Config {
     pub apps: AppPolicy,
     /// 强制用粘贴写入的应用
     pub paste_apps: Vec<String>,
+    /// 中日韩输入法激活时改用粘贴（macOS 要：输入法可能吞掉合成的 Unicode 按键；Windows 上微软拼音实测不吞，
+    /// 不用，见 docs/m3.md 工作包 3）
+    pub paste_when_cjk: bool,
     /// 光标前最多读多少个字
     pub max_before: usize,
     /// Electron 应用打开辅助功能树（`AXManualAccessibility`）
@@ -59,6 +62,7 @@ impl Default for Config {
             word: Binding::AltRight,
             apps: AppPolicy::default(),
             paste_apps: Vec::new(),
+            paste_when_cjk: true,
             max_before: 1500,
             electron_ax: true,
             chrome_ax: false,
