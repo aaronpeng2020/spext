@@ -747,9 +747,8 @@ mod tests {
         let d = a.diagnostics().unwrap();
         assert_eq!(d.insert.unwrap().verify, Verify::Ok);
         a.stop();
-        let w = w.lock().unwrap();
-        assert_eq!(w.tap_stops, 1);
-        assert!(w.prewarms >= 1);
+        // 预热发不发取决于线程调度（按键后 40 毫秒 vs 停顿 60 毫秒），这里不断言；控制器的单测里按确定的时间测
+        assert_eq!(w.lock().unwrap().tap_stops, 1);
     }
 
     #[test]
