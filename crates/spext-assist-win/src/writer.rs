@@ -2,14 +2,16 @@
 //!
 //! 所有合成的按键都带 [`keymap::MARK`]，我们的钩子认得出、放行、不当成用户在打字。
 //!
-//! 修饰键：按词接受键是 Alt+→ 时，worker 开始写的时候用户多半还按着 Alt。这时直接发 Unicode 字符会变成
-//! `WM_SYSCHAR`（菜单助记符），所以先发一个「遮罩键」（没分配的 0xE8，和 AutoHotkey 的做法一样：Alt 按下和松开
-//! 之间有别的键，应用就不激活菜单栏），再把 Alt 抬起，然后写字。Ctrl 按着也先抬起。
+//! 修饰键：按词接受键是 Alt+→ 时，worker 开始写的时候用户多半还按着 Alt。这时发的字会变成 `WM_SYSCHAR`
+//! （菜单助记符）。做法：
 //!
-//! **写完不把 Alt / Ctrl 按回去。** 按回去要赌「用户还没松手」：用户恰好在我们检查和注入之间松开时，按回去的
-//! Alt 会一直卡在按下状态，之后打的字全进了菜单（CI 上踩过）。不按回去的代价只是：一直按着 Alt 连按 →，
-//! 第二次起系统认为 Alt 已经松开，→ 当普通的 → 放行（在行尾什么都不做），要松开 Alt 再按。用户之后松开
-//! Alt 时系统收到一个多余的抬起，不会激活菜单。
+//! 1. 马上发一个「遮罩键」（没分配的 0xE8，和 AutoHotkey 的做法一样）：→ 被我们吞了，系统看到的是「Alt 按下、
+//!    Alt 抬起」中间没有别的键，会激活菜单栏；中间夹一个遮罩键就不会。
+//! 2. **等用户自己松开 Alt**（最多 [`ALT_WAIT`]），再写字。之前试过直接注入一个 Alt 抬起再写：CI 上第一个字
+//!    会丢（"Good morn" + "ing" 变成 "Good mornng"），还要赌注入时用户没松手，否则 Alt 状态就乱了。
+//! 3. 等不到（用户一直按着）才退回注入 Alt 抬起。不把 Alt 按回去：按回去的 Alt 可能一直卡着。
+//!
+//! Ctrl 按着（Ctrl+→ 当接受键）时先抬起再写，同样不按回去；Ctrl 不会激活菜单。
 
 use crate::keymap::{self, Stroke, MARK, VK_BACK, VK_CONTROL, VK_MENU, VK_RETURN};
 use spext_core::autocomplete::assist::{Binding, InsertMethod, TextWriter};
@@ -87,12 +89,23 @@ fn held(vk: u32) -> bool {
     unsafe { (GetAsyncKeyState(vk as i32) as u16 & 0x8000) != 0 }
 }
 
-/// 把 `payload` 包起来：用户按着的 Alt 先用遮罩键打断再抬起、Ctrl 抬起；写完不按回去（见模块说明）。
+/// 用户按着 Alt 时最多等多久让他自己松开。
+const ALT_WAIT: Duration = Duration::from_millis(1500);
+
+/// 把 `payload` 包起来：用户按着 Alt 时先发遮罩键、等他松开；Ctrl 先抬起；写完不按回去（见模块说明）。
 fn wrapped(payload: Vec<INPUT>) -> Vec<INPUT> {
     let mut out = Vec::with_capacity(payload.len() + 6);
     if held(VK_MENU) {
-        tap(&mut out, VK_MASK);
-        out.push(vk_input(VK_MENU, true));
+        let mut mask = Vec::with_capacity(2);
+        tap(&mut mask, VK_MASK);
+        let _ = send(&mask);
+        let start = std::time::Instant::now();
+        while held(VK_MENU) && start.elapsed() < ALT_WAIT {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        if held(VK_MENU) {
+            out.push(vk_input(VK_MENU, true));
+        }
     }
     if held(VK_CONTROL) {
         out.push(vk_input(VK_CONTROL, true));
