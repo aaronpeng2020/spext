@@ -79,6 +79,16 @@ jobs:
         working-directory: src-tauri
         run: cargo check --locked
 
+      # Windows 上 transcribe-cpp 是动态库，build.rs 把 DLL 放在 src-tauri/transcribe-libs/，
+      # 测试程序不在那个目录里，要把它加进 PATH 才能加载
+      - name: Add transcribe DLLs to PATH (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Get-ChildItem "$env:GITHUB_WORKSPACE/src-tauri/transcribe-libs" | Select-Object -ExpandProperty Name
+          Add-Content $env:GITHUB_PATH "$env:GITHUB_WORKSPACE\src-tauri\transcribe-libs"
+          if ($env:VULKAN_SDK) { Add-Content $env:GITHUB_PATH "$env:VULKAN_SDK\Bin" }
+
       - name: cargo test
         working-directory: src-tauri
         run: cargo test --locked
