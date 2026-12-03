@@ -1,0 +1,3 @@
+# llama-server 由 crates/spext-llm/build-llama-server.sh（Windows 用 .ps1）编译后放在这里，不入库
+*
+!.gitignore

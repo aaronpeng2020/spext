@@ -35,6 +35,11 @@ fn main() {
         std::process::exit(handy_app_lib::engine_supervisor::run_worker());
     }
 
+    // SPEXT: guard process that ends the built-in LLM server when this app exits
+    if let Some(code) = handy_app_lib::spext::local_llm::handle_guard_invocation() {
+        std::process::exit(code);
+    }
+
     let cli_args = CliArgs::parse();
     handy_app_lib::run(cli_args)
 }

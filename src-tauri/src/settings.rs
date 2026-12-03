@@ -1173,9 +1173,10 @@ pub fn get_settings(app: &AppHandle) -> AppSettings {
         default_settings
     };
 
-    // SPEXT: also replace the placeholder correction prompt
+    // SPEXT: also replace the placeholder correction prompt, add the built-in LLM provider
     if ensure_post_process_defaults(&mut settings)
         | crate::spext::correction::upgrade_prompt(&mut settings)
+        | crate::spext::local_llm::ensure_provider(&mut settings)
     {
         store.set("settings", serde_json::to_value(&settings).unwrap());
     }

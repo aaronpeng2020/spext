@@ -2538,6 +2538,7 @@ dependencies = [
  "specta",
  "specta-typescript",
  "spext-core",
+ "spext-llm",
  "strsim",
  "symphonia",
  "symphonia-adapter-libopus",
@@ -6055,6 +6056,17 @@ dependencies = [
  "flacenc",
  "serde_json",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "spext-llm"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "log",
+ "serde",
+ "serde_json",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]

@@ -27,6 +27,7 @@ pub mod defaults;
 pub mod history;
 pub mod hotkeys;
 pub mod llm;
+pub mod local_llm;
 pub mod mirror;
 pub mod modes;
 pub mod overlay;

@@ -210,5 +210,43 @@
       "bad_response": "返回格式不对",
       "not_configured": "地址或模型没填"
     }
+  },
+  "localLlm": {
+    "providerLabel": "本机内置",
+    "title": "本机内置模型",
+    "description": "在这台电脑上运行的校正模型：不联网、不需要 API 密钥。第一次用时要加载 1～2 秒（开始录音时就会预先加载），空闲后自动卸载，跟随「模型卸载」设置。",
+    "unavailable": "这个版本没有带本机推理程序，暂时不能用本机内置模型。",
+    "recommended": "推荐",
+    "inUse": "使用中",
+    "downloaded": "已下载",
+    "size": "下载 {{size}}，运行时约占内存 {{memory}}",
+    "download": "下载",
+    "cancel": "取消",
+    "delete": "删除",
+    "use": "使用",
+    "downloading": "下载中 {{percent}}%",
+    "verifying": "校验中…",
+    "notFit": "和识别模型一起放不下",
+    "source": "{{repo}}（{{license}}）",
+    "reason": {
+      "gpu_and_memory": "这台电脑有 GPU 加速、内存充足，推荐 4B：效果最好，一句话约 0.15 秒。",
+      "no_gpu": "这台电脑没有 GPU 加速，推荐 2B：4B 只用 CPU 容易超过 1.5 秒的时间预算。",
+      "memory_for4b": "内存 {{total}}，和识别模型（约 {{asr}}）一起放 4B 太挤，推荐 2B。",
+      "not_enough_memory": "内存 {{total}}，可以留给模型的约 {{budget}}，识别模型已经要占约 {{asr}}，放不下校正模型，不推荐下载。可以改用线上的 LLM 服务商。"
+    },
+    "onboarding": {
+      "title": "下载校正模型",
+      "sub": "「听写并校正」用这个小模型修正说错重说、口头禅和一些错字。全部在这台电脑上运行，说的话不会上传。",
+      "download": "下载并继续",
+      "skip": "跳过",
+      "continue": "继续",
+      "hint": "下载在后台进行，可以先往下走。跳过也没关系，以后可以在「后处理」页下载，或者改用其他 LLM 服务商。",
+      "alreadyDownloaded": "已经下载好了。"
+    },
+    "ack": {
+      "title": "llama.cpp 和 Qwen3.5",
+      "description": "本机内置校正模型的推理引擎和模型",
+      "details": "本机内置的校正用 llama.cpp（ggml-org 和贡献者，MIT 许可）运行 Qwen3.5 模型（阿里巴巴通义千问团队，Apache-2.0 许可）。模型文件是 unsloth 量化的 GGUF（Apache-2.0）。"
+    }
   }
 }

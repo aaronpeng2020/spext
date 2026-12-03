@@ -9,6 +9,9 @@
   python3 eval/correction/run.py --backend none --tag rules-only
   python3 eval/correction/run.py --endpoint http://127.0.0.1:8080/v1 --model qwen3.5-4b --tag qwen3.5-4b
   python3 eval/correction/run.py --backend apple --tag apple-intelligence
+  # 应用内置的本机 LLM（工作包 7）：走应用自己的路径，按需启动随应用分发的 llama-server
+  SPEXT_LLAMA_SERVER=src-tauri/resources/spext-llm/llama-server \
+    python3 eval/correction/run.py --backend app --app-model qwen3.5-4b --models-dir ~/.cache/spext-eval/wp7/models --tag app-qwen3.5-4b
 
 输出 eval/correction/results/<tag>/：summary.md（通过率、每类失败例子、延迟分布）、cases.tsv（逐条）。
 
@@ -137,7 +140,11 @@ def pct(xs, p):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--backend", choices=["openai", "apple", "none"], default="openai")
+    ap.add_argument("--backend", choices=["openai", "apple", "none", "app"], default="openai")
+    ap.add_argument("--app-model", default="qwen3.5-4b", help="--backend app：内置模型 id")
+    ap.add_argument("--models-dir", default=os.environ.get("SPEXT_LLM_EVAL_MODELS_DIR", ""), help="--backend app：放 GGUF 的目录")
+    ap.add_argument("--app-cpu", action="store_true", help="--backend app：纯 CPU")
+    ap.add_argument("--app-debug", action="store_true", help="--backend app：用 debug 构建（编译快，Rust 部分慢一点）")
     ap.add_argument("--endpoint", default="http://127.0.0.1:8080/v1")
     ap.add_argument("--model", default="local")
     ap.add_argument("--api-key", default=os.environ.get("SPEXT_EVAL_API_KEY", ""))
@@ -158,6 +165,10 @@ def main():
     rules = Path(args.rules).read_text(encoding="utf-8") if args.rules else ""
 
     core = Core()
+    if args.backend == "app":
+        reps = [run_app(args, cases, core)]
+        write_report(args, reps)
+        return
     send = None
     if args.backend == "openai":
         send = openai_backend(args)
@@ -211,6 +222,50 @@ def run_once(args, cases, core, send, rules):
     return rows
 
 
+def run_app(args, cases, core):
+    """应用内置 LLM：src-tauri 的 spext::correction::tests::e2e_local_llm_eval 走应用的完整路径
+    （规则层 → 按需启动 llama-server → Handy 的 llm_client → 输出检查），这里只算分。"""
+    if not args.models_dir:
+        sys.exit("--backend app 需要 --models-dir（或 SPEXT_LLM_EVAL_MODELS_DIR）")
+    out = HERE / "results" / args.tag
+    out.mkdir(parents=True, exist_ok=True)
+    tmp_cases = out / "_cases.jsonl"
+    tmp_out = out / "app.jsonl"
+    tmp_cases.write_text("".join(json.dumps(c, ensure_ascii=False) + "\n" for c in cases), encoding="utf-8")
+    env = dict(os.environ)
+    env.update(
+        SPEXT_LLM_EVAL_MODELS_DIR=str(Path(args.models_dir).expanduser()),
+        SPEXT_LLM_EVAL_MODEL=args.app_model,
+        SPEXT_LLM_EVAL_GPU="0" if args.app_cpu else "1",
+        SPEXT_EVAL_CASES=str(tmp_cases),
+        SPEXT_EVAL_OUT=str(tmp_out),
+    )
+    cmd = ["cargo", "test", "--lib", "--manifest-path", str(ROOT / "src-tauri" / "Cargo.toml")]
+    if not args.app_debug:
+        cmd.append("--release")
+    cmd += ["e2e_local_llm_eval", "--", "--ignored", "--nocapture"]
+    subprocess.run(cmd, check=True, env=env)
+    tmp_cases.unlink()
+    by_id = {c["id"]: c for c in cases}
+    rows = []
+    for line in tmp_out.read_text(encoding="utf-8").splitlines():
+        r = json.loads(line)
+        if r["id"] == "__cold__":
+            args.note = (args.note + "；" if args.note else "") + f"冷启动（服务没在跑，第一句含启动 llama-server、加载模型）：{r['ms']} 毫秒"
+            continue
+        c = by_id[r["id"]]
+        fin = {"text": r["text"], "status": r["status"], "reason": r["reason"]}
+        if r["ms"] > args.budget * 1000:
+            fin_b = core.call(op="finish", rule_text=r["rule_text"], result="timeout")
+        else:
+            fin_b = fin
+        ok, viol = score(c, fin["text"])
+        ok_b, viol_b = score(c, fin_b["text"])
+        rows.append(dict(case=c, rule_text=r["rule_text"], raw=None, err="（应用路径，没有单独的模型原输出）", ms=float(r["ms"]), fin=fin, ok=ok, viol=viol, fin_b=fin_b, ok_b=ok_b, viol_b=viol_b))
+    tmp_out.unlink()
+    return rows
+
+
 def write_report(args, reps):
     rows = reps[0]
     allrows = [r for rep in reps for r in rep]
@@ -220,7 +275,7 @@ def write_report(args, reps):
     n = len(rows)
     lat = [r["ms"] for r in allrows if r["raw"] is not None or r["err"]]
     lines = [f"# 校正评测：{args.tag}", ""]
-    lines.append(f"- 后端：{args.backend}" + (f"，`{args.endpoint}`，模型 `{args.model}`" if args.backend == "openai" else ""))
+    lines.append(f"- 后端：{args.backend}" + (f"，`{args.endpoint}`，模型 `{args.model}`" if args.backend == "openai" else "") + (f"，应用内置 LLM，模型 `{args.app_model}`" + ("（纯 CPU）" if args.app_cpu else "") if args.backend == "app" else ""))
     if args.note:
         lines.append(f"- {args.note}")
     lines.append(f"- 用例：{n} 条（eval/correction/cases.jsonl），时间预算 {args.budget} 秒" + (f"，跑了 {k} 轮，表里是每轮平均" if k > 1 else ""))

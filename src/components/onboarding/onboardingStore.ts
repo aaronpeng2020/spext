@@ -11,6 +11,8 @@ export type OnboardingStep =
   | "welcome"
   | "permissions"
   | "model"
+  // SPEXT: optional download of the built-in correction model
+  | "correction"
   | "demo"
   | "try"
   | "done";
@@ -19,6 +21,7 @@ export const STEP_ORDER: OnboardingStep[] = [
   "welcome",
   "permissions",
   "model",
+  "correction",
   "demo",
   "try",
   "done",

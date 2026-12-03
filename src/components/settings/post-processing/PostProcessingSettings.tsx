@@ -21,6 +21,11 @@ import { ModelSelect } from "../PostProcessingSettingsApi/ModelSelect";
 import { usePostProcessProviderState } from "../PostProcessingSettingsApi/usePostProcessProviderState";
 import { ModeShortcutList } from "@/spext/modes/ModesSettings";
 import { CorrectionSettings } from "@/spext/correction/CorrectionSettings";
+import {
+  LocalLlmSettings,
+  withLocalProviderLabel,
+} from "@/spext/local-llm/LocalLlmSettings";
+import { isLocalProvider } from "@/spext/local-llm/useLocalLlm";
 import { useSettings } from "../../../hooks/useSettings";
 
 const PostProcessingSettingsApiComponent: React.FC = () => {
@@ -38,14 +43,17 @@ const PostProcessingSettingsApiComponent: React.FC = () => {
       >
         <div className="flex items-center gap-2">
           <ProviderSelect
-            options={state.providerOptions}
+            options={withLocalProviderLabel(state.providerOptions, t)}
             value={state.selectedProviderId}
             onChange={state.handleProviderSelect}
           />
         </div>
       </SettingContainer>
 
-      {state.isAppleProvider ? (
+      {/* SPEXT: the built-in local LLM has no key or model name, only its own models */}
+      {isLocalProvider(state.selectedProviderId) ? (
+        <LocalLlmSettings />
+      ) : state.isAppleProvider ? (
         state.appleIntelligenceUnavailable ? (
           <Alert variant="error" contained>
             {t("settings.postProcessing.api.appleIntelligence.unavailable")}
@@ -135,7 +143,7 @@ const PostProcessingSettingsApiComponent: React.FC = () => {
         </>
       )}
 
-      {!state.isAppleProvider && (
+      {!state.isAppleProvider && !isLocalProvider(state.selectedProviderId) && (
         <SettingContainer
           title={t("settings.postProcessing.api.model.title")}
           description={

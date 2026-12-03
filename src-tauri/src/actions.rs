@@ -288,11 +288,16 @@ async fn post_process_transcription(
         provider.id, model
     );
 
-    let api_key = settings
-        .post_process_api_keys
-        .get(&provider.id)
-        .cloned()
-        .unwrap_or_default();
+    // SPEXT: the built-in local LLM starts on demand; its address and key exist only while it runs
+    let spext_local = match crate::spext::local_llm::resolve(provider, settings).await {
+        Ok(resolved) => resolved,
+        Err(e) => {
+            warn!("Built-in LLM unavailable: {}", e);
+            return PostProcessOutcome::Failed;
+        }
+    };
+    let provider = spext_local.provider.clone();
+    let api_key = spext_local.api_key(settings);
 
     // Ask these providers to skip reasoning/thinking — post-processing rarely
     // benefits from it and it adds seconds of latency. llm_client picks the
@@ -623,6 +628,7 @@ impl ShortcutAction for TranscribeAction {
         // pill instead of an oversized transparent live window.
         let overlay_started = Instant::now();
         crate::spext::modes::announce(app, &binding_id);
+        crate::spext::local_llm::prewarm(app, &binding_id, self.post_process);
         match settings.overlay_style {
             OverlayStyle::Live if model_supports_streaming => utils::show_streaming_overlay(app),
             OverlayStyle::Live | OverlayStyle::Minimal | OverlayStyle::Wave => {

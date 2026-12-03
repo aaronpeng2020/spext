@@ -243,13 +243,21 @@ async fn request(settings: AppSettings, system: String, user: String) -> LlmResu
         return LlmResult::Failed;
     }
 
-    let api_key = settings
-        .post_process_api_keys
-        .get(&provider.id)
-        .cloned()
-        .unwrap_or_default();
-    // 和 Handy 一样：这两家请求时关掉思考（本地的 llama.cpp 不关会先想几十秒）
-    let disable_reasoning = matches!(provider.id.as_str(), "custom" | "openrouter");
+    // 「本机内置」按需启动，换成这次的地址和密钥（起不来就退回规则层结果）
+    let resolved = match super::local_llm::resolve(provider, &settings).await {
+        Ok(r) => r,
+        Err(e) => {
+            warn!("Built-in LLM unavailable: {e}");
+            return LlmResult::Failed;
+        }
+    };
+    let provider = resolved.provider.clone();
+    let api_key = resolved.api_key(&settings);
+    // 和 Handy 一样：这两家请求时关掉思考（本地的 llama.cpp 不关会先想几十秒）；本机内置在服务端也关了
+    let disable_reasoning = matches!(
+        provider.id.as_str(),
+        "custom" | "openrouter" | super::local_llm::PROVIDER_ID
+    );
     let result = if provider.api_format == PostProcessApiFormat::Anthropic {
         // Handy 的 Anthropic 客户端只收一段文字
         crate::llm_client::send_chat_completion(
@@ -533,6 +541,227 @@ mod tests {
                     reason.code()
                 );
             }
+        }
+    }
+
+    /// CI 冒烟测试（docs/m1.md 工作包 7）：应用的校正路径 + 随应用构建的 llama-server + 很小的模型，纯 CPU。
+    /// 正常校正、服务崩溃后自动重启、超时退回、模型坏了退回，都不能丢字、不能卡住。默认忽略。
+    /// 环境变量：`SPEXT_LLAMA_SERVER`、`SPEXT_LLM_TEST_MODEL`（例如 stories260K.gguf）。
+    #[test]
+    #[ignore]
+    fn e2e_local_llm_smoke() {
+        use super::super::local_llm as local;
+        let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+        let server = env("SPEXT_LLAMA_SERVER").expect("SPEXT_LLAMA_SERVER");
+        let tiny = env("SPEXT_LLM_TEST_MODEL").expect("SPEXT_LLM_TEST_MODEL");
+        let dir = tempfile::tempdir().unwrap();
+        // 小模型冒充 2B；4B 放一个坏文件
+        std::fs::copy(
+            &tiny,
+            dir.path().join(spext_llm::catalog::QWEN35_2B.filename),
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join(spext_llm::catalog::QWEN35_4B.filename),
+            b"not a gguf",
+        )
+        .unwrap();
+        local::accept_any_model_size_for_tests();
+        local::install_for_eval(server.into(), dir.path().into(), false);
+        // 测试失败（panic）时也要停掉 llama-server，不然它会留在机器上（应用里由守护进程兜底）
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(smoke_steps));
+        local::stop_for_eval();
+        if let Err(e) = result {
+            std::panic::resume_unwind(e);
+        }
+    }
+
+    fn smoke_steps() {
+        use super::super::local_llm as local;
+        use spext_core::rules::{self, RuleOptions};
+
+        let mut s = ready_settings();
+        local::ensure_provider(&mut s);
+        s.post_process_provider_id = local::PROVIDER_ID.into();
+        let rules_text = correction_rules(&s).unwrap();
+        let input = "嗯我们明天下午三点开会";
+        let rule_text = rules::apply(input, &RuleOptions::default());
+        let correct = |s: &AppSettings, budget: Duration| {
+            let started = Instant::now();
+            let p =
+                tauri::async_runtime::block_on(run(s, &rule_text, &rules_text, budget, request));
+            let rec = p.spext_correction.clone().unwrap();
+            eprintln!(
+                "{:?} {} {:?} {}",
+                started.elapsed(),
+                rec.status,
+                rec.reason,
+                p.final_text
+            );
+            assert!(!p.final_text.trim().is_empty(), "text lost");
+            (p, rec, started.elapsed())
+        };
+
+        // 1. 正常：按需启动服务、请求返回。小模型不会自己停，Handy 的 llm_client 会把写到上限的回复
+        //    当失败，所以这一步拿 resolve() 给的地址和密钥，自己发一个限长的请求
+        s.post_process_models
+            .insert(local::PROVIDER_ID.into(), "qwen3.5-2b".into());
+        let ask = |s: &AppSettings| {
+            tauri::async_runtime::block_on(async {
+                let provider = s.active_post_process_provider().cloned().unwrap();
+                let r = local::resolve(provider, s).await.expect("resolve");
+                let resp = reqwest::Client::new()
+                    .post(format!("{}/chat/completions", r.provider.base_url))
+                    .bearer_auth(r.api_key(s))
+                    .json(&serde_json::json!({
+                        "model": "qwen3.5-2b",
+                        "messages": [{"role": "user", "content": "Once upon a time"}],
+                        "max_tokens": 8,
+                    }))
+                    .send()
+                    .await
+                    .unwrap();
+                assert_eq!(resp.status(), 200);
+                let body: serde_json::Value = resp.json().await.unwrap();
+                eprintln!("{}", body["choices"][0]["message"]["content"]);
+            })
+        };
+        ask(&s);
+        let pid = local::server_pid_for_eval().expect("server running");
+        // 完整校正路径：提示词超过小模型的上下文，请求失败，退回规则层结果，不丢字
+        let (p, rec, _) = correct(&s, Duration::from_secs(60));
+        assert_eq!(rec.status, "fallback");
+        assert_eq!(p.final_text, rule_text);
+
+        // 2. 服务崩溃：下一句自动重新启动
+        kill(pid);
+        ask(&s);
+        let pid2 = local::server_pid_for_eval().expect("server restarted");
+        assert_ne!(pid, pid2);
+
+        // 3. 超时：退回规则层结果，不等
+        let (p, rec, took) = correct(&s, Duration::from_millis(1));
+        assert_eq!(rec.status, "fallback");
+        assert_eq!(p.final_text, rule_text);
+        assert!(took < Duration::from_secs(5), "{took:?}");
+
+        // 4. 模型加载失败：退回规则层结果，不卡住
+        s.post_process_models
+            .insert(local::PROVIDER_ID.into(), "qwen3.5-4b".into());
+        let (p, rec, took) = correct(&s, Duration::from_secs(60));
+        assert_eq!(
+            (rec.status.as_str(), rec.reason.as_deref()),
+            ("fallback", Some("request_failed"))
+        );
+        assert_eq!(p.final_text, rule_text);
+        assert!(took < Duration::from_secs(30), "{took:?}");
+
+        // 5. 停掉后进程不在了
+        local::stop_for_eval();
+        assert!(local::server_pid_for_eval().is_none());
+        assert!(!alive(pid2), "llama-server {pid2} still running");
+    }
+
+    fn kill(pid: u32) {
+        #[cfg(unix)]
+        let _ = std::process::Command::new("kill")
+            .args(["-9", &pid.to_string()])
+            .status();
+        #[cfg(windows)]
+        let _ = std::process::Command::new("taskkill")
+            .args(["/F", "/PID", &pid.to_string()])
+            .status();
+        std::thread::sleep(Duration::from_millis(300));
+    }
+
+    fn alive(pid: u32) -> bool {
+        std::thread::sleep(Duration::from_millis(300));
+        #[cfg(unix)]
+        return std::process::Command::new("kill")
+            .args(["-0", &pid.to_string()])
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+        #[cfg(windows)]
+        return std::process::Command::new("tasklist")
+            .args(["/FI", &format!("PID eq {pid}"), "/NH"])
+            .output()
+            .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains(&pid.to_string()));
+    }
+
+    /// 评测集走应用内置 LLM 的完整路径（docs/m1.md 工作包 7）：规则层 → `local_llm::resolve`
+    /// （按需启动 llama-server，和应用同样的参数）→ Handy 的 `llm_client` → 输出检查。
+    /// 由 `eval/correction/run.py --backend app` 调用，默认忽略。环境变量：
+    ///
+    /// - `SPEXT_LLAMA_SERVER`：llama-server；`SPEXT_LLM_EVAL_MODELS_DIR`：放 GGUF 的目录（文件名同模型目录）
+    /// - `SPEXT_LLM_EVAL_MODEL`：模型 id（默认 `qwen3.5-4b`）；`SPEXT_LLM_EVAL_GPU=0` 纯 CPU
+    /// - `SPEXT_EVAL_CASES`：用例 jsonl；`SPEXT_EVAL_OUT`：结果 jsonl（第一行是冷启动）
+    /// - `SPEXT_EVAL_BUDGET_MS`：时间预算（默认 30000，算分时再按 1.5 秒截）
+    #[test]
+    #[ignore]
+    fn e2e_local_llm_eval() {
+        use spext_core::rules::{self, RuleOptions};
+        use std::io::Write;
+        let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+        let server = env("SPEXT_LLAMA_SERVER").expect("SPEXT_LLAMA_SERVER");
+        let models = env("SPEXT_LLM_EVAL_MODELS_DIR").expect("SPEXT_LLM_EVAL_MODELS_DIR");
+        let model = env("SPEXT_LLM_EVAL_MODEL").unwrap_or_else(|| "qwen3.5-4b".into());
+        let gpu = env("SPEXT_LLM_EVAL_GPU").as_deref() != Some("0");
+        let cases =
+            std::fs::read_to_string(env("SPEXT_EVAL_CASES").expect("SPEXT_EVAL_CASES")).unwrap();
+        let budget = Duration::from_millis(
+            env("SPEXT_EVAL_BUDGET_MS")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(30_000),
+        );
+        let mut out =
+            std::fs::File::create(env("SPEXT_EVAL_OUT").expect("SPEXT_EVAL_OUT")).unwrap();
+
+        super::super::local_llm::install_for_eval(server.into(), models.into(), gpu);
+        let mut s = ready_settings();
+        super::super::local_llm::ensure_provider(&mut s);
+        s.post_process_provider_id = super::super::local_llm::PROVIDER_ID.into();
+        s.post_process_models
+            .insert(super::super::local_llm::PROVIDER_ID.into(), model.clone());
+        assert!(
+            super::super::llm::provider_ready(&s),
+            "model {model} not found"
+        );
+        let rules_text = correction_rules(&s).unwrap();
+
+        let mut one = |id: &str, input: &str| {
+            let rule_text = rules::apply(input, &RuleOptions::default());
+            let started = Instant::now();
+            let p =
+                tauri::async_runtime::block_on(run(&s, &rule_text, &rules_text, budget, request));
+            let total = started.elapsed().as_millis() as u64;
+            let rec = p.spext_correction.unwrap();
+            let line = serde_json::json!({
+                "id": id, "rule_text": rule_text, "text": p.final_text,
+                "status": rec.status, "reason": rec.reason, "ms": rec.latency_ms.unwrap_or(total),
+                "server_pid": super::super::local_llm::server_pid_for_eval(),
+            });
+            writeln!(out, "{line}").unwrap();
+            eprintln!(
+                "{id} {:>5}ms {} {}",
+                rec.latency_ms.unwrap_or(0),
+                rec.status,
+                p.final_text
+            );
+        };
+        // 冷启动：服务没在跑，第一句要先启动 llama-server、加载模型
+        super::super::local_llm::stop_for_eval();
+        // 出错（panic）时也要停掉 llama-server
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            one("__cold__", "你好");
+            for line in cases.lines().filter(|l| !l.trim().is_empty()) {
+                let c: serde_json::Value = serde_json::from_str(line).unwrap();
+                one(c["id"].as_str().unwrap(), c["input"].as_str().unwrap());
+            }
+        }));
+        super::super::local_llm::stop_for_eval();
+        if let Err(e) = result {
+            std::panic::resume_unwind(e);
         }
     }
 

@@ -228,6 +228,8 @@ fn initialize_core_logic(app_handle: &AppHandle) {
     app_handle.manage(history_manager.clone());
     app_handle.manage(tray::TrayState::new());
     app_handle.manage(TranscriptionJobManager::new(app_handle));
+    // SPEXT: the built-in local LLM (started on demand, unloaded when idle)
+    crate::spext::local_llm::init(app_handle);
 
     // Note: Shortcuts are NOT initialized here.
     // The frontend is responsible for calling the `initialize_shortcuts` command
@@ -840,6 +842,11 @@ pub fn run(cli_args: CliArgs) {
             spext::asr::set_asr_default_route,
             spext::asr::set_asr_consent,
             spext::asr::test_asr_provider,
+            spext::local_llm::get_local_llm_status,
+            spext::local_llm::download_local_llm_model,
+            spext::local_llm::cancel_local_llm_download,
+            spext::local_llm::delete_local_llm_model,
+            spext::local_llm::use_local_llm_model,
             spext::history::get_history_asr,
         ])
         .events(collect_events![
