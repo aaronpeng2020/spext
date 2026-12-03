@@ -330,6 +330,7 @@ impl TranscriptionJobManager {
             &self.app,
             &text,
             entry.post_process_requested,
+            crate::spext::history::prompt_for(&self.app, &entry.file_name).as_deref(),
         ));
         // Post-processing can take a while; a cancel during it still wins.
         if cancelled.load(Ordering::Acquire) {

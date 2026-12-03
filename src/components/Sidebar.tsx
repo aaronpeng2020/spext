@@ -1,7 +1,16 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { Cog, FlaskConical, History, Info, Sparkles, Cpu } from "lucide-react";
+import {
+  Cog,
+  FlaskConical,
+  History,
+  Info,
+  Keyboard,
+  Sparkles,
+  Cpu,
+} from "lucide-react";
 import SpextWordmark from "@/spext/SpextWordmark";
+import { ModesSettings } from "@/spext/modes/ModesSettings";
 import HandyHand from "./icons/HandyHand";
 import { useSettings } from "../hooks/useSettings";
 import {
@@ -36,6 +45,12 @@ export const SECTIONS_CONFIG = {
     labelKey: "sidebar.general",
     icon: HandyHand,
     component: GeneralSettings,
+    enabled: () => true,
+  },
+  modes: {
+    labelKey: "spext.modes.sidebar",
+    icon: Keyboard,
+    component: ModesSettings,
     enabled: () => true,
   },
   history: {

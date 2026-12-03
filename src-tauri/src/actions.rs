@@ -227,6 +227,12 @@ async fn post_process_transcription(
         return PostProcessOutcome::Skipped;
     }
 
+    // SPEXT: no request without a provider set up; the transcript is pasted as is
+    if !crate::spext::llm::provider_ready(settings) {
+        debug!("Post-processing skipped because no LLM provider is set up");
+        return PostProcessOutcome::Failed;
+    }
+
     let provider = match settings.active_post_process_provider().cloned() {
         Some(provider) => provider,
         None => {
@@ -459,8 +465,10 @@ pub(crate) async fn process_transcription_output(
     app: &AppHandle,
     transcription: &str,
     post_process: bool,
+    prompt_id: Option<&str>,
 ) -> ProcessedTranscription {
-    let settings = get_settings(app);
+    // SPEXT: a mode can use its own prompt instead of the selected one
+    let settings = crate::spext::modes::with_prompt(get_settings(app), prompt_id);
     let mut final_text = transcription.to_string();
     let mut post_processed_text: Option<String> = None;
     let mut post_process_prompt: Option<String> = None;
@@ -600,6 +608,7 @@ impl ShortcutAction for TranscribeAction {
         // doesn't stream (or whose capability is not known yet) gets the compact
         // pill instead of an oversized transparent live window.
         let overlay_started = Instant::now();
+        crate::spext::modes::announce(app, &binding_id);
         match settings.overlay_style {
             OverlayStyle::Live if model_supports_streaming => utils::show_streaming_overlay(app),
             OverlayStyle::Live | OverlayStyle::Minimal => show_recording_overlay(app),
@@ -736,7 +745,9 @@ impl ShortcutAction for TranscribeAction {
         play_feedback_sound(app, SoundType::Stop);
 
         let binding_id = binding_id.to_string(); // Clone binding_id for the async task
-        let post_process = self.post_process;
+                                                 // SPEXT: the mode behind this binding decides post-processing and prompt
+        let session = crate::spext::modes::session_for(app, &binding_id, self.post_process);
+        let post_process = session.post_process;
         let cancel_generation = rm.cancel_generation();
 
         tauri::async_runtime::spawn(async move {
@@ -839,7 +850,12 @@ impl ShortcutAction for TranscribeAction {
                                 }
                             }
                             let Some(processed) = complete_unless_cancelled(
-                                process_transcription_output(&ah, &transcription, post_process),
+                                process_transcription_output(
+                                    &ah,
+                                    &transcription,
+                                    post_process,
+                                    session.prompt_id.as_deref(),
+                                ),
                                 || rm.was_cancelled_since(cancel_generation),
                             )
                             .await
@@ -859,6 +875,11 @@ impl ShortcutAction for TranscribeAction {
 
                             // Save to history if WAV was saved
                             if wav_saved {
+                                crate::spext::history::record(
+                                    &ah,
+                                    &file_name,
+                                    session.mode.as_ref(),
+                                );
                                 if let Err(err) = hm.save_entry(
                                     file_name,
                                     transcription,
@@ -1010,6 +1031,11 @@ impl ShortcutAction for TranscribeAction {
                             );
                             // Save entry with empty text so user can retry
                             if wav_saved {
+                                crate::spext::history::record(
+                                    &ah,
+                                    &file_name,
+                                    session.mode.as_ref(),
+                                );
                                 if let Err(save_err) = hm.save_entry(
                                     file_name,
                                     String::new(),
@@ -1137,6 +1163,10 @@ mod tests {
         provider.base_url = base_url.to_string();
         provider.supports_structured_output = false;
         let provider_id = provider.id.clone();
+        // SPEXT: a provider without its API key is skipped before any request
+        settings
+            .post_process_api_keys
+            .insert(provider_id.clone(), "test-key".to_string());
         settings
             .post_process_models
             .insert(provider_id, "model".to_string());

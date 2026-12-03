@@ -5,6 +5,10 @@ import { brandTranslation } from "./branding";
 import { spextLanguageIntent, spextSuggestedLanguages } from "./languages";
 import { QWEN3_ASR_LARGE, QWEN3_ASR_SMALL, spextPicks } from "./models";
 import zhOverrides from "./locales/overrides/zh.json";
+import spextEn from "./locales/en.json";
+import spextZh from "./locales/zh.json";
+import { spextShortcutError } from "./modes/shortcutErrors";
+import type { TFunction } from "i18next";
 import en from "@/i18n/locales/en/translation.json";
 import zh from "@/i18n/locales/zh/translation.json";
 
@@ -91,5 +95,31 @@ const missing = (patch: object, base: object, path = ""): string[] =>
   });
 assert.deepEqual(missing(zhOverrides, en), []);
 assert.deepEqual(missing(zhOverrides, zh), []);
+
+// 模式：快捷键冲突的错误翻成「已被「xx」使用」，取消键用上游的名字
+const fakeT = ((key: string, opts?: unknown) =>
+  typeof opts === "string"
+    ? `${key}|${opts}`
+    : `${key}${opts ? JSON.stringify(opts) : ""}`) as unknown as TFunction;
+assert.equal(
+  spextShortcutError(fakeT, "Error: spext-shortcut-conflict:mode:听写:二"),
+  'spext.modes.shortcut.conflict{"name":"听写:二"}',
+);
+assert.equal(
+  spextShortcutError(fakeT, "spext-shortcut-conflict:binding:cancel"),
+  `spext.modes.shortcut.conflict{"name":"settings.general.shortcut.bindings.cancel.name|cancel"}`,
+);
+assert.equal(spextShortcutError(fakeT, "Error: Failed to register"), null);
+assert.ok(
+  (
+    en as { settings: { general: { shortcut: { bindings: object } } } }
+  ).settings.general.shortcut.bindings.hasOwnProperty("cancel"),
+);
+// SPEXT 自己的中英文文字键一致
+const keys = (o: object, path = ""): string[] =>
+  Object.entries(o).flatMap(([k, v]) =>
+    v && typeof v === "object" ? keys(v, `${path}${k}.`) : [path + k],
+  );
+assert.deepEqual(keys(spextZh).sort(), keys(spextEn).sort());
 
 console.log("spext: all assertions passed");

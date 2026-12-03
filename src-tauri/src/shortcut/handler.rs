@@ -41,7 +41,7 @@ pub fn handle_shortcut_event(
                 binding_id,
                 hotkey_string,
                 is_pressed,
-                settings.shortcut_activation,
+                crate::spext::modes::activation_for(app, binding_id, settings.shortcut_activation),
                 std::time::Duration::from_millis(settings.hold_threshold_ms),
             );
         } else {

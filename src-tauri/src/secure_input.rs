@@ -480,7 +480,8 @@ mod imp {
                 if id == "cancel" && !state.cancel_requested.load(Ordering::SeqCst) {
                     continue;
                 }
-                if id == "transcribe_with_post_process" && !settings.post_process_enabled {
+                // SPEXT: mode shortcuts register while their mode is enabled
+                if id != "cancel" && !crate::spext::modes::binding_active(app, &settings, id) {
                     continue;
                 }
 

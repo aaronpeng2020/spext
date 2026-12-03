@@ -421,7 +421,8 @@ pub fn validate_shortcut(raw: &str) -> Result<(), String> {
 pub fn init_shortcuts(app: &AppHandle) -> Result<(), String> {
     let state = HandyKeysState::new(app.clone())?;
 
-    let default_bindings = settings::get_default_settings().bindings;
+    let default_bindings =
+        crate::spext::modes::with_mode_bindings(app, settings::get_default_settings().bindings);
     let user_settings = settings::load_or_create_app_settings(app);
 
     // Register all bindings except cancel (which is dynamic)
@@ -429,8 +430,8 @@ pub fn init_shortcuts(app: &AppHandle) -> Result<(), String> {
         if id == "cancel" {
             continue;
         }
-        // Skip post-processing shortcut when the feature is disabled
-        if id == "transcribe_with_post_process" && !user_settings.post_process_enabled {
+        // SPEXT: mode shortcuts register while their mode is enabled
+        if !crate::spext::modes::binding_active(app, &user_settings, &id) {
             continue;
         }
 

@@ -18,5 +18,55 @@
     "placeholder": "https://hf-mirror.com",
     "invalid": "请填写以 https:// 或 http:// 开头的地址",
     "hint": "改从 hf-mirror.com 镜像下载（中国大陆）"
+  },
+  "modes": {
+    "sidebar": "模式",
+    "title": "输入模式",
+    "description": "每个模式一组快捷键，按哪个快捷键就用哪个模式输入：可以原样输出，也可以交给 LLM 校正。",
+    "add": "新建模式",
+    "newName": "新模式",
+    "name": "模式名称",
+    "enabled": "启用这个模式",
+    "moveUp": "上移",
+    "moveDown": "下移",
+    "delete": "删除这个模式",
+    "confirmDelete": "确认删除",
+    "lastMode": "至少要留一个模式",
+    "historyTag": "输入模式",
+    "shortcut": {
+      "title": "快捷键",
+      "description": "按下它就用这个模式输入。点击后按下新的组合键。",
+      "none": "点击设置",
+      "change": "设置「{{name}}」的快捷键",
+      "conflict": "这个快捷键已被「{{name}}」使用"
+    },
+    "activation": {
+      "description": "这个模式的快捷键怎样开始和结束录音。",
+      "follow": "跟随通用设置（{{current}}）"
+    },
+    "postProcess": {
+      "title": "LLM 后处理",
+      "description": "转写完交给 LLM 校正后再输出。服务商、API 密钥和模型在「后处理」页设置。"
+    },
+    "prompt": {
+      "title": "提示词",
+      "description": "校正用哪套提示词。提示词在「后处理」页编辑。",
+      "follow": "跟随「后处理」页（{{name}}）",
+      "none": "未选择"
+    },
+    "hints": {
+      "switchOff": "LLM 后处理在「高级」设置里关着，这个模式现在会原样输出。",
+      "turnOn": "打开",
+      "notConfigured": "还没配置 LLM 服务商，这个模式现在会原样输出并提示。到「后处理」页选好服务商、填上 API 密钥和模型后生效。"
+    },
+    "list": {
+      "raw": "原样输出",
+      "withPostProcess": "经 LLM 校正后输出",
+      "none": "没有启用的模式。到「模式」页启用或新建一个。",
+      "noPostProcess": "没有开启 LLM 后处理的模式。到「模式」页给某个模式打开「LLM 后处理」。"
+    },
+    "errors": {
+      "save": "保存失败：{{error}}"
+    }
   }
 }

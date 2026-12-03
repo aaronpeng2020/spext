@@ -824,6 +824,13 @@ pub fn run(cli_args: CliArgs) {
             notices::dismiss_overlay_notice,
             spext::mirror::get_model_mirror,
             spext::mirror::set_model_mirror,
+            spext::modes::get_modes,
+            spext::modes::create_mode,
+            spext::modes::update_mode,
+            spext::modes::delete_mode,
+            spext::modes::reorder_modes,
+            spext::llm::get_llm_ready,
+            spext::history::get_history_mode,
         ])
         .events(collect_events![
             managers::history::HistoryUpdatePayload,
