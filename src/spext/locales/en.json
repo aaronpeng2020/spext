@@ -434,7 +434,7 @@
     "title": "Autocomplete",
     "enabled": {
       "label": "Suggest while typing",
-      "description": "When you pause while typing, SPEXT suggests how the sentence might continue in gray text. It runs entirely on this computer. Off by default. Showing the gray text in other apps comes in a later update; for now you can try it below."
+      "description": "When you pause while typing in another app, SPEXT suggests how the sentence might continue in gray text next to the cursor. Press Tab to accept it, or keep typing to ignore it. It runs entirely on this computer. Off by default. On macOS it needs the Accessibility permission (the same one dictation uses to paste)."
     },
     "unavailable": "This build does not include the on-device inference program, so autocomplete is not available.",
     "models": {
@@ -449,7 +449,7 @@
     },
     "threshold": {
       "label": "Confidence threshold",
-      "description": "Suggestions the model is less sure of than this are not shown. Higher shows fewer but better suggestions."
+      "description": "Suggestions the model is less sure of than this are not shown. Higher shows fewer but better suggestions. The default depends on the model (0.8B: 0.25, 2B: 0.30); once you move the slider your value is kept."
     },
     "personal": {
       "label": "Use my history and lexicon",
@@ -484,6 +484,135 @@
       "loading": "the model is still loading",
       "cancelled": "a newer request replaced it",
       "error": "something went wrong"
+    },
+    "assist": {
+      "group": "In other apps",
+      "unsupported": "Showing suggestions in other apps is only available on macOS for now. You can still try autocomplete below.",
+      "status": {
+        "title": "Status",
+        "description": "Whether autocomplete is running in other apps right now.",
+        "off": "Off",
+        "starting": "Starting",
+        "no_permission": "Waiting for permission",
+        "tap_failed": "Could not watch the keyboard",
+        "running": "Running",
+        "stopped": "Stopped",
+        "crashed": "Stopped after an error"
+      },
+      "permission": {
+        "missing": "SPEXT needs the Accessibility permission to read the text field you are typing in, show the gray text and accept it with Tab. Open System Settings → Privacy & Security → Accessibility and turn on SPEXT. Until then autocomplete stays off in other apps; SPEXT will not ask again by itself.",
+        "open": "Open System Settings"
+      },
+      "keys": {
+        "tab": "Tab",
+        "right_arrow": "→",
+        "alt_right": "⌥ →",
+        "cmd_right": "⌘ →",
+        "off": "Off"
+      },
+      "accept": {
+        "label": "Accept the whole suggestion",
+        "description": "While gray text is showing, this key inserts it. At any other time the key works as usual. If Tab is used for something else in an app you use often, pick → instead."
+      },
+      "word": {
+        "label": "Accept one word",
+        "description": "Inserts only the next word of the suggestion; the rest stays gray. ⌥ → normally jumps one word, and does so again as soon as no suggestion is showing."
+      },
+      "pause": {
+        "label": "Pause before suggesting",
+        "description": "How long after your last keystroke the suggestion appears. Shorter feels faster; longer interrupts less."
+      },
+      "devApps": {
+        "label": "Also in terminals and code editors",
+        "description": "Off by default: terminals and code editors use Tab themselves, and their text is often commands or code."
+      },
+      "blocked": {
+        "label": "Apps where autocomplete never runs",
+        "description": "One app ID (bundle ID) per line, e.g. com.tinyspeck.slackmacgap. Diagnostics below show the ID of the app you last typed in. Password managers, SPEXT itself and password fields are always excluded.",
+        "placeholder": "com.example.app"
+      },
+      "record": {
+        "label": "Remember accepted suggestions",
+        "description": "Only the text you accepted is saved on this computer (with the app ID and time), so later suggestions and the lexicon can learn your phrasing. What you type is never saved."
+      },
+      "recorded": {
+        "label": "Accepted suggestions",
+        "description": "Stored on this computer only. Clearing does not remove terms that were already added to the lexicon.",
+        "count": "{{n}} saved",
+        "clear": "Clear"
+      },
+      "electron": {
+        "label": "Read text in Electron apps",
+        "description": "Asks Electron apps (Slack, Notion, VS Code, Feishu…) to expose their text fields to accessibility. Turned back off when autocomplete stops."
+      },
+      "chrome": {
+        "label": "Read text in web pages (Chrome, Edge, Arc…)",
+        "description": "Turns on full accessibility in Chromium browsers so text fields in web pages can be read. It can make the browser slower, so it is off by default. Safari does not need it."
+      }
+    },
+    "diag": {
+      "title": "Diagnostics",
+      "description": "Shows what autocomplete saw the last time you paused: the app, the last characters before the cursor, the cursor position, the input method and each step's timing. Kept in memory only while this panel is open; never written to logs.",
+      "start": "Start",
+      "stop": "Stop",
+      "waiting": "Type something in another app and pause…",
+      "app": "App",
+      "before": "Before cursor",
+      "chars": "{{n}} chars",
+      "afterText": "(text after the cursor)",
+      "caret": "Cursor",
+      "caretSources": {
+        "exact": "exact",
+        "prev_char": "from previous character",
+        "next_char": "from next character",
+        "estimated": "estimated (shown below the field)",
+        "none": "unknown"
+      },
+      "ime": "Input method",
+      "composing": "composing:",
+      "secure": "Secure input",
+      "outcome": "Result",
+      "suggestion": "Suggestion",
+      "timings": "Timings",
+      "timingsValue": "wait {{wait}} · read {{read}} · model {{request}} (first piece {{first}}) · key to gray text {{total}}",
+      "insert": "Last insert",
+      "insertValue": "{{method}} · {{verify}} · {{ms}} {{extra}}",
+      "methods": {
+        "keys": "typed",
+        "paste": "pasted"
+      },
+      "verify": {
+        "ok": "verified",
+        "partial": "only partly inserted",
+        "unchanged": "no change seen",
+        "changed": "field changed"
+      },
+      "rolledBack": "(partial text removed)",
+      "recent": "Recent",
+      "yes": "yes",
+      "no": "no",
+      "outcomes": {
+        "shown": "Showed a suggestion",
+        "followed": "Kept the suggestion (you typed its start)",
+        "accept": "Accepted",
+        "accept_word": "Accepted one word",
+        "inserted": "Inserted",
+        "insert_failed": "Insert failed (nothing left behind)",
+        "expired": "Hidden after a while",
+        "recording": "Recording",
+        "secure_input": "Secure input is on",
+        "own_app": "SPEXT's own window",
+        "sensitive_app": "Password manager",
+        "dev_app": "Terminal or code editor",
+        "blocked_app": "App is on the list",
+        "no_focus": "No focused text field",
+        "password": "Password field",
+        "not_text_field": "Not a text field",
+        "selection": "Text is selected",
+        "composing": "Input method is composing",
+        "no_caret": "Cursor position unknown",
+        "read_failed": "Could not read the text field"
+      }
     }
   }
 }

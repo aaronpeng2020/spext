@@ -434,7 +434,7 @@
     "title": "联想补全",
     "enabled": {
       "label": "打字时联想",
-      "description": "打字停顿时，用灰字提示这句话接下来可能怎么写。全部在这台电脑上运行。默认关闭。在别的应用里显示灰字会在后续版本加入，现在可以在下面试一试。"
+      "description": "在别的应用里打字停顿时，在光标后面用灰字提示这句话接下来可能怎么写。按 Tab 接受，继续打字就当没看见。全部在这台电脑上运行。默认关闭。macOS 上需要「辅助功能」权限（和听写粘贴用的是同一个）。"
     },
     "unavailable": "这个版本没有带本机推理程序，联想补全不可用。",
     "models": {
@@ -449,7 +449,7 @@
     },
     "threshold": {
       "label": "置信度门槛",
-      "description": "模型把握低于这个值的联想不显示。调高：出得少，但更准。"
+      "description": "模型把握低于这个值的联想不显示。调高：出得少，但更准。默认值跟着模型走（0.8B 是 0.25，2B 是 0.30）；拖动过滑块后就一直用你的值。"
     },
     "personal": {
       "label": "用我的历史和词库",
@@ -484,6 +484,135 @@
       "loading": "模型还在加载",
       "cancelled": "被更新的请求取代了",
       "error": "出错了"
+    },
+    "assist": {
+      "group": "在别的应用里",
+      "unsupported": "在别的应用里显示联想目前只支持 macOS。下面的「试一试」照样能用。",
+      "status": {
+        "title": "状态",
+        "description": "联想现在有没有在别的应用里工作。",
+        "off": "关着",
+        "starting": "正在启动",
+        "no_permission": "等待授权",
+        "tap_failed": "无法监听键盘",
+        "running": "运行中",
+        "stopped": "已停止",
+        "crashed": "出错后已停止"
+      },
+      "permission": {
+        "missing": "SPEXT 需要「辅助功能」权限，才能读你正在打字的输入框、显示灰字、按 Tab 接受。打开「系统设置 → 隐私与安全性 → 辅助功能」，打开 SPEXT。授权之前联想在别的应用里不工作；SPEXT 不会自己反复弹窗。",
+        "open": "打开系统设置"
+      },
+      "keys": {
+        "tab": "Tab",
+        "right_arrow": "→",
+        "alt_right": "⌥ →",
+        "cmd_right": "⌘ →",
+        "off": "不用"
+      },
+      "accept": {
+        "label": "整段接受",
+        "description": "有灰字时按这个键把它写进去；没有灰字时这个键照常用。常用的应用里 Tab 有别的用处的话，可以换成 →。"
+      },
+      "word": {
+        "label": "按词接受",
+        "description": "只写进联想的下一个词，剩下的继续灰着。⌥ → 平时是跳一个词，没有灰字时照常是。"
+      },
+      "pause": {
+        "label": "停顿多久出联想",
+        "description": "最后一次按键之后多久出现灰字。短：跟手；长：打扰少。"
+      },
+      "devApps": {
+        "label": "终端和代码编辑器里也联想",
+        "description": "默认不：终端和代码编辑器自己要用 Tab，里面的文字也多半是命令或代码。"
+      },
+      "blocked": {
+        "label": "不联想的应用",
+        "description": "每行一个应用标识（bundle id），例如 com.tinyspeck.slackmacgap。下面的诊断会显示最近打字的应用的标识。密码管理器、SPEXT 自己、密码框始终不联想。",
+        "placeholder": "com.example.app"
+      },
+      "record": {
+        "label": "记录接受的联想",
+        "description": "只把你接受的文字存在这台电脑上（带应用标识和时间），让以后的联想和词库学会你的说法。你打的字不会存下来。"
+      },
+      "recorded": {
+        "label": "已记录的联想",
+        "description": "只存在这台电脑上。清空不会删掉已经进了词库的词。",
+        "count": "已记录 {{n}} 条",
+        "clear": "清空"
+      },
+      "electron": {
+        "label": "读取 Electron 应用里的文字",
+        "description": "让 Electron 应用（Slack、Notion、VS Code、飞书……）把输入框开放给辅助功能。联想停下时还原。"
+      },
+      "chrome": {
+        "label": "读取网页里的文字（Chrome、Edge、Arc……）",
+        "description": "给 Chromium 系浏览器打开完整的辅助功能，才能读网页里的输入框。可能让浏览器变慢，默认关。Safari 不需要。"
+      }
+    },
+    "diag": {
+      "title": "诊断",
+      "description": "显示最近一次停顿时联想看到了什么：应用、光标前最后几个字、光标位置、输入法、各步耗时。只在这个面板开着时留在内存里，不写进日志。",
+      "start": "开始",
+      "stop": "停止",
+      "waiting": "去别的应用里打几个字、停一下……",
+      "app": "应用",
+      "before": "光标前",
+      "chars": "{{n}} 个字",
+      "afterText": "（光标后面还有字）",
+      "caret": "光标",
+      "caretSources": {
+        "exact": "精确",
+        "prev_char": "由前一个字推出",
+        "next_char": "由后一个字推出",
+        "estimated": "估计（显示在输入框下面）",
+        "none": "未知"
+      },
+      "ime": "输入法",
+      "composing": "组字：",
+      "secure": "安全输入",
+      "outcome": "结果",
+      "suggestion": "联想",
+      "timings": "耗时",
+      "timingsValue": "等待 {{wait}} · 读取 {{read}} · 模型 {{request}}（第一个片段 {{first}}）· 按键到灰字 {{total}}",
+      "insert": "最近一次写入",
+      "insertValue": "{{method}} · {{verify}} · {{ms}} {{extra}}",
+      "methods": {
+        "keys": "按键写入",
+        "paste": "粘贴写入"
+      },
+      "verify": {
+        "ok": "已确认",
+        "partial": "只写进去一部分",
+        "unchanged": "没看到变化",
+        "changed": "输入框变了"
+      },
+      "rolledBack": "（已删掉写进去的部分）",
+      "recent": "最近几次",
+      "yes": "是",
+      "no": "否",
+      "outcomes": {
+        "shown": "显示了联想",
+        "followed": "照着灰字打，联想保留",
+        "accept": "接受",
+        "accept_word": "接受了一个词",
+        "inserted": "已写入",
+        "insert_failed": "写入失败（没有留下半截）",
+        "expired": "显示太久，收起",
+        "recording": "正在录音",
+        "secure_input": "安全输入开着",
+        "own_app": "SPEXT 自己的窗口",
+        "sensitive_app": "密码管理器",
+        "dev_app": "终端或代码编辑器",
+        "blocked_app": "在不联想的应用里",
+        "no_focus": "没有焦点输入框",
+        "password": "密码框",
+        "not_text_field": "不是输入框",
+        "selection": "选中了文字",
+        "composing": "输入法正在组字",
+        "no_caret": "不知道光标在哪",
+        "read_failed": "读不到输入框"
+      }
     }
   }
 }

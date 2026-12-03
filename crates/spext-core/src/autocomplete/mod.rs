@@ -11,6 +11,7 @@
 //! 5. [`confidence`]：只算实际显示的那部分的 token 几何平均概率，低于门槛不显示。
 //! 6. [`words::split_words`]：「一次接受一个词」的切分。
 
+pub mod assist;
 pub mod clean;
 pub mod prompt;
 pub mod retrieve;

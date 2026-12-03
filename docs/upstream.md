@@ -275,6 +275,19 @@ SPEXT 的代码在 `src-tauri/src/spext/{modes,hotkeys,llm,history}.rs`、`src/s
 - 上游改了 `ModelUnloadTimeout` 的取值，`spext::autocomplete::Engine::idle_tick` 跟着看（联想的空闲卸载跟随这个设置，「立即」按 1 分钟算）。
 - 上游改了 `transcription_history` 的列，`spext::autocomplete::read_history` 的查询跟着改（和 `spext::entries` 一样直接读表）。
 
+### 联想补全接到别的应用里（M3 工作包 2）
+
+逻辑在 `crates/spext-core/src/autocomplete/assist/`（状态机、按键决定、应用策略、光标几何、写入校验、工作线程）、`src-tauri/src/spext/assist.rs`（设置 → 控制器、启停、命令）、`src-tauri/src/spext/assist_mac.rs`（macOS 的读输入框、灰字窗口、按键拦截、写入）、`src-tauri/src/spext/ax.rs`（扩充）、`src/spext/autocomplete/AssistSettings.tsx`。启动由 `spext::autocomplete::init` 调 `spext::assist::init`，不另加上游调用点。上游文件里的改动：
+
+| 文件 | 改动 | 原因 |
+|------|------|------|
+| `src-tauri/src/lib.rs` | 命令列表加 `spext::assist::*`（5 个） | 设置页的状态、诊断、打开系统设置、清空记录 |
+| `src/bindings.ts` | 加 5 个命令、`AssistState`、设置的新字段 | tauri-specta 生成的格式（这次手加，见 m3.md） |
+
+合并上游时重点看：
+- 上游改了 `AudioRecordingManager::is_recording`，`spext::assist::init` 里的录音判断跟着改。
+- 上游的 `handy-keys` 也建了一个会话级的主动过滤 tap（快捷键）。两个 tap 互不影响（我们的只在有灰字时吞接受键），上游改了快捷键的拦截方式时确认一下 Tab、⌥→ 没被它先吞。
+
 ### 切断上游的发布通道
 
 | 文件 | 改动 | 原因 |

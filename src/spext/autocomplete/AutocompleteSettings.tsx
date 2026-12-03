@@ -1,7 +1,7 @@
-// 设置里的「联想补全」页（M3 工作包 1）：总开关、续写模型的下载和选择、置信度门槛、个人数据开关，
+// 设置里的「联想补全」页：总开关、续写模型的下载和选择、置信度门槛、个人数据开关（M3 工作包 1），
+// 「在别的应用里」一组（接受键、停顿、不工作的应用、权限、诊断，工作包 2，见 AssistSettings.tsx），
 // 以及一个「试一试」框（调试命令 autocomplete_debug，和真正的联想走同一条路径）。
-// 后端见 src-tauri/src/spext/autocomplete.rs；设计和实测见 docs/m3.md。
-// 灰字悬浮窗、在别的应用里读输入框是工作包 2，这一页只管设置和调试。
+// 后端见 src-tauri/src/spext/autocomplete.rs 和 assist.rs；设计和实测见 docs/m3.md。
 import React, { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { listen } from "@tauri-apps/api/event";
@@ -22,11 +22,9 @@ import { Textarea } from "@/components/ui/Textarea";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
 import { useModelStore } from "@/stores/modelStore";
 import { formatBytes, formatMb } from "@/spext/local-llm/useLocalLlm";
+import { AssistSettings } from "./AssistSettings";
 
 export { TextCursorInput as AutocompleteSidebarIcon };
-
-/** 和后端 spext_core::autocomplete::DEFAULT_THRESHOLD 一致。 */
-const DEFAULT_THRESHOLD = 0.3;
 
 const useAutocomplete = () => {
   const [status, setStatus] = useState<AutocompleteStatus | null>(null);
@@ -321,8 +319,10 @@ export const AutocompleteSettingsPage: React.FC = () => {
           </div>
         </SettingContainer>
         <Slider
-          value={s.threshold}
-          onChange={(v) => void ac.save({ threshold: v })}
+          value={s.threshold_custom ? s.threshold : status.default_threshold}
+          onChange={(v) =>
+            void ac.save({ threshold: v, threshold_custom: true })
+          }
           min={0}
           max={0.8}
           step={0.05}
@@ -331,7 +331,12 @@ export const AutocompleteSettingsPage: React.FC = () => {
           descriptionMode="tooltip"
           grouped={true}
           formatValue={(v) => v.toFixed(2)}
-          onReset={() => void ac.save({ threshold: DEFAULT_THRESHOLD })}
+          onReset={() =>
+            void ac.save({
+              threshold: status.default_threshold,
+              threshold_custom: false,
+            })
+          }
         />
         <ToggleSwitch
           checked={s.personal}
@@ -344,6 +349,7 @@ export const AutocompleteSettingsPage: React.FC = () => {
           grouped={true}
         />
       </SettingsGroup>
+      <AssistSettings settings={s} save={ac.save} />
       <SettingsGroup title={t("spext.autocomplete.try.group")}>
         <TryIt ready={ready} />
       </SettingsGroup>

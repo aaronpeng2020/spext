@@ -1289,6 +1289,44 @@ async autocompleteDebug(before: string, after: string | null) : Promise<Result<A
     else return { status: "error", error: e  as any };
 }
 },
+async getAutocompleteAssist() : Promise<AssistState> {
+    return await TAURI_INVOKE("get_autocomplete_assist");
+},
+/**
+ * 打开或关掉诊断。关掉时清空（诊断只在内存里，不写日志）。
+ */
+async setAutocompleteDiagnostics(on: boolean) : Promise<void> {
+    await TAURI_INVOKE("set_autocomplete_diagnostics", { on });
+},
+/**
+ * 最近一次的诊断：JSON 文本（结构见 `spext_core::autocomplete::assist::control::Diagnostics`，
+ * 前端的类型在 `src/spext/autocomplete/diagnostics.ts`）。没开或还没有时是 `null`。
+ */
+async getAutocompleteDiagnostics() : Promise<string | null> {
+    return await TAURI_INVOKE("get_autocomplete_diagnostics");
+},
+/**
+ * 打开系统设置的「辅助功能」页（用户在设置页点了按钮才调；不改任何系统设置）。
+ */
+async openAutocompletePermissionSettings() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("open_autocomplete_permission_settings") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * 清空记录下来的被接受的联想。返回删了几条。
+ */
+async clearAutocompleteAccepted() : Promise<Result<number, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clear_autocomplete_accepted") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 /**
  * 历史列表里每条显示的识别方式（本地 / 线上服务商、线上失败的原因）。
  */
@@ -1672,6 +1710,34 @@ export type AsrTestResult = { latency_ms: number; text: string;
  * 上传了多少字节（看压缩效果）。
  */
 bytes: number }
+/**
+ * 联想在别的应用里的运行状态。
+ */
+export type AssistState = { 
+/**
+ * 这个平台支持（目前只有 macOS）
+ */
+supported: boolean; 
+/**
+ * 有「辅助功能」权限（只查，不弹）
+ */
+permitted: boolean; 
+/**
+ * `off` / `starting` / `no_permission` / `tap_failed` / `running` / `stopped` / `crashed`
+ */
+status: string; 
+/**
+ * 出错的细节（`tap_failed` 时）
+ */
+detail: string | null; 
+/**
+ * 记录下来的被接受的联想条数
+ */
+accepted_count: number; 
+/**
+ * 诊断开着
+ */
+diagnostics: boolean }
 export type AudioDevice = { index: string; name: string; is_default: boolean }
 export type AutoSubmitKey = "enter" | "ctrl_enter" | "cmd_enter"
 export type AutoUnavailableReason = 
@@ -1715,7 +1781,43 @@ threshold: number;
 /**
  * 用个人数据（历史、词库）
  */
-personal: boolean }
+personal: boolean; 
+/**
+ * 用户自己调过门槛。没调过时门槛跟着模型走（[`default_threshold`]）。
+ */
+threshold_custom: boolean; 
+/**
+ * 整段接受的键：`tab` / `right_arrow` / `alt_right` / `cmd_right`
+ */
+accept_key: string; 
+/**
+ * 按词接受的键：同上，或 `off`
+ */
+word_key: string; 
+/**
+ * 停顿多久出联想（毫秒）
+ */
+pause_ms: number; 
+/**
+ * 不工作的应用（bundle id）
+ */
+blocked_apps: string[]; 
+/**
+ * 在终端和代码编辑器里也工作（默认不）
+ */
+dev_apps: boolean; 
+/**
+ * 记录被接受的联想（只记接受的文字，用于个人化；默认记）
+ */
+record_accepted: boolean; 
+/**
+ * 给 Electron 应用打开辅助功能树（AXManualAccessibility）
+ */
+electron_ax: boolean; 
+/**
+ * 给 Chrome 系浏览器打开完整的辅助功能树（AXEnhancedUserInterface，可能让浏览器变慢，默认不）
+ */
+chrome_ax: boolean }
 export type AutocompleteStatus = { 
 /**
  * 这个构建带了 llama-server。
@@ -1732,7 +1834,11 @@ active_model: string | null; running: boolean;
 /**
  * 个人化检索索引里的历史句子数。
  */
-history_sentences: number; settings: AutocompleteSettings }
+history_sentences: number; settings: AutocompleteSettings; 
+/**
+ * 实际会用的模型的默认门槛（用户没调过门槛时用它）。
+ */
+default_threshold: number }
 export type AvailableAccelerators = { transcribe: string[]; gpu_devices: GpuDeviceOption[] }
 export type BindingResponse = { success: boolean; binding: ShortcutBinding | null; error: string | null }
 /**

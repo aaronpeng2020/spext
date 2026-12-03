@@ -113,6 +113,13 @@ const MIGRATIONS: &[&str] = &[
         created_at INTEGER NOT NULL
      );
      CREATE INDEX learn_events_entry ON learn_events (entry);",
+    // 3：M3 工作包 2（被接受的联想；只在本机，不同步，所以用自增的 rowid 当水位线）
+    "CREATE TABLE autocomplete_accepted (
+        id TEXT PRIMARY KEY,
+        text TEXT NOT NULL,
+        app TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL
+     );",
 ];
 
 /// 界面上的一个词条。
@@ -658,6 +665,47 @@ impl Store {
             .collect())
     }
 
+    // -----------------------------------------------------------------------
+    // 被接受的联想（M3 工作包 2，本机）
+    // -----------------------------------------------------------------------
+
+    /// 记一条被接受的联想（只有接受的文字和应用标识，不记打字的上下文）。
+    pub fn add_accepted(&self, text: &str, app: &str, at: i64) -> Result<()> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Ok(());
+        }
+        self.conn.execute(
+            "INSERT INTO autocomplete_accepted (id, text, app, created_at) VALUES (?1, ?2, ?3, ?4)",
+            params![new_id(), text, app, at],
+        )?;
+        Ok(())
+    }
+
+    /// rowid 大于 `after` 的被接受的联想，按先后。返回 `(rowid, 文字)`。
+    pub fn accepted_since(&self, after: i64) -> Result<Vec<(i64, String)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT rowid, text FROM autocomplete_accepted WHERE rowid > ?1 ORDER BY rowid",
+        )?;
+        let rows = stmt
+            .query_map([after], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    pub fn count_accepted(&self) -> Result<u64> {
+        Ok(self
+            .conn
+            .query_row("SELECT COUNT(*) FROM autocomplete_accepted", [], |r| {
+                r.get::<_, i64>(0)
+            })? as u64)
+    }
+
+    /// 清空被接受的联想。返回删了几条。
+    pub fn clear_accepted(&self) -> Result<usize> {
+        Ok(self.conn.execute("DELETE FROM autocomplete_accepted", [])?)
+    }
+
     /// 一组写操作放进一个事务（学习一条修改要改好几张表）。
     pub fn transaction<T>(&self, f: impl FnOnce(&Self) -> Result<T>) -> Result<T> {
         let tx = self.conn.unchecked_transaction()?;
@@ -877,6 +925,22 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn accepted_suggestions() {
+        let s = Store::open_in_memory().unwrap();
+        s.add_accepted("审阅，如有问题，请指正。", "com.apple.mail", 1)
+            .unwrap();
+        s.add_accepted("  ", "com.apple.mail", 2).unwrap();
+        s.add_accepted("方便吗？", "", 3).unwrap();
+        assert_eq!(s.count_accepted().unwrap(), 2);
+        let all = s.accepted_since(0).unwrap();
+        assert_eq!(all.len(), 2);
+        assert_eq!(all[1].1, "方便吗？");
+        assert_eq!(s.accepted_since(all[0].0).unwrap().len(), 1);
+        assert_eq!(s.clear_accepted().unwrap(), 2);
+        assert_eq!(s.count_accepted().unwrap(), 0);
+    }
 
     #[test]
     fn terms_are_unique_by_key_and_upgrade_to_manual() {

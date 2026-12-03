@@ -24,7 +24,7 @@ use spext_llm::completion::{self, Cancel, Stop};
 use spext_llm::managed::{Endpoint, Managed};
 use spext_llm::server::ServerOptions;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock, RwLock};
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
@@ -61,6 +61,25 @@ pub struct AutocompleteSettings {
     pub threshold: f32,
     /// 用个人数据（历史、词库）
     pub personal: bool,
+    /// 用户自己调过门槛。没调过时门槛跟着模型走（[`default_threshold`]）。
+    pub threshold_custom: bool,
+    // ---- 工作包 2：接到真实的输入框上（macOS）
+    /// 整段接受的键：`tab` / `right_arrow` / `alt_right` / `cmd_right`
+    pub accept_key: String,
+    /// 按词接受的键：同上，或 `off`
+    pub word_key: String,
+    /// 停顿多久出联想（毫秒）
+    pub pause_ms: u32,
+    /// 不工作的应用（bundle id）
+    pub blocked_apps: Vec<String>,
+    /// 在终端和代码编辑器里也工作（默认不）
+    pub dev_apps: bool,
+    /// 记录被接受的联想（只记接受的文字，用于个人化；默认记）
+    pub record_accepted: bool,
+    /// 给 Electron 应用打开辅助功能树（AXManualAccessibility）
+    pub electron_ax: bool,
+    /// 给 Chrome 系浏览器打开完整的辅助功能树（AXEnhancedUserInterface，可能让浏览器变慢，默认不）
+    pub chrome_ax: bool,
 }
 
 impl Default for AutocompleteSettings {
@@ -70,15 +89,55 @@ impl Default for AutocompleteSettings {
             model: String::new(),
             threshold: core::DEFAULT_THRESHOLD,
             personal: true,
+            threshold_custom: false,
+            accept_key: "tab".into(),
+            word_key: "alt_right".into(),
+            pause_ms: 200,
+            blocked_apps: Vec::new(),
+            dev_apps: false,
+            record_accepted: true,
+            electron_ax: true,
+            chrome_ax: false,
         }
     }
+}
+
+/// 模型对应的默认门槛：0.8B 把握普遍低一些（docs/m3.md「工作包 2」：0.8B 0.25，2B 0.3）。
+pub fn default_threshold(model_id: &str) -> f32 {
+    if model_id.contains("0.8b") {
+        0.25
+    } else {
+        core::DEFAULT_THRESHOLD
+    }
+}
+
+impl AutocompleteSettings {
+    /// 实际用的门槛。
+    pub fn effective_threshold(&self, model_id: &str) -> f32 {
+        if self.threshold_custom {
+            self.threshold
+        } else {
+            default_threshold(model_id)
+        }
+    }
+}
+
+/// 读存下来的设置。工作包 1 存的设置没有 `threshold_custom`：那时的默认门槛是 0.3，存的不是 0.3
+/// 就是用户调过的，保留。
+fn parse_settings(v: serde_json::Value) -> AutocompleteSettings {
+    let had_flag = v.get("threshold_custom").is_some();
+    let mut s: AutocompleteSettings = serde_json::from_value(v).unwrap_or_default();
+    if !had_flag {
+        s.threshold_custom = (s.threshold - core::DEFAULT_THRESHOLD).abs() > 1e-4;
+    }
+    s
 }
 
 fn load_settings(app: &AppHandle) -> AutocompleteSettings {
     super::settings_store(app)
         .ok()
         .and_then(|s| s.get(STORE_KEY))
-        .and_then(|v| serde_json::from_value(v).ok())
+        .map(parse_settings)
         .unwrap_or_default()
 }
 
@@ -191,14 +250,54 @@ pub fn cancel() {
     }
 }
 
-/// 用户接受了联想（整段或一个词）。这次只留接口：工作包 2 接上 Tab 后再决定记进哪张表、怎样进词库统计
-/// （PLAN 5.9：打字的上下文不写入历史，只记录被接受的联想）。
+/// 用户接受了联想（整段或一个词）。PLAN 5.9：打字的上下文不写入历史，只记录被接受的文字——
+/// 写进 `spext.db` 的 `autocomplete_accepted` 表（带应用标识和时间，只在本机），进个人化检索和词库统计
+/// （见 docs/m3.md「工作包 2」）。设置里「记录接受的联想」关掉时什么都不记。不阻塞。
 pub fn accepted(req: &Request, text: &str) {
     debug!(
         "Autocomplete accepted {} char(s) (app: {})",
         text.chars().count(),
         req.app.as_deref().unwrap_or("-")
     );
+    let Some(e) = engine() else {
+        return;
+    };
+    if !e.settings().record_accepted || text.trim().is_empty() {
+        return;
+    }
+    let text = text.to_string();
+    let app = req.app.clone().unwrap_or_default();
+    std::thread::Builder::new()
+        .name("spext-autocomplete-accepted".into())
+        .spawn(move || match super::lexicon::record_accepted(&text, &app) {
+            Ok(()) => {
+                if let Some(e) = engine() {
+                    e.history_changed();
+                }
+            }
+            Err(err) => warn!("Autocomplete: failed to record an accepted suggestion: {err}"),
+        })
+        .ok();
+}
+
+/// 清空被接受的联想（设置页）。检索索引从头重建。
+pub fn clear_accepted() -> Result<u32, String> {
+    let n = super::lexicon::clear_accepted()?;
+    if let Some(e) = engine() {
+        if let Ok(mut r) = e.history.retriever.write() {
+            *r = Retriever::new();
+        }
+        if let Ok(mut w) = e.history.watermark.lock() {
+            *w = (0, None);
+        }
+        e.history.accepted_mark.store(0, Ordering::SeqCst);
+    }
+    Ok(n)
+}
+
+/// 当前设置（工作包 2 的 `assist.rs` 用）。
+pub fn current_settings() -> Option<AutocompleteSettings> {
+    engine().map(|e| e.settings())
 }
 
 // ---------------------------------------------------------------------------
@@ -222,6 +321,8 @@ struct HistoryIndex {
     /// 已经读到的历史 id、上次检查的时间、是否在读
     watermark: Mutex<(i64, Option<Instant>)>,
     loading: AtomicBool,
+    /// 已经读到的被接受的联想（spext.db 的 rowid）
+    accepted_mark: AtomicI64,
 }
 
 /// 模型装在哪（没下载返回 `None`）。测试里换成临时目录。
@@ -439,6 +540,7 @@ impl Engine {
             .model()
             .map(|(m, _)| m.id.to_string())
             .unwrap_or_default();
+        let threshold = settings.effective_threshold(&detail.model);
 
         let t = Instant::now();
         let p = self.prepare(req);
@@ -510,7 +612,7 @@ impl Engine {
             let conf = core::confidence(&pieces, range).unwrap_or(0.0);
             detail.cleaned = Some(c.text.clone());
             detail.confidence = Some(conf);
-            if conf < settings.threshold {
+            if conf < threshold {
                 return Err(HideReason::LowConfidence);
             }
             let words = words::split_words(&c.text, &p.terms);
@@ -590,9 +692,26 @@ impl Engine {
                     }
                     Err(e) => warn!("Autocomplete: failed to read history: {e}"),
                 }
+                // 被接受的联想（spext.db，工作包 2）也进检索
+                let after = me.history.accepted_mark.load(Ordering::SeqCst);
+                if let Ok(rows) = super::lexicon::accepted_since(after) {
+                    if let (Some(last), Ok(mut r)) = (rows.last(), me.history.retriever.write()) {
+                        for (_, text) in &rows {
+                            r.add_entry(text);
+                        }
+                        me.history.accepted_mark.store(last.0, Ordering::SeqCst);
+                    }
+                }
                 me.history.loading.store(false, Ordering::SeqCst);
             })
             .ok();
+    }
+
+    /// 有新的被接受的联想：下次联想时就去读，不等一分钟。
+    fn history_changed(&self) {
+        if let Ok(mut w) = self.history.watermark.lock() {
+            w.1 = None;
+        }
     }
 
     fn idle_tick(&self, app: &AppHandle) {
@@ -755,6 +874,7 @@ fn new_engine(
             retriever: RwLock::new(Retriever::new()),
             watermark: Mutex::new((0, None)),
             loading: AtomicBool::new(false),
+            accepted_mark: AtomicI64::new(0),
         },
         recommended: OnceLock::new(),
     })
@@ -785,6 +905,8 @@ pub fn init(app: &AppHandle) {
         return;
     }
     spawn_prewarm_thread(e.clone());
+    // 工作包 2：接到真实的输入框上（总开关开着才启动）
+    super::assist::init(app);
     let app = app.clone();
     std::thread::Builder::new()
         .name("spext-autocomplete-idle".into())
@@ -836,6 +958,8 @@ pub struct AutocompleteStatus {
     /// 个人化检索索引里的历史句子数。
     pub history_sentences: u32,
     pub settings: AutocompleteSettings,
+    /// 实际会用的模型的默认门槛（用户没调过门槛时用它）。
+    pub default_threshold: f32,
 }
 
 #[tauri::command]
@@ -873,6 +997,9 @@ pub async fn get_autocomplete_status(app: AppHandle) -> Result<AutocompleteStatu
                 .map(|r| r.len() as u32)
                 .unwrap_or(0),
             settings: e.settings(),
+            default_threshold: default_threshold(
+                &e.model().map(|(m, _)| m.id.to_string()).unwrap_or_default(),
+            ),
         })
     })
     .await
@@ -887,6 +1014,7 @@ pub fn set_autocomplete_settings(
 ) -> Result<(), String> {
     let mut settings = settings;
     settings.threshold = settings.threshold.clamp(0.0, 1.0);
+    super::assist::sanitize(&mut settings);
     let store = super::settings_store(&app)?;
     store.set(
         STORE_KEY,
@@ -897,6 +1025,7 @@ pub fn set_autocomplete_settings(
     if let Ok(mut g) = e.settings.write() {
         *g = settings.clone();
     }
+    super::assist::apply(&settings);
     if !settings.enabled || settings.model != old.model {
         e.cancel_current();
         e.proc.stop(if settings.enabled {
@@ -1078,6 +1207,28 @@ impl Engine {
 mod tests {
     use super::*;
 
+    #[test]
+    fn thresholds_follow_the_model_unless_customized() {
+        assert_eq!(default_threshold("qwen3.5-0.8b-base"), 0.25);
+        assert_eq!(default_threshold("qwen3.5-2b-base"), 0.3);
+        assert_eq!(default_threshold(""), core::DEFAULT_THRESHOLD);
+        let s = AutocompleteSettings::default();
+        assert_eq!(s.effective_threshold("qwen3.5-0.8b-base"), 0.25);
+        // 工作包 1 存的设置：门槛还是当时的默认 0.3 → 没调过，跟着模型走
+        let old = parse_settings(serde_json::json!({"enabled": true, "threshold": 0.3}));
+        assert!(!old.threshold_custom);
+        assert_eq!(old.effective_threshold("qwen3.5-0.8b-base"), 0.25);
+        assert!(old.record_accepted && old.electron_ax && !old.chrome_ax && !old.dev_apps);
+        assert_eq!(old.accept_key, "tab");
+        // 调过的（不是 0.3）：保留
+        let custom = parse_settings(serde_json::json!({"threshold": 0.42}));
+        assert!(custom.threshold_custom);
+        assert_eq!(custom.effective_threshold("qwen3.5-0.8b-base"), 0.42);
+        // 新版存的：以标记为准
+        let new = parse_settings(serde_json::json!({"threshold": 0.42, "threshold_custom": false}));
+        assert_eq!(new.effective_threshold("qwen3.5-2b-base"), 0.3);
+    }
+
     fn test_engine(models: PathBuf, server: Option<PathBuf>, gpu: bool) -> Arc<Engine> {
         new_engine(
             Box::new(Vec::new),
@@ -1216,7 +1367,10 @@ mod tests {
             enabled: true,
             model: model.clone(),
             threshold,
+            // 评测给的门槛原样用
+            threshold_custom: true,
             personal,
+            ..Default::default()
         };
         e.set_settings_for_test(settings(false));
         // 个人数据：阶段 0 的虚构词库和历史

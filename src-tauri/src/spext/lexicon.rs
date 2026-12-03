@@ -25,6 +25,8 @@ use tauri::AppHandle;
 
 const STORE_KEY: &str = "spext_lexicon";
 const WATERMARK_KEY: &str = "history_watermark";
+/// 被接受的联想统计到哪了（`autocomplete_accepted` 的 rowid）
+const ACCEPTED_WATERMARK_KEY: &str = "autocomplete_accepted_watermark";
 
 /// 热词最多从词库挑几个（Handy 的自定义词另算，照 Handy 原来的行为全部传）。
 /// 实测（docs/m2.md「热词实测」，ASCEND 200 条，Qwen3-ASR 1.7B）：10～40 个时专有词命中都 +6、误插不变；
@@ -264,6 +266,66 @@ fn ingest_new_history() -> Result<(usize, usize), String> {
         return Ok((texts.len(), added));
     }
     Ok((0, added))
+}
+
+// ---------------------------------------------------------------------------
+// 被接受的联想（M3 工作包 2）：只记接受的文字，进词库统计和联想的个人化检索
+// ---------------------------------------------------------------------------
+
+/// 记一条被接受的联想；开着「从历史学习」时顺便统计进词库。
+pub fn record_accepted(text: &str, app: &str) -> Result<(), String> {
+    with_store(|s| s.add_accepted(text, app, lexicon::now_ms()))?;
+    if current_settings().learn_from_history {
+        ingest_accepted()?;
+    }
+    Ok(())
+}
+
+pub fn accepted_since(after: i64) -> Result<Vec<(i64, String)>, String> {
+    with_store(|s| s.accepted_since(after))
+}
+
+pub fn accepted_count() -> u32 {
+    with_store(|s| s.count_accepted()).unwrap_or(0) as u32
+}
+
+/// 清空被接受的联想。已经统计进词库的词留着（和「清空历史」一样，词库里的词要在词库页删）。
+pub fn clear_accepted() -> Result<u32, String> {
+    // rowid 删光后会从头再用：水位线一起归零
+    with_store(|s| {
+        let n = s.clear_accepted()?;
+        s.set_meta(ACCEPTED_WATERMARK_KEY, "0")?;
+        Ok(n as u32)
+    })
+}
+
+fn ingest_accepted() -> Result<(), String> {
+    let state = state().ok_or("lexicon not initialized")?;
+    let _one = state.ingesting.lock().map_err(|e| e.to_string())?;
+    let index = state.index.read().map_err(|e| e.to_string())?.0.clone();
+    let added = {
+        let store = state.store.lock().map_err(|e| e.to_string())?;
+        let mark: i64 = store
+            .meta(ACCEPTED_WATERMARK_KEY)
+            .map_err(|e| e.to_string())?
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0);
+        let rows = store.accepted_since(mark).map_err(|e| e.to_string())?;
+        let Some(last) = rows.last().map(|r| r.0) else {
+            return Ok(());
+        };
+        let texts: Vec<String> = rows.into_iter().map(|r| r.1).collect();
+        harvest::ingest(&store, &index, &texts, lexicon::now_ms()).map_err(|e| e.to_string())?;
+        let added = harvest::promote(&store).map_err(|e| e.to_string())?;
+        store
+            .set_meta(ACCEPTED_WATERMARK_KEY, &last.to_string())
+            .map_err(|e| e.to_string())?;
+        added
+    };
+    if added > 0 {
+        rebuild(state);
+    }
+    Ok(())
 }
 
 /// Handy 历史表里 id 大于 `after` 的记录：有后处理结果用后处理结果（用户最终拿到的），没有用识别原文。
