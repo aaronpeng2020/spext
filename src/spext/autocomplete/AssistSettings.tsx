@@ -1,6 +1,7 @@
-// 「联想补全」页里「在别的应用里」一组（M3 工作包 2）：权限状态、接受键、停顿时间、不工作的应用、
-// 记录接受的联想、网页和 Electron 的选项，以及诊断面板。
-// 后端见 src-tauri/src/spext/assist.rs；设计见 docs/m3.md「工作包 2」。
+// 「联想补全」页里「在别的应用里」一组（M3 工作包 2、3）：权限状态、接受键、停顿时间、不工作的应用、
+// 记录接受的联想、网页和 Electron 的选项（只有 macOS），以及诊断面板。
+// Windows（工作包 3）是实验性的：没有授权这一步，键名和应用标识按 Windows 显示。
+// 后端见 src-tauri/src/spext/assist.rs；设计见 docs/m3.md「工作包 2」「工作包 3」。
 import React, { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -55,8 +56,14 @@ const StatusRow: React.FC<{ state: AssistState; enabled: boolean }> = ({
     );
   }
   const status = enabled ? state.status : "off";
+  const windows = state.platform === "windows";
   return (
     <div className="flex flex-col gap-2">
+      {state.experimental && (
+        <Alert variant="info" contained>
+          {t("spext.autocomplete.assist.experimental")}
+        </Alert>
+      )}
       <div className="flex items-center gap-2 text-sm">
         <Badge variant={status === "running" ? "primary" : "secondary"}>
           {t(`spext.autocomplete.assist.status.${status}`)}
@@ -65,6 +72,11 @@ const StatusRow: React.FC<{ state: AssistState; enabled: boolean }> = ({
           <span className="text-xs text-ink-3">{state.detail}</span>
         )}
       </div>
+      {windows && (
+        <span className="text-xs text-ink-3">
+          {t("spext.autocomplete.assist.windowsElevated")}
+        </span>
+      )}
       {enabled && !state.permitted && (
         <Alert variant="warning" contained>
           <div className="flex flex-col gap-2">
@@ -97,7 +109,7 @@ const Row: React.FC<{ label: string; value: React.ReactNode }> = ({
   </div>
 );
 
-const DiagnosticsPanel: React.FC = () => {
+const DiagnosticsPanel: React.FC<{ windows: boolean }> = ({ windows }) => {
   const { t } = useTranslation();
   const [on, setOn] = useState(false);
   const [diag, setDiag] = useState<Diagnostics | null>(null);
@@ -180,7 +192,7 @@ const DiagnosticsPanel: React.FC = () => {
               label={t("spext.autocomplete.diag.caret")}
               value={
                 diag.caret
-                  ? `x ${Math.round(diag.caret[0])}, y ${Math.round(diag.caret[1])}, h ${Math.round(diag.caret[2])} · ${t(`spext.autocomplete.diag.caretSources.${diag.caret_source ?? "none"}`)}${diag.font_size ? ` · ${diag.font_size.toFixed(1)} pt` : ""}`
+                  ? `x ${Math.round(diag.caret[0])}, y ${Math.round(diag.caret[1])}, h ${Math.round(diag.caret[2])} · ${t(`spext.autocomplete.diag.caretSources.${diag.caret_source ?? "none"}`)}${diag.font_size ? ` · ${diag.font_size.toFixed(1)} ${windows ? "px" : "pt"}` : ""}`
                   : t("spext.autocomplete.diag.caretSources.none")
               }
             />
@@ -256,10 +268,13 @@ export const AssistSettings: React.FC<{
   useEffect(() => setApps(s.blocked_apps.join("\n")), [s.blocked_apps]);
 
   if (!state) return null;
+  const windows = state.platform === "windows";
   const keyOptions = (keys: string[]) =>
     keys.map((k) => ({
       value: k,
-      label: t(`spext.autocomplete.assist.keys.${k}`),
+      label: t(
+        `spext.autocomplete.assist.${windows ? "keysWin" : "keys"}.${k}`,
+      ),
     }));
   const disabled = !state.supported;
 
@@ -292,7 +307,11 @@ export const AssistSettings: React.FC<{
       </SettingContainer>
       <SettingContainer
         title={t("spext.autocomplete.assist.word.label")}
-        description={t("spext.autocomplete.assist.word.description")}
+        description={t(
+          windows
+            ? "spext.autocomplete.assist.word.descriptionWin"
+            : "spext.autocomplete.assist.word.description",
+        )}
         descriptionMode="tooltip"
         grouped={true}
         disabled={disabled}
@@ -331,7 +350,11 @@ export const AssistSettings: React.FC<{
       />
       <SettingContainer
         title={t("spext.autocomplete.assist.blocked.label")}
-        description={t("spext.autocomplete.assist.blocked.description")}
+        description={t(
+          windows
+            ? "spext.autocomplete.assist.blocked.descriptionWin"
+            : "spext.autocomplete.assist.blocked.description",
+        )}
         descriptionMode="inline"
         layout="stacked"
         grouped={true}
@@ -340,7 +363,11 @@ export const AssistSettings: React.FC<{
         <Textarea
           variant="compact"
           value={apps}
-          placeholder={t("spext.autocomplete.assist.blocked.placeholder")}
+          placeholder={t(
+            windows
+              ? "spext.autocomplete.assist.blocked.placeholderWin"
+              : "spext.autocomplete.assist.blocked.placeholder",
+          )}
           onChange={(e) => setApps(e.target.value)}
           onBlur={() =>
             void save({
@@ -385,25 +412,29 @@ export const AssistSettings: React.FC<{
           </Button>
         </div>
       </SettingContainer>
-      <ToggleSwitch
-        checked={s.electron_ax}
-        onChange={(v) => void save({ electron_ax: v })}
-        label={t("spext.autocomplete.assist.electron.label")}
-        description={t("spext.autocomplete.assist.electron.description")}
-        descriptionMode="tooltip"
-        grouped={true}
-        disabled={disabled}
-      />
-      <ToggleSwitch
-        checked={s.chrome_ax}
-        onChange={(v) => void save({ chrome_ax: v })}
-        label={t("spext.autocomplete.assist.chrome.label")}
-        description={t("spext.autocomplete.assist.chrome.description")}
-        descriptionMode="tooltip"
-        grouped={true}
-        disabled={disabled}
-      />
-      {state.supported && <DiagnosticsPanel />}
+      {state.platform === "macos" && (
+        <>
+          <ToggleSwitch
+            checked={s.electron_ax}
+            onChange={(v) => void save({ electron_ax: v })}
+            label={t("spext.autocomplete.assist.electron.label")}
+            description={t("spext.autocomplete.assist.electron.description")}
+            descriptionMode="tooltip"
+            grouped={true}
+            disabled={disabled}
+          />
+          <ToggleSwitch
+            checked={s.chrome_ax}
+            onChange={(v) => void save({ chrome_ax: v })}
+            label={t("spext.autocomplete.assist.chrome.label")}
+            description={t("spext.autocomplete.assist.chrome.description")}
+            descriptionMode="tooltip"
+            grouped={true}
+            disabled={disabled}
+          />
+        </>
+      )}
+      {state.supported && <DiagnosticsPanel windows={windows} />}
     </SettingsGroup>
   );
 };

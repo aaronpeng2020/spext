@@ -27,7 +27,8 @@ src-tauri/            Rust 后端和 Tauri 配置（tauri.conf.json）
   src/spext/          SPEXT 自己的 Rust 代码：品牌常量、开关、新安装默认值、下载镜像、模式、校正接入、撤销、本机内置 LLM、个人词库、
                       历史页查询和改后文本（entries）、从修改中学习（learning）、历史保留和录音清理（retention）、「修正上一句」（fix、ax）、
                       联想补全的续写引擎（autocomplete：设置、按需启动续写模型、prewarm / suggest / cancel、调试命令）、
-                      联想接到别的应用里（assist：设置 → 控制器、启停、命令；assist_mac：读输入框、灰字窗口、按键拦截、写入）
+                      联想接到别的应用里（assist：设置 → 控制器、启停、命令；assist_mac：读输入框、灰字窗口、按键拦截、写入；
+                      Windows 的实现在 crates/spext-assist-win）
   resources/spext-llm/  随应用分发的 llama-server（不入库，由 crates/spext-llm/build-llama-server.* 编译生成）
 tests/                Playwright 端到端测试
 scripts/              上游的辅助脚本
@@ -37,6 +38,9 @@ crates/spext-core/    SPEXT 的共享核心库（纯 Rust，不依赖 Tauri）�
                       data/ 是裁过的 jieba 词典）；联想补全的纯逻辑（src/autocomplete/：取窗口、提示词、清理和截断、
                       按词切分、个人化检索；assist/：接到真实输入框的控制器——状态机、按键和吞放决定、应用策略、
                       光标几何、写入校验、工作线程，平台只实现四个 trait）
+crates/spext-assist-win/  联想补全的 Windows 实现（M3 工作包 3，实验性；不依赖 Tauri，非 Windows 编译成空的）：UIA 读输入框
+                      （专用 MTA 线程、带超时）、分层窗口灰字、低级键盘 / 鼠标钩子（被系统摘掉时自己重装）、SendInput 写入；
+                      tests/desktop.rs 是在真实桌面上跑的测试，examples/ 里是 runner 实验和兼容表探测
 crates/spext-llm/     本机内置 LLM（不依赖 Tauri）：模型目录（校正模型、续写模型）、按硬件推荐、启动和守护 llama-server、
                       按需启动的进程（managed.rs）、流式可取消的 /completion 客户端（completion.rs）；编译 llama-server 的脚本
 docs/                 SPEXT 的文档（PLAN.md、phase0/、m1.md、m2.md、m3.md、upstream.md）
@@ -84,6 +88,10 @@ cd eval/autocomplete && python3 run.py --backend app --models-dir <放续写模�
                                  # 联想补全评测：走应用的引擎（--app-cpu 纯 CPU；--skip-run 只按 judgments_app.tsv 重写报告）
 cd crates/spext-core && cargo run --release --example autocomplete_bench   # 5 万条历史时个人化检索的速度
 cd src-tauri && cargo run --example ghost_check   # 灰字窗口自检（macOS，不要权限，自己退出）
+cd crates/spext-assist-win && cargo test   # Windows 实现的纯函数单测（任何平台）
+cd crates/spext-assist-win && cargo test --test desktop -- --ignored --test-threads=1
+                                 # 在真实桌面上跑记事本的完整流程（只在 Windows；会启动记事本、合成按键，CI 里跑）
+cd crates/spext-assist-win && cargo run --example compat   # 兼容表（Windows；记事本、WinForms、WPF、Edge、Chrome）
 cd src-tauri && cargo clippy     # Rust lint
 ```
 

@@ -2543,6 +2543,7 @@ dependencies = [
  "signal-hook",
  "specta",
  "specta-typescript",
+ "spext-assist-win",
  "spext-core",
  "spext-llm",
  "strsim",
@@ -6076,6 +6077,15 @@ dependencies = [
  "specta",
  "specta-serde",
  "thiserror 1.0.69",
+]
+
+[[package]]
+name = "spext-assist-win"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "spext-core",
+ "windows 0.61.3",
 ]
 
 [[package]]

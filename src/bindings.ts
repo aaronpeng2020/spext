@@ -1715,11 +1715,19 @@ bytes: number }
  */
 export type AssistState = { 
 /**
- * 这个平台支持（目前只有 macOS）
+ * 这个平台支持（macOS、Windows）
  */
 supported: boolean; 
 /**
- * 有「辅助功能」权限（只查，不弹）
+ * 这个平台的实现是实验性的（Windows）
+ */
+experimental: boolean; 
+/**
+ * `macos` / `windows` / `other`
+ */
+platform: string; 
+/**
+ * 有「辅助功能」权限（只查，不弹；Windows 没有这一步，恒为真）
  */
 permitted: boolean; 
 /**

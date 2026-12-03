@@ -1,7 +1,8 @@
 //! 联想补全接到真实的输入框上（M3 工作包 2）：应用这一侧的接线。
 //!
 //! - 状态机、按键决定、应用策略、写入校验都在 `spext_core::autocomplete::assist`（纯逻辑，有单元测试）；
-//! - macOS 的四个 trait 在 `assist_mac.rs`；别的平台暂不支持（Windows 是工作包 3，只要实现那四个 trait）；
+//! - macOS 的四个 trait 在 `assist_mac.rs`；Windows 的在 `crates/spext-assist-win`（工作包 3，实验性：只在 CI 的
+//!   虚拟机上验证过）；别的平台不支持；
 //! - 这里：设置 → [`Config`]、按总开关启停、权限状态、诊断、设置页的命令。
 //!
 //! 规矩：测试能走到的代码不持有、不调用 `AppHandle`（Windows 上测试程序一链接 Tauri 的窗口运行时就
@@ -13,16 +14,28 @@ use specta::Type;
 use spext_core::autocomplete::assist::control::{self, Config};
 use spext_core::autocomplete::assist::keys::{sanitize_bindings, Binding};
 use spext_core::autocomplete::assist::policy::AppPolicy;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 use spext_core::autocomplete::assist::runner::{Assist, Hooks, Platform, Status};
 use spext_core::autocomplete::assist::{Completer, Offer, Proposal, Request};
 use std::sync::Mutex;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 use std::sync::OnceLock;
 use tauri::AppHandle;
 
 /// 这个平台支持接到真实的输入框上。
-pub const SUPPORTED: bool = cfg!(target_os = "macos");
+pub const SUPPORTED: bool = cfg!(any(target_os = "macos", target_os = "windows"));
+
+/// 这个平台的实现是实验性的（Windows：只在 GitHub Actions 的虚拟机上验证过，见 docs/m3.md 工作包 3）。
+pub const EXPERIMENTAL: bool = cfg!(target_os = "windows");
+
+/// 平台名（设置页按它显示键名、说明）。
+pub const PLATFORM: &str = if cfg!(target_os = "macos") {
+    "macos"
+} else if cfg!(target_os = "windows") {
+    "windows"
+} else {
+    "other"
+};
 
 /// 设置里的键名 → 键。不认识的用 `fallback`。
 pub fn binding_from(code: &str, fallback: Binding) -> Binding {
@@ -50,6 +63,8 @@ pub fn config_from(s: &AutocompleteSettings) -> Config {
         },
         electron_ax: s.electron_ax,
         chrome_ax: s.chrome_ax,
+        // Windows 上中文输入法（微软拼音）不吞合成的 Unicode 按键（CI 实测），不借剪贴板
+        paste_when_cjk: !cfg!(target_os = "windows"),
         ..Config::default()
     }
 }
@@ -120,20 +135,20 @@ impl Completer for EngineCompleter {
 // 启停
 // ---------------------------------------------------------------------------
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 type Factory = Box<dyn Fn() -> (Platform, Hooks) + Send + Sync>;
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 static FACTORY: OnceLock<Factory> = OnceLock::new();
 
 struct Slot {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     assist: Option<Assist>,
     diagnostics: bool,
 }
 
 static SLOT: Mutex<Slot> = Mutex::new(Slot {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     assist: None,
     diagnostics: false,
 });
@@ -166,7 +181,28 @@ pub fn init(app: &AppHandle) {
             (platform, hooks)
         }));
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        use crate::managers::audio::AudioRecordingManager;
+        use std::sync::Arc;
+        use tauri::Manager;
+        let recorder = app
+            .try_state::<Arc<AudioRecordingManager>>()
+            .map(|s| s.inner().clone());
+        let _ = FACTORY.set(Box::new(move || {
+            let own_pid = std::process::id() as i64;
+            let recorder = recorder.clone();
+            let hooks = Hooks {
+                completer: Arc::new(EngineCompleter),
+                recording: Box::new(move || recorder.as_ref().is_some_and(|r| r.is_recording())),
+                // Windows 没有「辅助功能」授权这一步；管理员窗口在读上下文时认出来（elevated）
+                permitted: Box::new(|| true),
+                own_pid,
+            };
+            (spext_assist_win::platform(), hooks)
+        }));
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let _ = app;
     if let Some(s) = autocomplete::current_settings() {
         apply(&s);
@@ -175,7 +211,7 @@ pub fn init(app: &AppHandle) {
 
 /// 设置变了：按总开关启停，开着时更新配置。
 pub fn apply(s: &AutocompleteSettings) {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     {
         let Ok(mut slot) = SLOT.lock() else {
             return;
@@ -204,7 +240,7 @@ pub fn apply(s: &AutocompleteSettings) {
         a.set_diagnostics(slot.diagnostics);
         slot.assist = Some(a);
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let _ = s;
 }
 
@@ -215,9 +251,13 @@ pub fn apply(s: &AutocompleteSettings) {
 /// 联想在别的应用里的运行状态。
 #[derive(Serialize, Debug, Clone, Type)]
 pub struct AssistState {
-    /// 这个平台支持（目前只有 macOS）
+    /// 这个平台支持（macOS、Windows）
     pub supported: bool,
-    /// 有「辅助功能」权限（只查，不弹）
+    /// 这个平台的实现是实验性的（Windows）
+    pub experimental: bool,
+    /// `macos` / `windows` / `other`
+    pub platform: String,
+    /// 有「辅助功能」权限（只查，不弹；Windows 没有这一步，恒为真）
     pub permitted: bool,
     /// `off` / `starting` / `no_permission` / `tap_failed` / `running` / `stopped` / `crashed`
     pub status: String,
@@ -229,7 +269,7 @@ pub struct AssistState {
     pub diagnostics: bool,
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 fn status_code(s: &Status) -> (String, Option<String>) {
     let v = serde_json::to_value(s).unwrap_or_default();
     (
@@ -247,12 +287,12 @@ pub fn get_autocomplete_assist() -> AssistState {
     let (status, detail, diagnostics) = {
         let slot = SLOT.lock();
         let diagnostics = slot.as_ref().map(|s| s.diagnostics).unwrap_or(false);
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
         let (status, detail) = slot
             .ok()
             .and_then(|s| s.assist.as_ref().map(|a| status_code(&a.status())))
             .unwrap_or(("off".into(), None));
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         let (status, detail) = {
             drop(slot);
             ("off".to_string(), None)
@@ -261,6 +301,8 @@ pub fn get_autocomplete_assist() -> AssistState {
     };
     AssistState {
         supported: SUPPORTED,
+        experimental: EXPERIMENTAL,
+        platform: PLATFORM.to_string(),
         permitted: permitted(),
         status,
         detail,
@@ -274,7 +316,11 @@ fn permitted() -> bool {
     {
         super::ax::is_trusted()
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        true
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         false
     }
@@ -286,7 +332,7 @@ fn permitted() -> bool {
 pub fn set_autocomplete_diagnostics(on: bool) {
     if let Ok(mut slot) = SLOT.lock() {
         slot.diagnostics = on;
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
         if let Some(a) = slot.assist.as_ref() {
             a.set_diagnostics(on);
         }
@@ -298,7 +344,7 @@ pub fn set_autocomplete_diagnostics(on: bool) {
 #[tauri::command]
 #[specta::specta]
 pub fn get_autocomplete_diagnostics() -> Option<String> {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     {
         let slot = SLOT.lock().ok()?;
         if !slot.diagnostics {
@@ -307,7 +353,7 @@ pub fn get_autocomplete_diagnostics() -> Option<String> {
         let d = slot.assist.as_ref()?.diagnostics()?;
         serde_json::to_string(&d).ok()
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         None
     }
@@ -365,6 +411,7 @@ mod tests {
         assert_eq!(d.word, Binding::AltRight);
         assert_eq!(d.pause_ms, control::DEFAULT_PAUSE_MS);
         assert!(!d.apps.dev_apps && !d.chrome_ax);
+        assert_eq!(d.paste_when_cjk, !cfg!(target_os = "windows"));
     }
 
     #[test]
@@ -389,7 +436,14 @@ mod tests {
     #[test]
     fn diagnostics_are_off_by_default() {
         let st = get_autocomplete_assist();
-        assert_eq!(st.supported, cfg!(target_os = "macos"));
+        assert_eq!(
+            st.supported,
+            cfg!(any(target_os = "macos", target_os = "windows"))
+        );
+        assert_eq!(st.experimental, cfg!(target_os = "windows"));
+        if cfg!(target_os = "windows") {
+            assert!(st.permitted, "Windows has no accessibility permission step");
+        }
         assert_eq!(st.status, "off");
         assert!(get_autocomplete_diagnostics().is_none());
     }
