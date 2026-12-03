@@ -315,7 +315,11 @@ impl TranscriptionJobManager {
             cancelled,
             percent: Cell::new(0),
         };
-        let Some(Transcription { text, language }) = tm.transcribe_in_chunks(samples, &control)?
+        // SPEXT: the entry's mode may use an online recognizer (falls back to local)
+        let Some(Transcription { text, language }) =
+            crate::spext::asr::retranscribe(&self.app, &entry.file_name, samples, |samples| {
+                tm.transcribe_in_chunks(samples, &control)
+            })?
         else {
             return Ok(JobEnd::Cancelled);
         };

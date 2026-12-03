@@ -51,6 +51,10 @@ pub enum NoticeCode {
     PostProcessFailed,
     FileTranscriptionFailed,
     FilePostProcessFailed,
+    /// SPEXT: online recognition failed; the local model transcribed it instead.
+    OnlineAsrFallback,
+    /// SPEXT: online recognition failed and no local model can stand in.
+    OnlineAsrFailed,
 }
 
 impl NoticeCode {
@@ -65,8 +69,11 @@ impl NoticeCode {
             | Self::RecordingFailed
             | Self::ModelLoadFailed
             | Self::NoModelSelected
-            | Self::FileTranscriptionFailed => NoticeLevel::Error,
-            Self::PostProcessFailed | Self::FilePostProcessFailed => NoticeLevel::Warning,
+            | Self::FileTranscriptionFailed
+            | Self::OnlineAsrFailed => NoticeLevel::Error,
+            Self::PostProcessFailed | Self::FilePostProcessFailed | Self::OnlineAsrFallback => {
+                NoticeLevel::Warning
+            }
         }
     }
 
@@ -85,6 +92,10 @@ impl NoticeCode {
             Self::PostProcessFailed => &strings.post_process_failed_title,
             Self::FileTranscriptionFailed => &strings.file_transcription_failed_title,
             Self::FilePostProcessFailed => &strings.file_post_process_failed_title,
+            // SPEXT: titles live in SPEXT's own strings, not the upstream locale files
+            Self::OnlineAsrFallback | Self::OnlineAsrFailed => {
+                crate::spext::asr::tray_title(self, strings)
+            }
         }
     }
 }

@@ -1140,6 +1140,71 @@ async setCorrectionSettings(settings: CorrectionSettings) : Promise<Result<Corre
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+async getAsrSettings() : Promise<AsrSettings> {
+    return await TAURI_INVOKE("get_asr_settings");
+},
+/**
+ * 新建（`id` 为空）或修改服务商；`api_key` 为 `None` 时不动已存的密钥。
+ */
+async saveAsrProvider(provider: AsrProvider, apiKey: string | null) : Promise<Result<AsrProvider, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_asr_provider", { provider, apiKey }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * 删除服务商和它的密钥。全局默认用的是它时改回本地；模式里引用它的按跟随全局处理。
+ */
+async deleteAsrProvider(id: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("delete_asr_provider", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * 设全局默认的识别方式。选线上服务商前必须已经同意过（`set_asr_consent`）。
+ */
+async setAsrDefaultRoute(route: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_asr_default_route", { route }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * 用户在说明里点了「启用」：之后线上识别才会生效。
+ */
+async setAsrConsent() : Promise<Result<number, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_asr_consent") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * 「测试连接」：用界面里还没保存的配置上传 1 秒静音，看能不能拿到结果。
+ * 返回的错误以原因代码开头（`timeout: ...`），前端据此翻译。
+ */
+async testAsrProvider(provider: AsrProvider, apiKey: string | null) : Promise<Result<AsrTestResult, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("test_asr_provider", { provider, apiKey }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * 历史列表里每条显示的识别方式（本地 / 线上服务商、线上失败的原因）。
+ */
+async getHistoryAsr(fileName: string) : Promise<AsrRecord | null> {
+    return await TAURI_INVOKE("get_history_asr", { fileName });
 }
 }
 
@@ -1260,6 +1325,75 @@ language_detection_window_secs?: number;
  * `overlay_position` (position `none` → style `None`).
  */
 overlay_style?: OverlayStyle }
+export type AsrAudioFormat = "flac" | "wav"
+export type AsrProvider = { 
+/**
+ * 新建时传空串，由后端生成。
+ */
+id: string; name: string; kind?: AsrProviderKind; 
+/**
+ * 例如 `https://api.groq.com/openai/v1`，后面自动接 `/audio/transcriptions`。
+ */
+base_url: string; model: string; 
+/**
+ * `None` 跟随 Handy 的识别语言（`auto` 时不传）。
+ */
+language?: string | null; 
+/**
+ * 传给接口的 `prompt`（Whisper 用它偏向某些词和写法）。
+ */
+prompt?: string; 
+/**
+ * 把 Handy 的自定义词表拼进 `prompt`。
+ */
+send_custom_words?: boolean; audio_format?: AsrAudioFormat; timeout_secs?: number }
+/**
+ * 服务商的接口类型。现在只有 OpenAI 兼容的转写接口；国内厂商的流式接口以后加在这里
+ * （见 docs/m1.md 工作包 6「国内厂商的流式接口」）。
+ */
+export type AsrProviderKind = "openai_compatible"
+/**
+ * 历史里记下的识别方式。
+ */
+export type AsrRecord = { 
+/**
+ * 文本是谁给的：`"local"` 或 `"online"`（线上失败且没有退回时也是 `"online"`）。
+ */
+engine: string; 
+/**
+ * 用了（或试了）哪个线上服务商。
+ */
+provider: string | null; 
+/**
+ * 模型名：线上的是服务商配置里的模型，本地的是 Handy 的模型 id。
+ */
+model: string | null; 
+/**
+ * 线上失败的原因代码（`spext_core::asr::AsrError::reason`）。
+ */
+error: string | null; 
+/**
+ * 线上请求用时。
+ */
+latency_ms: number | null }
+export type AsrSettings = { 
+/**
+ * 全局默认的识别方式：`"local"` 或 `"online:<id>"`。
+ */
+default_route?: string; providers?: AsrProvider[]; 
+/**
+ * 服务商 id → API 密钥（同 Handy 的 `post_process_api_keys`）。
+ */
+api_keys?: SecretMap; 
+/**
+ * 同意「音频会发给所配置的线上服务」的时间（毫秒）；`None` 时线上识别一律不生效。
+ */
+consented_at?: number | null }
+export type AsrTestResult = { latency_ms: number; text: string; 
+/**
+ * 上传了多少字节（看压缩效果）。
+ */
+bytes: number }
 export type AudioDevice = { index: string; name: string; is_default: boolean }
 export type AutoSubmitKey = "enter" | "ctrl_enter" | "cmd_enter"
 export type AutoUnavailableReason = 
@@ -1429,7 +1563,8 @@ enabled?: boolean;
  */
 activation?: ShortcutActivation | null; 
 /**
- * 识别模型；`None` 用全局默认。只留字段，还没有按模式切换模型。
+ * 识别方式：`None` 跟随全局默认，`"local"` 本地模型（全局选中的那个），
+ * `"online:<服务商 id>"` 线上识别（见 `spext::asr`）。
  */
 model?: string | null; 
 /**
@@ -1487,7 +1622,15 @@ detail: string | null }
 /**
  * The frontend maps each code to its text in `src/lib/notices.ts`.
  */
-export type NoticeCode = "TranscriptionFailed" | "PasteFailed" | "PasteBlockedElevated" | "NoMicrophone" | "MicrophoneSilent" | "MicPermissionDenied" | "RecordingFailed" | "ModelLoadFailed" | "NoModelSelected" | "PostProcessFailed" | "FileTranscriptionFailed" | "FilePostProcessFailed"
+export type NoticeCode = "TranscriptionFailed" | "PasteFailed" | "PasteBlockedElevated" | "NoMicrophone" | "MicrophoneSilent" | "MicPermissionDenied" | "RecordingFailed" | "ModelLoadFailed" | "NoModelSelected" | "PostProcessFailed" | "FileTranscriptionFailed" | "FilePostProcessFailed" | 
+/**
+ * SPEXT: online recognition failed; the local model transcribed it instead.
+ */
+"OnlineAsrFallback" | 
+/**
+ * SPEXT: online recognition failed and no local model can stand in.
+ */
+"OnlineAsrFailed"
 export type NoticeLevel = 
 /**
  * Nothing came out, or Handy can't do its job.

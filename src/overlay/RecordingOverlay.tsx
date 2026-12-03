@@ -16,6 +16,7 @@ import { noticeDisplay } from "@/lib/notices";
 import type { ModelStateEvent } from "@/lib/types/events";
 import { getLanguageDirection } from "@/lib/utils/rtl";
 import { useOverlayMode } from "@/spext/modes/overlayMode";
+import { OnlineBadge } from "@/spext/asr/OnlineBadge";
 import {
   noteOverlayStyle,
   useWaveStyle,
@@ -344,6 +345,7 @@ const RecordingOverlay: React.FC = () => {
       </div>
       {waveform}
       <div className="sbase-r">
+        <OnlineBadge />
         {showTimer && <span className="stimer">{fmtTime(elapsed)}</span>}
         {showCancel && cancelBtn}
       </div>
@@ -358,7 +360,10 @@ const RecordingOverlay: React.FC = () => {
         <span className="sspinner" />
       </div>
       <span className="swork-label">{label}</span>
-      <div className="sbase-r">{showCancel && cancelBtn}</div>
+      <div className="sbase-r">
+        <OnlineBadge />
+        {showCancel && cancelBtn}
+      </div>
     </div>
   );
 

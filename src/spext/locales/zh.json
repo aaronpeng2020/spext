@@ -106,5 +106,109 @@
     "correcting": "校正中",
     "done": "已输入",
     "fallback": "未校正，已输入原文"
+  },
+  "asr": {
+    "sidebar": "线上识别",
+    "title": "线上识别",
+    "description": "电脑跑不动好的本地模型时，可以把录音交给线上服务识别。默认关闭：只有你在这里选了线上服务商，录音才会离开这台电脑。",
+    "route": {
+      "title": "默认识别方式",
+      "description": "没有单独设置识别方式的模式都用这个。",
+      "local": "本地模型（{{model}}）",
+      "localNoModel": "本地模型（还没有选模型）",
+      "online": "线上 · {{name}}",
+      "follow": "跟随默认（{{current}}）",
+      "modeTitle": "识别方式",
+      "modeDescription": "这个模式用本地模型还是线上服务识别。"
+    },
+    "providers": {
+      "title": "线上服务商",
+      "description": "支持 OpenAI 兼容的转写接口（/v1/audio/transcriptions）：OpenAI、Groq，以及 whisper.cpp 等自建服务。松开快捷键后上传整段录音。",
+      "empty": "还没有添加服务商。",
+      "add": "添加服务商",
+      "presets": {
+        "openai": "OpenAI",
+        "groq": "Groq",
+        "custom": "本机 / 自建服务"
+      },
+      "name": "名称",
+      "baseUrl": "接口地址",
+      "baseUrlDescription": "会在后面接 /audio/transcriptions。",
+      "apiKey": "API 密钥",
+      "apiKeyDescription": "和 LLM 服务商的密钥一样保存在本机的设置文件里。自建服务不需要可以留空。",
+      "model": "模型",
+      "language": "识别语言",
+      "languageOptions": {
+        "follow": "跟随通用设置里的识别语言",
+        "zh": "中文（zh）",
+        "en": "英文（en）",
+        "auto": "不指定，由服务判断"
+      },
+      "prompt": "提示词",
+      "promptDescription": "传给接口的 prompt，用来偏向某些写法或词（Whisper 只看最后 200 字左右）。",
+      "customWords": "附带自定义词表",
+      "customWordsDescription": "把「通用 → 自定义词」里的词拼进提示词，帮助识别专有名词。",
+      "format": "上传格式",
+      "formatDescription": "FLAC 无损、大小约为 WAV 的一半，上传更快；服务不认 FLAC 时改用 WAV。",
+      "timeout": "超时（秒）",
+      "timeoutDescription": "超过这个时间没有结果就改用本地模型（长录音会自动多等一些）。",
+      "save": "保存",
+      "saved": "已保存",
+      "delete": "删除",
+      "confirmDelete": "确认删除",
+      "test": "测试连接",
+      "testing": "测试中…",
+      "testOk": "连接成功，用时 {{ms}} 毫秒（上传 1 秒静音）",
+      "testFailed": "连接失败：{{reason}}",
+      "testHint": "测试会上传 1 秒静音；按时长计费的服务会产生极少的费用。",
+      "nameDescription": "在识别方式的选项、悬浮窗和历史记录里显示。",
+      "modelDescription": "服务商的模型名，例如 whisper-large-v3-turbo、gpt-4o-mini-transcribe。自建服务常常不看这一项。",
+      "languageDescription": "告诉服务说的是哪种语言。中英混说选中文。"
+    },
+    "errors": {
+      "name-required": "请填写名称",
+      "invalid-url": "接口地址要以 http:// 或 https:// 开头",
+      "model-required": "请填写模型名",
+      "consent-required": "需要先同意上传录音",
+      "save": "保存失败：{{error}}"
+    },
+    "consent": {
+      "title": "启用线上识别？",
+      "body": "用「{{name}}」识别时，你每次说的话会作为录音上传到 {{host}}，由这个服务识别后把文字传回来。SPEXT 不会把录音发给别处；服务商如何处理和保存录音，以它的隐私政策为准。",
+      "overlay": "用线上识别时，悬浮窗上会显示云朵标识。",
+      "fallback": "线上识别失败时，如果本机有已下载的模型，会自动改用本地识别。",
+      "confirm": "启用",
+      "cancel": "取消",
+      "close": "关闭"
+    },
+    "overlay": {
+      "badge": "录音正在上传到 {{name}} 识别"
+    },
+    "notice": {
+      "fallbackTitle": "线上识别失败，已用本地识别",
+      "fallback": "线上服务没有返回结果，这次用本地模型识别。",
+      "failedTitle": "线上识别失败",
+      "failed": "录音已保存在历史记录里，可以稍后重试。"
+    },
+    "history": {
+      "local": "本地",
+      "online": "线上 · {{name}}",
+      "fellBack": "线上失败，已用本地",
+      "failed": "线上失败：{{reason}}",
+      "tooltip": "识别方式",
+      "latency": "线上用时 {{ms}} 毫秒"
+    },
+    "reason": {
+      "timeout": "超时",
+      "connect": "连不上服务",
+      "auth": "密钥无效或没有权限",
+      "not_found": "地址或模型不存在",
+      "too_large": "录音太大",
+      "rate_limited": "请求太频繁或额度用完",
+      "server": "服务出错",
+      "http": "请求被拒绝",
+      "bad_response": "返回格式不对",
+      "not_configured": "地址或模型没填"
+    }
   }
 }

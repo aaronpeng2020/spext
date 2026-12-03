@@ -21,6 +21,7 @@ pub fn updater_disabled() -> bool {
     true
 }
 
+pub mod asr;
 pub mod correction;
 pub mod defaults;
 pub mod history;
