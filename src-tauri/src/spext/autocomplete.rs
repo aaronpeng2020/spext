@@ -227,8 +227,12 @@ struct HistoryIndex {
 /// 模型装在哪（没下载返回 `None`）。测试里换成临时目录。
 type ModelPathFn = Box<dyn Fn(&LlmModel) -> Option<PathBuf> + Send + Sync>;
 
+/// 词库之外的词（Handy 的自定义词）。引擎里不放 `AppHandle`：放了的话测试程序会把 Tauri 的窗口运行时
+/// 也链接进来，Windows 上测试程序没有应用清单，一启动就 `STATUS_ENTRYPOINT_NOT_FOUND`。
+type ExtraTermsFn = Box<dyn Fn() -> Vec<String> + Send + Sync>;
+
 struct Engine {
-    app: Option<AppHandle>,
+    extra_terms: ExtraTermsFn,
     proc: Managed,
     server_exe: Box<dyn Fn() -> Option<PathBuf> + Send + Sync>,
     model_path: ModelPathFn,
@@ -562,7 +566,7 @@ impl Engine {
                 let after = me.history.watermark.lock().map(|w| w.0).unwrap_or(0);
                 match read_history(&db, after) {
                     Ok(rows) => {
-                        let terms = lexicon_terms(me.app.as_ref());
+                        let terms = lexicon_terms((me.extra_terms)());
                         if let Ok(mut r) = me.history.retriever.write() {
                             // 先设词库：句子里的词库词整个算一个特征
                             r.set_terms(terms);
@@ -712,23 +716,21 @@ fn read_history(db: &std::path::Path, after: i64) -> rusqlite::Result<Vec<(i64, 
 }
 
 /// 词库里的词 + Handy 的自定义词。
-fn lexicon_terms(app: Option<&AppHandle>) -> Vec<String> {
+fn lexicon_terms(extra: Vec<String>) -> Vec<String> {
     let mut out: Vec<String> = super::lexicon::with_store(|s| s.list_terms())
         .map(|rows| rows.into_iter().map(|r| r.term).collect())
         .unwrap_or_default();
-    if let Some(app) = app {
-        for w in get_settings(app).custom_words {
-            let w = w.trim().to_string();
-            if !w.is_empty() && !out.contains(&w) {
-                out.push(w);
-            }
+    for w in extra {
+        let w = w.trim().to_string();
+        if !w.is_empty() && !out.contains(&w) {
+            out.push(w);
         }
     }
     out
 }
 
 fn new_engine(
-    app: Option<AppHandle>,
+    extra_terms: ExtraTermsFn,
     server_exe: Box<dyn Fn() -> Option<PathBuf> + Send + Sync>,
     model_path: ModelPathFn,
     gpu: Box<dyn Fn() -> bool + Send + Sync>,
@@ -737,7 +739,7 @@ fn new_engine(
     history_db: Option<PathBuf>,
 ) -> Arc<Engine> {
     Arc::new(Engine {
-        app,
+        extra_terms,
         proc: Managed::new(),
         server_exe,
         model_path,
@@ -769,8 +771,9 @@ fn spawn_prewarm_thread(e: Arc<Engine>) {
 pub fn init(app: &AppHandle) {
     let data_dir = crate::portable::app_data_dir(app).ok();
     let log_path = super::local_llm::log_dir().map(|d| d.join("spext-autocomplete-server.log"));
+    let terms_app = app.clone();
     let e = new_engine(
-        Some(app.clone()),
+        Box::new(move || get_settings(&terms_app).custom_words),
         Box::new(super::local_llm::server_exe),
         Box::new(super::local_llm::installed_path),
         Box::new(super::local_llm::gpu_wanted),
@@ -1077,7 +1080,7 @@ mod tests {
 
     fn test_engine(models: PathBuf, server: Option<PathBuf>, gpu: bool) -> Arc<Engine> {
         new_engine(
-            None,
+            Box::new(Vec::new),
             Box::new(move || server.clone().filter(|p| p.is_file())),
             Box::new(move |m: &LlmModel| Some(models.join(m.filename)).filter(|p| p.is_file())),
             Box::new(move || gpu),
