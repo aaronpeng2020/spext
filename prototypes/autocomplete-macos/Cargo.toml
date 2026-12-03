@@ -1,0 +1,18 @@
+[package]
+name = "autocomplete-proto"
+version = "0.0.0"
+edition = "2021"
+license = "MIT"
+description = "SPEXT 阶段 0：macOS 联想补全原型（读上下文、灰字悬浮窗、Tab 接受）"
+publish = false
+
+[dependencies]
+core-foundation = "0.10"
+objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-app-kit = "0.3"
+serde_json = "1"
+ureq = { version = "2", features = ["json"] }
+
+[profile.release]
+opt-level = 2

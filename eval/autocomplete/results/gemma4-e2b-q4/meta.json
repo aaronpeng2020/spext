@@ -1,0 +1,15 @@
+{
+ "model": "gemma-4-E2B.Q4_K_M.gguf",
+ "model_mb": 3269,
+ "cmd": "-m ~/.cache/spext-eval/autocomplete/models/gemma-4-E2B.Q4_K_M.gguf --port 18080 -ngl 99 -c 4096 -np 1 --no-webui --cache-ram 0",
+ "load_s": 0.85,
+ "mem_loaded": {
+  "rss_mb": 3526.6,
+  "footprint_mb": 258.0
+ },
+ "mem_after": {
+  "rss_mb": 3604.1,
+  "footprint_mb": 335.0
+ },
+ "n_predict": 24
+}
