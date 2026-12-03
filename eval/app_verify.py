@@ -112,12 +112,11 @@ def main() -> int:
     app = setup_app(args.bin, args.work, [m["file"] for m in models])
     items = read_jsonl(args.manifest)[: args.n]
 
-    fresh_settings(args.work)
-    ids = model_ids(app)  # 第一次启动：生成全新安装的默认设置
-    defaults = read_settings(args.work)
-    shown = {k: defaults.get(k) for k in ("selected_language", "chinese_script", "spoken_languages")}
-    print("全新安装的默认设置:", shown)
-    ok_defaults = defaults.get("selected_language") == "zh" and defaults.get("chinese_script") == "simplified"
+    ids = model_ids(app)
+    # 每条识别前删设置文件，识别后读回应用按全新安装生成的设置
+    # （--list-models 退出太快，设置文件可能来不及落盘，所以在识别之后读）
+    seen_defaults: set[str] = set()
+    keys = ("selected_language", "chinese_script", "spoken_languages")
 
     out_dir = RESULTS_DIR / "app-verify"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -126,8 +125,7 @@ def main() -> int:
         "",
         f"- 生成：`python eval/app_verify.py -n {args.n} --models {' '.join(args.models)}`，"
         f"{time.strftime('%Y-%m-%d')}",
-        f"- 全新安装生成的默认设置：`{json.dumps(shown, ensure_ascii=False)}`"
-        + ("（符合预期）" if ok_defaults else "（**不符合预期**）"),
+        "DEFAULTS_LINE",
         f"- 数据：ASCEND manifest 前 {len(items)} 条；对照：阶段 0 评测 `transcribe-cli -l zh` 的结果"
         "（`eval/results/ascend/<模型>__zh.tsv`）",
         "- 「和评测一致」按归一化后（繁转简、去标点、去口头禅）逐字相同计；MER 的算法同 score.py",
@@ -136,7 +134,7 @@ def main() -> int:
         "|---|---|---|---|---|---|---|---|",
     ]
     detail: list[str] = []
-    all_ok = ok_defaults
+    all_ok = True
     for m in models:
         model_id = ids.get(m["file"])
         if not model_id:
@@ -155,6 +153,8 @@ def main() -> int:
             if p.returncode != 0:
                 sys.exit(f"{it['id']} 识别失败：{p.stderr[-2000:]}")
             text = json.loads(p.stdout.strip().splitlines()[-1])["text"]
+            settings = read_settings(args.work)
+            seen_defaults.add(json.dumps({k: settings.get(k) for k in keys}, ensure_ascii=False))
             log = p.stderr + "".join(
                 f.read_text(errors="ignore") for f in (args.work / "Data" / "logs").glob("*.log")
             )
@@ -184,6 +184,17 @@ def main() -> int:
             detail += ["", f"### {m['name']}：和评测不一致的条目", "", "| id | 参考 | 评测（-l zh） | 应用 |", "|---|---|---|---|"]
             detail += [f"| {r[0]} | {r[1]} | {r[2]} | {r[3]} |" for r in diffs]
 
+    expected = json.dumps(
+        {"selected_language": "zh", "chinese_script": "simplified", "spoken_languages": []},
+        ensure_ascii=False,
+    )
+    ok_defaults = seen_defaults == {expected}
+    all_ok &= ok_defaults
+    shown = "；".join(f"`{d}`" for d in sorted(seen_defaults))
+    report[report.index("DEFAULTS_LINE")] = (
+        f"- 每条识别时应用按全新安装生成的默认设置：{shown}"
+        + ("（符合预期）" if ok_defaults else "（**不符合预期**）")
+    )
     (out_dir / "summary.md").write_text("\n".join(report + detail) + "\n", encoding="utf-8")
     print("\n".join(report))
     print(f"\n写出 {out_dir / 'summary.md'}")
