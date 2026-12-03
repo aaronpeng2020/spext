@@ -230,6 +230,8 @@ fn initialize_core_logic(app_handle: &AppHandle) {
     app_handle.manage(TranscriptionJobManager::new(app_handle));
     // SPEXT: the built-in local LLM (started on demand, unloaded when idle)
     crate::spext::local_llm::init(app_handle);
+    // SPEXT: the personal lexicon (spext.db)
+    crate::spext::lexicon::init(app_handle);
 
     // Note: Shortcuts are NOT initialized here.
     // The frontend is responsible for calling the `initialize_shortcuts` command
@@ -848,6 +850,18 @@ pub fn run(cli_args: CliArgs) {
             spext::local_llm::delete_local_llm_model,
             spext::local_llm::use_local_llm_model,
             spext::history::get_history_asr,
+            spext::lexicon::get_lexicon,
+            spext::lexicon::add_lexicon_term,
+            spext::lexicon::update_lexicon_term,
+            spext::lexicon::delete_lexicon_term,
+            spext::lexicon::add_lexicon_pair,
+            spext::lexicon::update_lexicon_pair,
+            spext::lexicon::delete_lexicon_pair,
+            spext::lexicon::set_lexicon_settings,
+            spext::lexicon::rebuild_lexicon_from_history,
+            spext::lexicon::clear_history_lexicon,
+            spext::lexicon::export_lexicon,
+            spext::lexicon::import_lexicon,
         ])
         .events(collect_events![
             managers::history::HistoryUpdatePayload,

@@ -98,9 +98,10 @@ pub fn rule_options(settings: &AppSettings) -> RuleOptions {
     }
 }
 
-/// Handy 整理完识别结果后调用。
+/// Handy 整理完识别结果后调用。规则层之后是个人词库的直接替换（只用满足保守条件的改正对）。
 pub fn apply_rules(text: &str, settings: &AppSettings) -> String {
-    rules::apply(text, &rule_options(settings))
+    let text = rules::apply(text, &rule_options(settings));
+    super::lexicon::replace(&text, settings)
 }
 
 // ---------------------------------------------------------------------------
@@ -317,7 +318,8 @@ pub(crate) async fn process(
     }
     let rules_text = correction_rules(settings)?;
     let budget = Duration::from_millis(load_settings(app).timeout_ms);
-    Some(run(settings, rule_text, &rules_text, budget, request).await)
+    let context = super::lexicon::hints(rule_text, settings);
+    Some(run(settings, rule_text, &rules_text, &context, budget, request).await)
 }
 
 /// [`process`] 的主体，发请求的函数可以换掉（测试用）。
@@ -325,6 +327,7 @@ async fn run<R, F>(
     settings: &AppSettings,
     rule_text: &str,
     rules_text: &str,
+    context: &PromptContext,
     budget: Duration,
     send: R,
 ) -> ProcessedTranscription
@@ -337,7 +340,7 @@ where
         let outcome = correction::finish(rule_text, "", LlmResult::NotConfigured);
         return processed(rules_text, outcome, None);
     }
-    let req = prompt::build(rules_text, rule_text, &PromptContext::default());
+    let req = prompt::build(rules_text, rule_text, context);
     let system = req.system.clone();
     let (result, elapsed) =
         within_budget(budget, send(settings.clone(), req.system, req.user)).await;
@@ -375,6 +378,7 @@ mod tests {
             &settings,
             RULE_TEXT,
             prompt::DEFAULT_RULES,
+            &PromptContext::default(),
             Duration::from_millis(200),
             move |_, _, user| async move {
                 assert!(user.contains(RULE_TEXT));
@@ -463,6 +467,7 @@ mod tests {
             &settings,
             RULE_TEXT,
             prompt::DEFAULT_RULES,
+            &PromptContext::default(),
             Duration::from_secs(1),
             |_, _, _| async { panic!("must not send a request") },
         )
@@ -588,8 +593,14 @@ mod tests {
         let rule_text = rules::apply(input, &RuleOptions::default());
         let correct = |s: &AppSettings, budget: Duration| {
             let started = Instant::now();
-            let p =
-                tauri::async_runtime::block_on(run(s, &rule_text, &rules_text, budget, request));
+            let p = tauri::async_runtime::block_on(run(
+                s,
+                &rule_text,
+                &rules_text,
+                &PromptContext::default(),
+                budget,
+                request,
+            ));
             let rec = p.spext_correction.clone().unwrap();
             eprintln!(
                 "{:?} {} {:?} {}",
@@ -729,15 +740,57 @@ mod tests {
         );
         let rules_text = correction_rules(&s).unwrap();
 
-        let mut one = |id: &str, input: &str| {
-            let rule_text = rules::apply(input, &RuleOptions::default());
+        // 个人词库（M2）：off = M1 现状；hints = 同音候选进提示词；rules = 候选 + 直接替换。
+        // 每条用例的词库 = 公共底子（SPEXT_EVAL_LEXICON_BASE，模拟一个开发者用户）+ 用例自己的词和历史。
+        let lexicon_mode = env("SPEXT_EVAL_LEXICON").unwrap_or_else(|| "off".into());
+        let base: serde_json::Value = env("SPEXT_EVAL_LEXICON_BASE")
+            .map(|p| serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap())
+            .unwrap_or(serde_json::json!({}));
+        let fixture_for = |case: &serde_json::Value| -> serde_json::Value {
+            let list = |v: &serde_json::Value, a: &str, b: &str| -> Vec<serde_json::Value> {
+                v.get(a)
+                    .and_then(|x| if b.is_empty() { Some(x) } else { x.get(b) })
+                    .and_then(|x| x.as_array())
+                    .cloned()
+                    .unwrap_or_default()
+            };
+            let cat = |a: &str, b: &str| -> Vec<serde_json::Value> {
+                [list(&base, a, b), list(case, a, b)].concat()
+            };
+            serde_json::json!({
+                "lexicon": {"terms": cat("lexicon", "terms"), "corrections": cat("lexicon", "corrections")},
+                "history": cat("history", ""),
+            })
+        };
+
+        let mut one = |id: &str, input: &str, case: &serde_json::Value| {
+            let mut rule_text = rules::apply(input, &RuleOptions::default());
+            let mut context = PromptContext::default();
+            if lexicon_mode != "off" {
+                let idx = super::super::lexicon::eval_index(&fixture_for(case));
+                if lexicon_mode == "rules" {
+                    rule_text = idx.apply_replacements(&rule_text).0;
+                }
+                context.hints = idx.candidates(&rule_text, spext_core::lexicon::index::MAX_HINTS);
+            }
+            let hints: Vec<String> = context
+                .hints
+                .iter()
+                .map(|h| format!("{}→{}", h.original, h.suggestion))
+                .collect();
             let started = Instant::now();
-            let p =
-                tauri::async_runtime::block_on(run(&s, &rule_text, &rules_text, budget, request));
+            let p = tauri::async_runtime::block_on(run(
+                &s,
+                &rule_text,
+                &rules_text,
+                &context,
+                budget,
+                request,
+            ));
             let total = started.elapsed().as_millis() as u64;
             let rec = p.spext_correction.unwrap();
             let line = serde_json::json!({
-                "id": id, "rule_text": rule_text, "text": p.final_text,
+                "id": id, "rule_text": rule_text, "text": p.final_text, "hints": hints,
                 "status": rec.status, "reason": rec.reason, "ms": rec.latency_ms.unwrap_or(total),
                 "server_pid": super::super::local_llm::server_pid_for_eval(),
             });
@@ -753,10 +806,10 @@ mod tests {
         super::super::local_llm::stop_for_eval();
         // 出错（panic）时也要停掉 llama-server
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            one("__cold__", "你好");
+            one("__cold__", "你好", &serde_json::json!({}));
             for line in cases.lines().filter(|l| !l.trim().is_empty()) {
                 let c: serde_json::Value = serde_json::from_str(line).unwrap();
-                one(c["id"].as_str().unwrap(), c["input"].as_str().unwrap());
+                one(c["id"].as_str().unwrap(), c["input"].as_str().unwrap(), &c);
             }
         }));
         super::super::local_llm::stop_for_eval();

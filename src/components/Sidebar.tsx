@@ -12,6 +12,10 @@ import {
 import SpextWordmark from "@/spext/SpextWordmark";
 import { ModesSettings } from "@/spext/modes/ModesSettings";
 import { AsrSettingsPage, AsrSidebarIcon } from "@/spext/asr/AsrSettings";
+import {
+  LexiconSettingsPage,
+  LexiconSidebarIcon,
+} from "@/spext/lexicon/LexiconSettings";
 import HandyHand from "./icons/HandyHand";
 import { useSettings } from "../hooks/useSettings";
 import {
@@ -52,6 +56,12 @@ export const SECTIONS_CONFIG = {
     labelKey: "spext.modes.sidebar",
     icon: Keyboard,
     component: ModesSettings,
+    enabled: () => true,
+  },
+  lexicon: {
+    labelKey: "spext.lexicon.sidebar",
+    icon: LexiconSidebarIcon,
+    component: LexiconSettingsPage,
     enabled: () => true,
   },
   history: {

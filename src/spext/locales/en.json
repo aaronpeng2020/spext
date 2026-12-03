@@ -248,5 +248,96 @@
       "description": "Inference engine and model for the built-in correction",
       "details": "The built-in correction runs Qwen3.5 models (Qwen team, Alibaba; Apache-2.0) with llama.cpp (ggml-org and contributors; MIT). The model files are unsloth's GGUF quantizations (Apache-2.0)."
     }
+  },
+  "lexicon": {
+    "sidebar": "Lexicon",
+    "title": "Personal lexicon",
+    "description": "Words and names you use often. They are passed to supporting models as hotwords during recognition; during correction, words that sound the same or similar and fit the context are suggested to the LLM. Custom words from the Models settings are used too.",
+    "add": "Add",
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "source": {
+      "manual": "Added",
+      "history": "From history",
+      "correction": "Correction",
+      "import": "Imported"
+    },
+    "pairSource": {
+      "manual": "Added",
+      "import": "Imported",
+      "learned": "Learned"
+    },
+    "history": {
+      "title": "Build lexicon from history",
+      "description": "Counts words, English terms and product names that come up again and again in what you dictate, and adds them. Done on this device only; nothing is uploaded.",
+      "rebuild": "Rebuild now",
+      "rebuildDescription": "Scan the history you have kept now. \"Clear learned words\" only removes words counted from history; words you added stay.",
+      "rebuildButton": "Rebuild now",
+      "clearButton": "Clear learned words",
+      "rebuilt": "Scanned {{scanned}} entries, added {{added}} words",
+      "cleared": "Removed {{count}} words counted from history"
+    },
+    "hotwords": {
+      "title": "Use lexicon as hotwords",
+      "description": "Pass the most used, most easily misheard words to recognition models that support hotwords (currently the on-device Qwen3-ASR) to get names and terms right."
+    },
+    "autoReplace": {
+      "title": "Replace corrections directly",
+      "description": "Corrections made 3 times or more, or marked \"Always replace\", are replaced by the rules before the LLM. If the wrong word is a common word, it is only suggested to the LLM."
+    },
+    "io": {
+      "title": "Import and export",
+      "description": "JSON includes words, corrections and counts; text has one word per line and corrections as \"wrong -> right\". Existing words are skipped on import.",
+      "import": "Import…",
+      "exportJson": "Export JSON…",
+      "exportText": "Export text…",
+      "imported": "Imported {{terms}} words and {{corrections}} corrections, skipped {{skipped}}",
+      "exported": "Exported"
+    },
+    "pairs": {
+      "title": "Corrections",
+      "description": "\"A is often heard as B\": when B shows up, the LLM is told it may be A; corrections that qualify are replaced directly.",
+      "wrong": "Heard as",
+      "right": "Should be",
+      "wrongPlaceholder": "Heard as",
+      "rightPlaceholder": "Should be",
+      "confirmed": "Always replace directly",
+      "confirmedShort": "Always replace",
+      "replace": "Replace",
+      "hintOnly": "Suggest",
+      "replaceHint": "Replaced by the rules",
+      "hintOnlyHint": "Only suggested to the LLM, which decides from context",
+      "count": "{{count}}×",
+      "example": "Example: {{text}}",
+      "empty": "No corrections yet."
+    },
+    "terms": {
+      "title": "Words ({{count}})",
+      "add": "Add a word",
+      "addPlaceholder": "Add a word, e.g. pgvector",
+      "search": "Search (pinyin works)",
+      "edit": "Edit",
+      "uses": "Used {{count}}×",
+      "customWords": "{{count}} custom words (managed in Models settings) are used too.",
+      "more": "{{count}} more not shown; use search.",
+      "empty": "The lexicon is empty. Turn on \"Build lexicon from history\" or add words.",
+      "noMatch": "No matching words."
+    },
+    "errors": {
+      "empty": "Can't be empty",
+      "too_long": "Too long (64 characters max)",
+      "duplicate": "Already in the lexicon",
+      "same": "Wrong and right are the same",
+      "bad_json": "Unrecognized file format",
+      "encode": "Export failed",
+      "db": "Couldn't read or write the lexicon",
+      "io": "Couldn't read or write the file"
+    },
+    "ack": {
+      "title": "jieba, pinyin",
+      "description": "Word segmentation and pinyin for the personal lexicon",
+      "details": "Segmentation uses jieba-rs and the jieba dictionary (both MIT; words with frequency below 5 removed). Pinyin uses the pinyin crate and pinyin-data readings (both MIT)."
+    }
   }
 }

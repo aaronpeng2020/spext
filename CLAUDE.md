@@ -23,15 +23,17 @@ src/                  前端（React + TS + Tailwind，i18n 在 src/i18n/locales
 src-tauri/            Rust 后端和 Tauri 配置（tauri.conf.json）
   src/managers/       音频、模型、转写、历史等核心逻辑
   src/commands/       给前端调用的 Tauri 命令
-  src/spext/          SPEXT 自己的 Rust 代码：品牌常量、开关、新安装默认值、下载镜像、模式、校正接入、撤销、本机内置 LLM
+  src/spext/          SPEXT 自己的 Rust 代码：品牌常量、开关、新安装默认值、下载镜像、模式、校正接入、撤销、本机内置 LLM、个人词库
   resources/spext-llm/  随应用分发的 llama-server（不入库，由 crates/spext-llm/build-llama-server.* 编译生成）
 tests/                Playwright 端到端测试
 scripts/              上游的辅助脚本
 .github/workflows/    spext-ci.yml（macOS + Windows）是我们的；其余是上游的 Linux 检查
-crates/spext-core/    SPEXT 的共享核心库（纯 Rust，不依赖 Tauri）：校正的规则层、提示词组装、输出检查、撤销
+crates/spext-core/    SPEXT 的共享核心库（纯 Rust，不依赖 Tauri）：校正的规则层、提示词组装、输出检查、撤销、
+                      个人词库（src/lexicon/：SQLite 存储、拼音、同音候选、直接替换、热词、从历史统计；data/ 是裁过的 jieba 词典）
 crates/spext-llm/     本机内置 LLM（不依赖 Tauri）：模型目录、按硬件推荐、启动和守护 llama-server；编译 llama-server 的脚本
-docs/                 SPEXT 的文档（PLAN.md、phase0/、m1.md、upstream.md）
-eval/                 SPEXT 的评测脚本（音频和模型不入库）；eval/correction/ 是 LLM 校正的文本测试集
+docs/                 SPEXT 的文档（PLAN.md、phase0/、m1.md、m2.md、upstream.md）
+eval/                 SPEXT 的评测脚本（音频和模型不入库）；eval/correction/ 是 LLM 校正的文本测试集（含同音词用例和模拟词库）；
+                      eval/hotword_score.py 是热词实验的算分
 prototypes/           SPEXT 阶段 0 的原型
 ```
 
@@ -60,9 +62,12 @@ bun run test:keyboard            # 前端的独立断言脚本（没有 JS 测�
 bun run test:spext               # SPEXT 前端逻辑的断言（推荐模型、默认语言、译文修正）
 cd src-tauri && cargo test       # Rust 测试
 cd crates/spext-core && cargo test   # 共享核心库的测试
+cd crates/spext-core && cargo run --release --example lexicon_bench   # 词库的速度实测（候选、替换、热词）
 cd crates/spext-llm && cargo test -- --test-threads=1   # 本机 LLM 进程管理；设 SPEXT_LLAMA_SERVER、SPEXT_LLM_TEST_MODEL 时跑冒烟测试
 python3 eval/correction/run.py --backend app --models-dir <放 GGUF 的目录> --tag app-qwen3.5-4b   # 走应用内置 LLM 的校正评测
 python3 eval/correction/run.py --backend none --tag rules-only   # 校正评测（见 eval/correction/README.md）
+python3 eval/correction/run.py --backend app --models-dir <目录> --cases homophone_cases.jsonl \
+    --lexicon hints --lexicon-base lexicon_base.json --tag <名字>   # 同音词评测：--lexicon off|hints|rules 对应 M1 / 只提示 / 提示 + 直接替换
 cd src-tauri && cargo clippy     # Rust lint
 ```
 

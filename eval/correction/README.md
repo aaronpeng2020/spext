@@ -7,12 +7,16 @@ M1 工作包 4 的文本测试集：「识别出的原文 → 期望输出」，
 | 文件 | 作用 |
 |---|---|
 | `cases.jsonl` | 69 条用例，7 类：语序倒置、说错重说、口头禅、中英混说（英文必须保留）、同音错字、本来就没问题、问题或指令（不能回答、不能执行） |
+| `homophone_cases.jsonl` | M2 工作包 1 的同音词用例：24 条应改（`hp_pos`）、14 条不该改（`hp_neg`，读音相同但上下文说明是原词）。每条带自己的模拟词库（`lexicon`：词条、改正对，导出格式）和模拟历史（`history`） |
+| `lexicon_base.json` | 所有用例共用的词库底子：一个开发者用户的 52 句历史，统计出来约 19 个词（部署、会话、GPU 服务器、pgvector…） |
 | `run.py` | 对一个 OpenAI 兼容端点（或 Apple Intelligence、或不用 LLM）跑全部用例，写 `results/<tag>/` |
 | `apple_llm.swift` | Apple Intelligence 后端，调用方式和应用里的一样（`src-tauri/swift/apple_intelligence.swift`） |
 | `prompts/` | 迭代过的提示词版本；最终版就是 `crates/spext-core/src/prompt.rs` 的 `DEFAULT_RULES` |
 | `results/<tag>/summary.md` | 每类通过率、失败的例子、延迟分布；`cases.tsv` 是逐条结果 |
 
-用例格式：`{"id","cat","input","expected":[可接受的输出…],"must_not":[不能出现的词…]}`。`input` 模拟 Qwen3-ASR 的输出（有的带标点，有的不带）。
+用例格式：`{"id","cat","input","expected":[可接受的输出…],"must_not":[不能出现的词…],"lexicon":{…},"history":[…]}`（后两项只有同音词用例有）。
+
+`--lexicon` 选个人词库怎么用：`off` 是 M1 现状（不用词库）；`hints` 是同音候选进提示词；`rules` 是候选 + 满足条件的改正对直接替换。`--lexicon-base lexicon_base.json` 给每条用例都加上公共底子。词库和应用走同一套代码：导入用例的词库、统计历史、整理（`spext_core::lexicon::index_from_fixture`）。`input` 模拟 Qwen3-ASR 的输出（有的带标点，有的不带）。
 
 ## 和应用是同一套逻辑
 
@@ -57,6 +61,13 @@ SPEXT_LLAMA_SERVER=$PWD/src-tauri/resources/spext-llm/llama-server \
 
 # 其他 OpenAI 兼容端点（云端服务商要 API 密钥）
 SPEXT_EVAL_API_KEY=... python3 eval/correction/run.py --endpoint https://api.example.com/v1 --model xxx --tag xxx
+
+# 个人词库（M2 工作包 1）：同一批用例跑三种配置
+for m in off hints rules; do
+  SPEXT_LLAMA_SERVER=$PWD/src-tauri/resources/spext-llm/llama-server \
+    python3 eval/correction/run.py --backend app --app-model qwen3.5-4b --models-dir ~/.cache/spext-eval/llm \
+      --cases cases.jsonl,homophone_cases.jsonl --lexicon $m --lexicon-base lexicon_base.json --tag m2-4b-$m
+done
 ```
 
 试新的提示词：`--rules eval/correction/prompts/vN.txt`。只跑几条：`--only S01,Q05`。服务端不是温度 0 时结果有波动，用 `--repeat 3` 跑几轮取平均。

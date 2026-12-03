@@ -12,6 +12,7 @@ import { ThemeSelector } from "../ThemeSelector";
 import { LogDirectory } from "../debug";
 import { HANDY_URL, REPO_URL } from "@/spext/branding";
 import { LocalLlmAcknowledgment } from "@/spext/local-llm/LocalLlmAcknowledgment";
+import { LexiconAcknowledgment } from "@/spext/lexicon/LexiconAcknowledgment";
 
 export const AboutSettings: React.FC = () => {
   const { t } = useTranslation();
@@ -95,6 +96,7 @@ export const AboutSettings: React.FC = () => {
           </div>
         </SettingContainer>
         <LocalLlmAcknowledgment />
+        <LexiconAcknowledgment />
       </SettingsGroup>
     </div>
   );

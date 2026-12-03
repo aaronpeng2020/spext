@@ -3,7 +3,7 @@ name = "spext-core"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "SPEXT 的共享核心：校正流水线的规则层、提示词组装、输出检查、线上识别的请求和结果（不依赖 Tauri、不做网络请求）"
+description = "SPEXT 的共享核心：校正流水线的规则层、提示词组装、输出检查、线上识别的请求和结果、个人词库（不依赖 Tauri、不做网络请求）"
 publish = false
 
 [dependencies]
@@ -11,5 +11,14 @@ unicode-segmentation = "1.12"
 serde_json = "1"
 # 线上识别上传用的 FLAC 编码（纯 Rust，Apache-2.0）。不要并行和 serde 特性。
 flacenc = { version = "0.5.1", default-features = false }
+
+# 个人词库（M2）：存储用和 Handy 同一个版本的 SQLite，不多编一份
+rusqlite = { version = "0.37", features = ["bundled"] }
+uuid = { version = "1", features = ["v7"] }
+serde = { version = "1", features = ["derive"] }
+# 汉字转拼音（MIT，数据来自 pinyin-data，MIT）。只要无声调、数字声调和多音字
+pinyin = { version = "0.11", default-features = false, features = ["plain", "with_tone_num_end", "heteronym"] }
+# 中文分词（MIT）。不要默认词典（5 MB 加 zstd），用 data/ 里裁过的 jieba 词典
+jieba-rs = { version = "0.11", default-features = false }
 
 [dev-dependencies]

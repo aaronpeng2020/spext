@@ -26,6 +26,7 @@ pub mod correction;
 pub mod defaults;
 pub mod history;
 pub mod hotkeys;
+pub mod lexicon;
 pub mod llm;
 pub mod local_llm;
 pub mod mirror;
