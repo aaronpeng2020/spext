@@ -1200,6 +1200,45 @@ async testAsrProvider(provider: AsrProvider, apiKey: string | null) : Promise<Re
     else return { status: "error", error: e  as any };
 }
 },
+async getLocalLlmStatus() : Promise<LocalLlmStatus> {
+    return await TAURI_INVOKE("get_local_llm_status");
+},
+/**
+ * 下载模型。进度、校验、完成、失败、取消都发 Handy 模型下载的同一组事件（`model_id` 是这里的模型 id）。
+ */
+async downloadLocalLlmModel(modelId: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("download_local_llm_model", { modelId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async cancelLocalLlmDownload(modelId: string) : Promise<void> {
+    await TAURI_INVOKE("cancel_local_llm_download", { modelId });
+},
+/**
+ * 删除下载的模型（在跑的先停掉）。
+ */
+async deleteLocalLlmModel(modelId: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("delete_local_llm_model", { modelId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * 选用某个已下载的模型：模型设成它，服务商切到「本机内置」。
+ */
+async useLocalLlmModel(modelId: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("use_local_llm_model", { modelId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 /**
  * 历史列表里每条显示的识别方式（本地 / 线上服务商、线上失败的原因）。
  */
@@ -1548,6 +1587,32 @@ export type LanguageStatus =
  * Auto can't work here; `language` is used instead.
  */
 { kind: "auto_unavailable"; language: string; reason: AutoUnavailableReason }
+export type LocalLlmModel = { id: string; name: string; size_bytes: number; memory_mb: number; license: string; repo: string; downloaded: boolean; 
+/**
+ * 和识别模型一起放得下。
+ */
+fits: boolean }
+export type LocalLlmStatus = { 
+/**
+ * 这个构建带了 llama-server。
+ */
+available: boolean; models: LocalLlmModel[]; 
+/**
+ * 推荐的模型；`None` 是内存不够、不推荐。
+ */
+recommended: string | null; 
+/**
+ * `gpu_and_memory` / `no_gpu` / `memory_for4b` / `not_enough_memory`
+ */
+reason: string; gpu: boolean; total_memory_mb: number; budget_mb: number; asr_memory_mb: number; 
+/**
+ * 「本机内置」选的模型。
+ */
+selected: string | null; 
+/**
+ * 当前 LLM 服务商是「本机内置」。
+ */
+active: boolean; running: boolean }
 export type LogLevel = "trace" | "debug" | "info" | "warn" | "error"
 export type Mode = { 
 /**

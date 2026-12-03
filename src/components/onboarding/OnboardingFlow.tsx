@@ -16,6 +16,7 @@ import { Permissions } from "./screens/Permissions";
 import { Model } from "./screens/Model";
 import { Demo } from "./screens/Demo";
 import { TryIt } from "./screens/TryIt";
+import { CorrectionModelStep } from "@/spext/local-llm/CorrectionModelStep";
 import { useOsType } from "@/hooks/useOsType";
 import { DownloadStatus } from "./DownloadStatus";
 import { useOnboardingModels } from "./useOnboardingModels";
@@ -214,6 +215,15 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
           models={models}
           onBack={store.returnTo ? () => go(store.returnTo!) : back}
           onChoose={chooseModel}
+        />
+      );
+    case "correction":
+      return (
+        <CorrectionModelStep
+          progress={progress}
+          preview={Boolean(preview)}
+          onBack={back}
+          onContinue={onward}
         />
       );
     case "demo":

@@ -11,6 +11,7 @@ import { ShowWhatsNewOnUpdate } from "../ShowWhatsNewOnUpdate";
 import { ThemeSelector } from "../ThemeSelector";
 import { LogDirectory } from "../debug";
 import { HANDY_URL, REPO_URL } from "@/spext/branding";
+import { LocalLlmAcknowledgment } from "@/spext/local-llm/LocalLlmAcknowledgment";
 
 export const AboutSettings: React.FC = () => {
   const { t } = useTranslation();
@@ -93,6 +94,7 @@ export const AboutSettings: React.FC = () => {
             {t("settings.about.acknowledgments.ggml.details")}
           </div>
         </SettingContainer>
+        <LocalLlmAcknowledgment />
       </SettingsGroup>
     </div>
   );

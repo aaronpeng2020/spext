@@ -210,5 +210,43 @@
       "bad_response": "unexpected response",
       "not_configured": "URL or model missing"
     }
+  },
+  "localLlm": {
+    "providerLabel": "Built-in (on this device)",
+    "title": "Built-in model",
+    "description": "A correction model that runs on this computer: no network, no API key. The first use takes 1–2 seconds to load (it starts loading when you begin recording), and it unloads when idle, following the Model Unload setting.",
+    "unavailable": "This build does not include the on-device inference program, so the built-in model is not available.",
+    "recommended": "Recommended",
+    "inUse": "In use",
+    "downloaded": "Downloaded",
+    "size": "{{size}} download, about {{memory}} of memory while running",
+    "download": "Download",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "use": "Use",
+    "downloading": "Downloading {{percent}}%",
+    "verifying": "Verifying…",
+    "notFit": "Does not fit next to the transcription model",
+    "source": "{{repo}} ({{license}})",
+    "reason": {
+      "gpu_and_memory": "This computer has GPU acceleration and enough memory, so 4B is recommended: best results, about 0.15 s per sentence.",
+      "no_gpu": "This computer has no GPU acceleration, so 2B is recommended: 4B on the CPU alone often exceeds the 1.5 s time budget.",
+      "memory_for4b": "With {{total}} of memory, 4B next to the transcription model (about {{asr}}) is too tight, so 2B is recommended.",
+      "not_enough_memory": "With {{total}} of memory, about {{budget}} can go to models and the transcription model already needs about {{asr}}, so no correction model fits. You can use an online LLM provider instead."
+    },
+    "onboarding": {
+      "title": "Download the correction model",
+      "sub": "Dictate & Correct uses this small model to fix restarts, filler words and some misheard words. It runs entirely on this computer; nothing you say is uploaded.",
+      "download": "Download and continue",
+      "skip": "Skip",
+      "continue": "Continue",
+      "hint": "It downloads in the background, so you can go on. Skipping is fine too: download it later on the Post Process page, or use another LLM provider.",
+      "alreadyDownloaded": "Already downloaded."
+    },
+    "ack": {
+      "title": "llama.cpp and Qwen3.5",
+      "description": "Inference engine and model for the built-in correction",
+      "details": "The built-in correction runs Qwen3.5 models (Qwen team, Alibaba; Apache-2.0) with llama.cpp (ggml-org and contributors; MIT). The model files are unsloth's GGUF quantizations (Apache-2.0)."
+    }
   }
 }

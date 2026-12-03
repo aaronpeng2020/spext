@@ -1,0 +1,30 @@
+[package]
+name = "spext-llm"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "SPEXT 的本机 LLM：管理随应用分发的 llama-server 进程（启动、就绪、守护、退出）、校正模型目录、按硬件推荐（不依赖 Tauri）"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+log = "0.4"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_System_JobObjects",
+  "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+] }
+
+# 测试用的守护程序（应用里的守护是应用自己的可执行文件加 --spext-llm-guard）
+[[bin]]
+name = "spext-llm-guard"
+path = "src/bin/spext-llm-guard.rs"
+test = false

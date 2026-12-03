@@ -49,6 +49,12 @@ curl -L -o ../models/Qwen3.5-4B-Q4_K_M.gguf https://huggingface.co/unsloth/Qwen3
 build/bin/llama-server -m ../models/Qwen3.5-4B-Q4_K_M.gguf --port 18080 -ngl 99 -c 4096 -np 1 &
 cd ~/code/spext && python3 eval/correction/run.py --endpoint http://127.0.0.1:18080/v1 --model qwen3.5-4b --tag qwen3.5-4b
 
+# 应用内置的本机 LLM（工作包 7）：走应用自己的路径（规则层 → 按需启动随应用分发的 llama-server →
+# Handy 的 llm_client → 输出检查），参数和应用一样。模型文件名同 crates/spext-llm/src/catalog.rs
+bash crates/spext-llm/build-llama-server.sh
+SPEXT_LLAMA_SERVER=$PWD/src-tauri/resources/spext-llm/llama-server \
+  python3 eval/correction/run.py --backend app --app-model qwen3.5-4b --models-dir ~/.cache/spext-eval/wp7/models --tag app-qwen3.5-4b
+
 # 其他 OpenAI 兼容端点（云端服务商要 API 密钥）
 SPEXT_EVAL_API_KEY=... python3 eval/correction/run.py --endpoint https://api.example.com/v1 --model xxx --tag xxx
 ```

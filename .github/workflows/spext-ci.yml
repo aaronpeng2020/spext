@@ -1,5 +1,6 @@
 # SPEXT 自己的检查：macOS 和 Windows 上的前端类型检查、lint、cargo check 和 Rust 测试
-# （桌面端 src-tauri 和共享核心库 crates/spext-core）。
+# （桌面端 src-tauri、共享核心库 crates/spext-core、本机 LLM 进程管理 crates/spext-llm），
+# 以及本机内置 LLM 的冒烟测试：从源码编译随应用分发的 llama-server，用很小的模型在 CPU 上跑通。
 # 不需要任何密钥，不签名、不打包、不发布。
 # 上游的 Linux 检查（test.yml、code-quality.yml、playwright.yml）原样保留。
 name: SPEXT CI
@@ -47,6 +48,7 @@ jobs:
           workspaces: |
             ./src-tauri -> target
             ./crates/spext-core -> target
+            ./crates/spext-llm -> target
           key: spext-ci
 
       # Windows x64 上 transcribe-cpp 会编译 ggml 的 Vulkan 后端，需要 Vulkan SDK（和上游 build.yml 一致）
@@ -69,6 +71,42 @@ jobs:
           $combined = if ($env:CMAKE_PREFIX_PATH) { "$prefix;$env:CMAKE_PREFIX_PATH" } else { $prefix }
           Add-Content $env:GITHUB_ENV "CMAKE_PREFIX_PATH=$combined"
 
+      # 随应用分发的 llama-server（工作包 7）：从源码编译，产物放 src-tauri/resources/spext-llm/。
+      # 按编译脚本缓存，脚本（llama.cpp 版本、编译参数）不变就不重新编译
+      - name: Cache llama-server
+        id: llama-cache
+        uses: actions/cache@v4
+        with:
+          path: src-tauri/resources/spext-llm
+          key: llama-server-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/spext-llm/build-llama-server.*') }}
+
+      - name: Build llama-server (macOS)
+        if: runner.os == 'macOS' && steps.llama-cache.outputs.cache-hit != 'true'
+        run: bash crates/spext-llm/build-llama-server.sh
+
+      - name: Build llama-server (Windows)
+        if: runner.os == 'Windows' && steps.llama-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: ./crates/spext-llm/build-llama-server.ps1
+
+      - name: Show llama-server
+        shell: bash
+        run: |
+          ls -la src-tauri/resources/spext-llm
+          du -sh src-tauri/resources/spext-llm
+
+      # 冒烟测试用的小模型（ggml-org/models 的 stories260K，约 1 MB），校验 sha256
+      - name: Download tiny test model
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/spext-llm"
+          curl -sSfL -o "$RUNNER_TEMP/spext-llm/stories260K.gguf" \
+            https://huggingface.co/ggml-org/models/resolve/main/tinyllamas/stories260K.gguf
+          echo "270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d  $RUNNER_TEMP/spext-llm/stories260K.gguf" | shasum -a 256 -c -
+          exe=llama-server; [ "$RUNNER_OS" = Windows ] && exe=llama-server.exe
+          echo "SPEXT_LLAMA_SERVER=$GITHUB_WORKSPACE/src-tauri/resources/spext-llm/$exe" >> "$GITHUB_ENV"
+          echo "SPEXT_LLM_TEST_MODEL=$RUNNER_TEMP/spext-llm/stories260K.gguf" >> "$GITHUB_ENV"
+
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile
 
@@ -90,6 +128,13 @@ jobs:
           cargo test --locked
           cargo clippy --locked --all-targets -- -D warnings
 
+      # 本机 LLM 的进程管理：单元测试 + 冒烟测试（真的启动 llama-server、请求、守护进程、崩溃、坏模型）
+      - name: spext-llm tests
+        working-directory: crates/spext-llm
+        run: |
+          cargo test --locked -- --test-threads=1
+          cargo clippy --locked --all-targets -- -D warnings
+
       - name: cargo check
         working-directory: src-tauri
         run: cargo check --locked
@@ -107,3 +152,8 @@ jobs:
       - name: cargo test
         working-directory: src-tauri
         run: cargo test --locked
+
+      # 应用的校正路径走本机内置 LLM：按需启动、崩溃后重启、超时和模型坏了退回规则层结果、停止后没有残留进程
+      - name: Built-in LLM smoke test (app path)
+        working-directory: src-tauri
+        run: cargo test --locked --lib e2e_local_llm_smoke -- --ignored --nocapture

@@ -13,10 +13,14 @@ fn needs_api_key(provider_id: &str) -> bool {
 }
 
 /// 当前选中的服务商是否配置好了：服务商存在、填了模型、需要密钥的填了密钥。
+/// 「本机内置」要这个构建带了推理程序、选的模型已下载。
 pub fn provider_ready(settings: &AppSettings) -> bool {
     let Some(provider) = settings.active_post_process_provider() else {
         return false;
     };
+    if super::local_llm::is_local(&provider.id) {
+        return super::local_llm::ready(settings);
+    }
     let has_model = settings
         .post_process_models
         .get(&provider.id)

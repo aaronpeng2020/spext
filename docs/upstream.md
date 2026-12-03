@@ -190,6 +190,33 @@ SPEXT 的代码在 `src-tauri/src/spext/{modes,hotkeys,llm,history}.rs`、`src/s
 - 上游给 `NoticeCode` 加了新代码不受影响；上游改了 `tray_title` 的写法（比如不再从翻译文件生成），两个 SPEXT 代码跟着改。
 - 上游自己加了线上识别（Handy 目前定位完全离线，可能性不大），要评估两套怎么合。
 
+### 本机内置 LLM（M1 工作包 7）
+
+逻辑在 `crates/spext-llm/`（模型目录、按硬件推荐、启动和守护 llama-server、本机 HTTP）、`src-tauri/src/spext/local_llm.rs`（服务商、按需启动、空闲卸载、预热、下载）、`src/spext/local-llm/`（设置面板、引导步骤、致谢）。llama-server 由 `crates/spext-llm/build-llama-server.sh` / `.ps1` 从固定版本的 llama.cpp 源码编译，放进 `src-tauri/resources/spext-llm/`（不入库，由 Handy 已有的 `resources/**/*` 打包）。上游文件里只有下面这些调用点（设计见 [m1.md](m1.md) 工作包 7）：
+
+| 文件 | 改动 | 原因 |
+|------|------|------|
+| `src-tauri/src/main.rs` | 最前面（识别工作进程的判断之后）加 `spext::local_llm::handle_guard_invocation()` | 应用带 `--spext-llm-guard` 再启动自己当守护进程，应用退出时守护结束 llama-server，不留孤儿进程 |
+| `src-tauri/src/lib.rs` | `initialize_core_logic` 里 `spext::local_llm::init(app_handle)`；命令列表加 `spext::local_llm::*`（5 个） | 进程管理和空闲卸载；设置页、引导 |
+| `src-tauri/src/settings.rs` | `get_settings` 的补默认值链上加 `spext::local_llm::ensure_provider` | 服务商列表里加「本机内置」（老用户升级后也有） |
+| `src-tauri/src/actions.rs` | `post_process_transcription` 取 API 密钥那段换成 `spext::local_llm::resolve(...)`（本机内置时按需启动、换成真实地址和密钥，其他服务商原样返回）；`start()` 里加 `spext::local_llm::prewarm(...)` | Handy 自己的后处理提示词也能用本机内置；开始录音时预热 |
+| `src-tauri/src/managers/model.rs` | `mod download` 改成 `pub(crate) mod download` | 复用 Handy 的断点续传下载器 |
+| `src-tauri/src/managers/model/download.rs` | `download_http_resumable_with_events`、`HttpDownloadOutcome`、`HttpDownloadEvent` 改成 `pub(crate)` | 同上（校验大小和 sha256、断点续传、取消） |
+| `src-tauri/Cargo.toml`、`Cargo.lock` | 加依赖 `spext-llm = { path = "../crates/spext-llm" }` | |
+| `src/components/settings/post-processing/PostProcessingSettings.tsx` | 服务商下拉框的选项过一遍 `withLocalProviderLabel`；选「本机内置」时 API 密钥一栏换成 `<LocalLlmSettings />`、不显示模型一栏 | 本机内置没有密钥和模型名，只有自己的模型下载、选用 |
+| `src/components/onboarding/onboardingStore.ts`、`OnboardingFlow.tsx` | `OnboardingStep` 和 `STEP_ORDER` 在 `model` 后加 `correction`；`switch` 里加对应的 `<CorrectionModelStep />` | 引导里可跳过的「下载校正模型」 |
+| `src/components/settings/about/AboutSettings.tsx` | 致谢里加 `<LocalLlmAcknowledgment />` | llama.cpp（MIT）、Qwen3.5（Apache-2.0） |
+| `src/bindings.ts` | 重新生成（调试版 `handy --list-models`） | tauri-specta 生成 |
+| `.github/workflows/spext-ci.yml` | 编译 llama-server（按脚本缓存）、`crates/spext-llm` 的测试和 clippy、冒烟测试 | |
+
+合并上游时重点看：
+- 上游改了 `post_process_transcription` 取服务商、密钥的写法，`resolve` 的调用跟着挪（它返回的 `provider` 带真实地址，后面的请求要用它）。
+- 上游改了 `ModelUnloadTimeout`、`AudioRecordingManager::is_recording`，`local_llm::idle_tick` 跟着改。
+- 上游改了模型下载器（`download_http_resumable_with_events` 的签名、事件名 `model-download-*`），`local_llm::download_local_llm_model` 和前端 `useLocalLlm.ts` 跟着改。
+- 上游改了 `main.rs` 里识别工作进程的入口，守护进程的判断要留在它旁边（必须在 Tauri 启动之前）。
+- 上游改了引导的步骤（`STEP_ORDER`），`correction` 放在选识别模型之后。
+- 上游自己加了内置 LLM（Handy 有 Apple Intelligence 和 OpenAI 兼容服务商，目前没有内置），要评估两套怎么合。
+
 ### 切断上游的发布通道
 
 | 文件 | 改动 | 原因 |
