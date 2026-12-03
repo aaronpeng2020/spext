@@ -6,7 +6,7 @@ Thumbs.db
 node_modules/
 dist/
 build/
-.vscode/
+.vscode/*
 .idea/
 *.log
 
@@ -21,3 +21,46 @@ eval/work/
 *.flac
 __pycache__/
 *.pyc
+# 上游自带的提示音和 VAD 模型要入库
+!src-tauri/resources/*.wav
+!src-tauri/resources/models/*.gguf
+
+# ---- 以下来自上游 Handy ----
+# Logs
+logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+package-lock.json
+
+dist-ssr
+*.local
+*.local.*
+
+# Editor directories and files
+!.vscode/extensions.json
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+.claude/
+
+/target/
+recording_*
+.crush/
+
+# Playwright
+playwright-report/
+test-results/
+blob-report/
+
+.direnv
+.envrc
+
+# Nix build output
+result
