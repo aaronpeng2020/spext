@@ -1007,6 +1007,8 @@ pub fn get_default_settings() -> AppSettings {
             current_binding: "escape".to_string(),
         },
     );
+    // SPEXT: "paste original" shortcut
+    crate::spext::undo::add_default_binding(&mut bindings);
 
     AppSettings {
         settings_schema_version: default_settings_schema_version(),
@@ -1169,7 +1171,10 @@ pub fn get_settings(app: &AppHandle) -> AppSettings {
         default_settings
     };
 
-    if ensure_post_process_defaults(&mut settings) {
+    // SPEXT: also replace the placeholder correction prompt
+    if ensure_post_process_defaults(&mut settings)
+        | crate::spext::correction::upgrade_prompt(&mut settings)
+    {
         store.set("settings", serde_json::to_value(&settings).unwrap());
     }
 

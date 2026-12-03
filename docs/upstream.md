@@ -120,6 +120,30 @@ SPEXT 的代码在 `src-tauri/src/spext/{modes,hotkeys,llm,history}.rs`、`src/s
 - 上游历史表加列不受影响（SPEXT 的模式记录在单独的 `spext_entry_modes` 表）。
 - 悬浮窗胶囊的宽度：`src/spext/modes/overlayMode.css` 里带模式名时是 248px，要小于 `overlay.rs` 的 `OVERLAY_WIDTH`（现在 266）。
 
+### LLM 校正：规则层、提示词、保护措施、撤销（M1 工作包 4）
+
+逻辑在 `crates/spext-core/`（规则层、提示词组装、输出检查、撤销的退格计算，纯 Rust、不依赖 Tauri）和 `src-tauri/src/spext/{correction,undo,history}.rs`、`src/spext/correction/`。上游文件里只有下面这些调用点（设计见 [m1.md](m1.md) 工作包 4）：
+
+| 文件 | 改动 | 原因 |
+|------|------|------|
+| `src-tauri/Cargo.toml`、`Cargo.lock` | 加路径依赖 `spext-core = { path = "../crates/spext-core" }` | 共享核心库 |
+| `src-tauri/src/managers/transcription.rs` | `post_process_transcription_text` 里 Handy 的整理（简繁、自定义词、口头禅、空白）之后调 `spext::correction::apply_rules` | 规则层：中文口头禅、全角标点、中英文间距、重复标点、首尾清理。所有模式都过 |
+| `src-tauri/src/actions.rs` | `ProcessedTranscription` 加字段 `spext_correction`（Handy 自己的流程填 `None`）；`process_transcription_output` 后处理开头先调 `spext::correction::process`，返回 `Some` 就用它的结果；保存历史时 `spext::history::record` 多传校正结果；粘贴成功后 `spext::undo::remember`；`ACTION_MAP` 里 `spext::undo::register` | 选中 SPEXT 校正提示词时走限时、检查、退回的流水线；历史记校正状态；「粘贴原文」快捷键 |
+| `src-tauri/src/managers/transcription_jobs.rs` | 历史里重新转写后 `spext::history::record_correction` | 重新转写后校正状态跟着更新 |
+| `src-tauri/src/settings.rs` | `get_default_settings` 的快捷键表里 `spext::undo::add_default_binding`；`get_settings` 里和 `ensure_post_process_defaults` 一起调 `spext::correction::upgrade_prompt` | 「粘贴原文」的默认快捷键（升级的用户由 Handy 的「补上缺的默认快捷键」补上）；把工作包 3 的占位提示词换成正式版（用户改过的不动） |
+| `src-tauri/src/lib.rs` | 命令列表加 `spext::history::get_history_correction`、`spext::correction::{get,set}_correction_settings` | 历史、设置 |
+| `src/components/settings/post-processing/PostProcessingSettings.tsx` | API 设置下面加 `<CorrectionSettings />` | 时间预算、「粘贴原文」快捷键 |
+| `src/bindings.ts` | 重新生成 | tauri-specta 生成 |
+| `.github/workflows/spext-ci.yml` | 加 `crates/spext-core` 的 `cargo test`、`cargo clippy` | 核心库的测试也在 macOS、Windows 上跑（这个文件本来就是我们的） |
+
+历史页的校正标签由已有的 `HistoryModeTag`（SPEXT 的文件）一起显示，`HistorySettings.tsx` 没再改。
+
+合并上游时重点看：
+- `post_process_transcription_text` 的整理顺序变了（比如上游开始处理中文标点或间距），规则层要跟着调整，避免做两遍或互相打架。上游测试 `mixed_chinese_english_detected_as_english_is_converted` 等会经过规则层，它们的期望值必须不变。
+- `process_transcription_output`、`ProcessedTranscription` 的结构或调用处变了，跟着挪；上游改了后处理请求的方式（`llm_client` 的函数签名、Apple Intelligence 的调用），`spext::correction::request` 跟着改。
+- `ACTION_MAP`、默认快捷键表的构造方式变了，`spext::undo` 的两个调用点跟着挪。
+- 校正状态在同一个 history.db 里单独的 `spext_entry_corrections` 表，不受上游历史表迁移影响。
+
 ### 切断上游的发布通道
 
 | 文件 | 改动 | 原因 |

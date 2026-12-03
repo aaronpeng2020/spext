@@ -68,5 +68,34 @@
     "errors": {
       "save": "Couldn't save: {{error}}"
     }
+  },
+  "correction": {
+    "title": "Correction safeguards",
+    "timeout": {
+      "title": "Time budget",
+      "description": "If the LLM hasn't answered within this time, the rule-cleaned text (punctuation, spacing, fillers removed) is pasted instead, so you never wait. Applies to the SPEXT correction prompt only.",
+      "unit": "s"
+    },
+    "undo": {
+      "title": "Paste original",
+      "description": "Replaces the text that was just pasted after LLM correction with the text before correction. Works once, within 2 minutes, while the cursor is still right after that text."
+    },
+    "history": {
+      "corrected": "Corrected",
+      "unchanged": "Correction: no change",
+      "fallback": "Not corrected: {{reason}}",
+      "tooltip": "LLM correction",
+      "latency": "took {{ms}} ms"
+    },
+    "reason": {
+      "not_configured": "no provider set up",
+      "timeout": "timed out",
+      "request_failed": "request failed",
+      "empty": "empty output",
+      "looks_like_reply": "output looked like a reply",
+      "dropped_english": "English was translated",
+      "length_mismatch": "length too different",
+      "rewritten": "content was rewritten"
+    }
   }
 }

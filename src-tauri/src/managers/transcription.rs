@@ -1738,6 +1738,8 @@ fn post_process_transcription_text(
         );
 
         let text = normalize_transcription_output(&without_fillers);
+        // SPEXT: rule layer (Chinese fillers, punctuation, CJK/Latin spacing)
+        let text = crate::spext::correction::apply_rules(&text, settings);
         // Short, wordless clips often come back as just "." or "?".
         if text.chars().any(char::is_alphanumeric) {
             text

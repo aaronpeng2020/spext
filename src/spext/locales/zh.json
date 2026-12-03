@@ -68,5 +68,34 @@
     "errors": {
       "save": "保存失败：{{error}}"
     }
+  },
+  "correction": {
+    "title": "校正保护",
+    "timeout": {
+      "title": "时间预算",
+      "description": "LLM 超过这个时间还没返回，就直接粘贴规则整理后的文本（加好标点和空格、去掉口头禅），不让你等。只对 SPEXT 的校正提示词生效。",
+      "unit": "秒"
+    },
+    "undo": {
+      "title": "粘贴原文",
+      "description": "把刚才经 LLM 校正后粘贴的那段换成校正前的文本。光标要还停在那段文字末尾，2 分钟内有效，只能用一次。"
+    },
+    "history": {
+      "corrected": "已校正",
+      "unchanged": "校正：没有改动",
+      "fallback": "未校正：{{reason}}",
+      "tooltip": "LLM 校正",
+      "latency": "用时 {{ms}} 毫秒"
+    },
+    "reason": {
+      "not_configured": "没配置服务商",
+      "timeout": "超时",
+      "request_failed": "请求失败",
+      "empty": "输出为空",
+      "looks_like_reply": "输出像在回答或解释",
+      "dropped_english": "英文被翻译了",
+      "length_mismatch": "长度和原文相差太多",
+      "rewritten": "内容被改写"
+    }
   }
 }

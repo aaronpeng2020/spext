@@ -459,6 +459,8 @@ pub(crate) struct ProcessedTranscription {
     pub post_process_prompt: Option<String>,
     /// `final_text` is the bare transcript because post-processing failed.
     pub post_process_failed: bool,
+    /// SPEXT: how the correction went (kept in history)
+    pub spext_correction: Option<crate::spext::correction::CorrectionRecord>,
 }
 
 pub(crate) async fn process_transcription_output(
@@ -475,6 +477,13 @@ pub(crate) async fn process_transcription_output(
     let mut post_process_failed = false;
 
     if post_process {
+        // SPEXT: the SPEXT correction prompt runs through its own pipeline
+        // (time budget, output check, fallback to the rule-layer text)
+        if let Some(processed) =
+            crate::spext::correction::process(app, &settings, &final_text).await
+        {
+            return processed;
+        }
         // A reply that's blank once cleaned is no better than none.
         let outcome = match tokio::time::timeout(
             POST_PROCESS_TIMEOUT,
@@ -518,6 +527,7 @@ pub(crate) async fn process_transcription_output(
         post_processed_text,
         post_process_prompt,
         post_process_failed,
+        spext_correction: None,
     }
 }
 
@@ -873,12 +883,19 @@ impl ShortcutAction for TranscribeAction {
                                 return;
                             }
 
+                            // SPEXT: what "paste original" puts back
+                            let spext_original = processed
+                                .post_processed_text
+                                .as_ref()
+                                .map(|_| transcription.clone());
+
                             // Save to history if WAV was saved
                             if wav_saved {
                                 crate::spext::history::record(
                                     &ah,
                                     &file_name,
                                     session.mode.as_ref(),
+                                    processed.spext_correction.as_ref(),
                                 );
                                 if let Err(err) = hm.save_entry(
                                     file_name,
@@ -934,9 +951,17 @@ impl ShortcutAction for TranscribeAction {
                                         // UI while this paste ran.
                                         let owns_ui =
                                             || RECORDING_SESSION.load(Ordering::SeqCst) == session;
+                                        let pasted = final_text.clone();
                                         let (outcome, notice) =
                                             match utils::paste(final_text, ah_clone.clone()) {
                                                 Ok(utils::PasteOutcome::Pasted) => {
+                                                    crate::spext::undo::remember(
+                                                        &ah_clone,
+                                                        &pasted,
+                                                        spext_original
+                                                            .as_deref()
+                                                            .unwrap_or(&pasted),
+                                                    );
                                                     debug!(
                                                         "Text pasted successfully in {:?}",
                                                         paste_time.elapsed()
@@ -1035,6 +1060,7 @@ impl ShortcutAction for TranscribeAction {
                                     &ah,
                                     &file_name,
                                     session.mode.as_ref(),
+                                    None,
                                 );
                                 if let Err(save_err) = hm.save_entry(
                                     file_name,
@@ -1133,6 +1159,7 @@ pub static ACTION_MAP: Lazy<HashMap<String, Arc<dyn ShortcutAction>>> = Lazy::ne
         "test".to_string(),
         Arc::new(TestAction) as Arc<dyn ShortcutAction>,
     );
+    crate::spext::undo::register(&mut map);
     map
 });
 

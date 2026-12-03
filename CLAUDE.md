@@ -19,20 +19,21 @@ SPEXT v2 是开源 AI 输入助手。桌面端 Fork 自 [Handy](https://github.c
 
 ```
 src/                  前端（React + TS + Tailwind，i18n 在 src/i18n/locales/）
-  spext/              SPEXT 自己的前端代码：品牌常量、换名、自己的界面文字（locales/）
+  spext/              SPEXT 自己的前端代码：品牌常量、换名、模式、校正设置、自己的界面文字（locales/）
 src-tauri/            Rust 后端和 Tauri 配置（tauri.conf.json）
   src/managers/       音频、模型、转写、历史等核心逻辑
   src/commands/       给前端调用的 Tauri 命令
-  src/spext/          SPEXT 自己的 Rust 代码：品牌常量、开关、新安装默认值、下载镜像
+  src/spext/          SPEXT 自己的 Rust 代码：品牌常量、开关、新安装默认值、下载镜像、模式、校正接入、撤销
 tests/                Playwright 端到端测试
 scripts/              上游的辅助脚本
 .github/workflows/    spext-ci.yml（macOS + Windows）是我们的；其余是上游的 Linux 检查
-docs/                 SPEXT 的文档（PLAN.md、phase0/、upstream.md）
-eval/                 SPEXT 的评测脚本（音频和模型不入库）
+crates/spext-core/    SPEXT 的共享核心库（纯 Rust，不依赖 Tauri）：校正的规则层、提示词组装、输出检查、撤销
+docs/                 SPEXT 的文档（PLAN.md、phase0/、m1.md、upstream.md）
+eval/                 SPEXT 的评测脚本（音频和模型不入库）；eval/correction/ 是 LLM 校正的文本测试集
 prototypes/           SPEXT 阶段 0 的原型
 ```
 
-以后的 `crates/spext-core/`、`ios/`、`server/` 也都是上游没有的新目录。
+以后的 `ios/`、`server/` 也都是上游没有的新目录。
 
 ## 构建和测试
 
@@ -54,6 +55,8 @@ bun run check:translations       # 各语言翻译键是否齐全
 bun run test:keyboard            # 前端的独立断言脚本（没有 JS 测试框架）
 bun run test:spext               # SPEXT 前端逻辑的断言（推荐模型、默认语言、译文修正）
 cd src-tauri && cargo test       # Rust 测试
+cd crates/spext-core && cargo test   # 共享核心库的测试
+python3 eval/correction/run.py --backend none --tag rules-only   # 校正评测（见 eval/correction/README.md）
 cd src-tauri && cargo clippy     # Rust lint
 ```
 

@@ -831,6 +831,9 @@ pub fn run(cli_args: CliArgs) {
             spext::modes::reorder_modes,
             spext::llm::get_llm_ready,
             spext::history::get_history_mode,
+            spext::history::get_history_correction,
+            spext::correction::get_correction_settings,
+            spext::correction::set_correction_settings,
         ])
         .events(collect_events![
             managers::history::HistoryUpdatePayload,
