@@ -261,6 +261,20 @@ SPEXT 的代码在 `src-tauri/src/spext/{modes,hotkeys,llm,history}.rs`、`src/s
 - 上游改了保留设置的含义（`recording_retention_period`、`history_limit`、`cleanup_*`），`spext::retention` 的迁移条件跟着看。
 - 上游改了 `NoticeCode` 或 `notices.ts` 的结构，`FixLastCopied` 跟着改。
 
+### 联想补全的续写引擎（M3 工作包 1）
+
+逻辑在 `crates/spext-core/src/autocomplete/`（取窗口、提示词、清理和截断、按词切分、个人化检索）、`crates/spext-llm/`（续写模型目录、`completion.rs` 流式客户端、`managed.rs` 按需启动的进程）、`src-tauri/src/spext/autocomplete.rs`（设置、引擎、命令）、`src/spext/autocomplete/`（设置页）。续写模型是单独的一个 llama-server 进程，和校正模型互不影响。设置存在 Handy 设置文件的独立键 `spext_autocomplete`。设计见 [m3.md](m3.md)。上游文件里的调用点：
+
+| 文件 | 改动 | 原因 |
+|------|------|------|
+| `src-tauri/src/lib.rs` | `initialize_core_logic` 里 `spext::autocomplete::init(app_handle)`；命令列表加 `spext::autocomplete::*`（6 个） | 引擎初始化（联想关着时什么都不启动）；设置页、模型下载、「试一试」 |
+| `src/components/Sidebar.tsx` | `SECTIONS_CONFIG` 加 `autocomplete` 一页 | 联想补全的设置页 |
+| `src/bindings.ts` | 重新生成（调试版 `handy --list-models`） | tauri-specta 生成 |
+
+合并上游时重点看：
+- 上游改了 `ModelUnloadTimeout` 的取值，`spext::autocomplete::Engine::idle_tick` 跟着看（联想的空闲卸载跟随这个设置，「立即」按 1 分钟算）。
+- 上游改了 `transcription_history` 的列，`spext::autocomplete::read_history` 的查询跟着改（和 `spext::entries` 一样直接读表）。
+
 ### 切断上游的发布通道
 
 | 文件 | 改动 | 原因 |

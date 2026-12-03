@@ -9,12 +9,17 @@
 //! - [`system`]：本机物理内存。
 //! - [`http`]：极简的本机 HTTP/1.1 客户端，只用来查 `/health` 和测试，正式请求走应用自己的客户端。
 //!
-//! 以后的联想补全（M3）也用同一个 [`server::LlamaServer`]：llama-server 的 `/completion`
-//! 带 `cache_prompt`、上下文检查点，可以直接做前缀缓存。
+//! - [`managed`]：按需启动、GPU 失败换 CPU、启动失败退避。校正和联想各用一个。
+//! - [`completion`]：联想补全（M3）用的流式 `/completion` 客户端，能被别的线程取消、能提前收手。
+//!
+//! 联想补全的续写模型（基座模型）是另一个 llama-server 进程（[`server::ServerOptions::for_completion`]），
+//! 和校正模型各管各的，理由和实测见 docs/m3.md。
 
 pub mod catalog;
+pub mod completion;
 pub mod guard;
 pub mod http;
+pub mod managed;
 pub mod server;
 pub mod system;
 

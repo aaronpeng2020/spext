@@ -44,6 +44,8 @@ pub struct ServerOptions {
     pub ready_timeout: Duration,
     /// 不传给 llama-server 的环境变量（Handy 给自己的 Metal 设的 `GGML_METAL_NO_RESIDENCY` 等）。
     pub env_remove: Vec<String>,
+    /// 追加的参数（联想补全的续写进程用，见 [`completion_args`]）。
+    pub extra_args: Vec<String>,
 }
 
 impl ServerOptions {
@@ -59,8 +61,31 @@ impl ServerOptions {
             guard_exe: None,
             ready_timeout: Duration::from_secs(90),
             env_remove: Vec::new(),
+            extra_args: Vec::new(),
         }
     }
+
+    /// 联想补全的续写进程（M3）：上下文 2048、上下文检查点 8 个、间隔 16 token（见 [`completion_args`]）。
+    pub fn for_completion(server_exe: impl Into<PathBuf>, model_path: impl Into<PathBuf>) -> Self {
+        let mut o = Self::new(server_exe, model_path);
+        o.ctx_size = COMPLETION_CTX;
+        o.extra_args = completion_args();
+        o
+    }
+}
+
+/// 续写进程的上下文长度：窗口最多几百字（约 300～500 token），加个人化提示约 150 token、续写 24 token。
+pub const COMPLETION_CTX: u32 = 2048;
+
+/// 续写进程额外的参数。
+///
+/// Qwen3.5 有线性注意力层（循环状态），退格时不能截断缓存，要从上下文检查点恢复。llama-server 默认每个槽
+/// 最多 32 个检查点、列表满了时清掉间隔小于 8192 token 的。实测（docs/m3.md「前缀缓存」）：每个检查点
+/// 19.3 MiB，32 个让进程多占约 600 MB；8 个、间隔 16 时只多 160 MB，退格 2～40 个字都只重算 4～11 个 token。
+pub fn completion_args() -> Vec<String> {
+    ["--ctx-checkpoints", "8", "--checkpoint-min-step", "16"]
+        .map(String::from)
+        .to_vec()
 }
 
 /// 拼 llama-server 的参数（不含可执行文件本身）。
@@ -106,6 +131,7 @@ pub fn server_args(opts: &ServerOptions, port: u16, api_key: &str) -> Vec<String
     if let Some(t) = opts.threads {
         args.extend(["--threads".into(), t.to_string()]);
     }
+    args.extend(opts.extra_args.iter().cloned());
     args
 }
 
@@ -383,6 +409,15 @@ mod tests {
         let joined = server_args(&opts, 1, "k").join(" ");
         assert!(joined.contains("--device none --n-gpu-layers 0"));
         assert!(joined.contains("--threads 4"));
+    }
+
+    #[test]
+    fn completion_servers_keep_few_checkpoints() {
+        let opts = ServerOptions::for_completion("/x/llama-server", "/m/base.gguf");
+        let joined = server_args(&opts, 1, "k").join(" ");
+        assert!(joined.contains("--ctx-size 2048"));
+        assert!(joined.contains("--ctx-checkpoints 8 --checkpoint-min-step 16"));
+        assert!(joined.contains("--parallel 1"));
     }
 
     #[test]

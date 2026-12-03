@@ -22,6 +22,7 @@ pub fn updater_disabled() -> bool {
 }
 
 pub mod asr;
+pub mod autocomplete;
 #[cfg(target_os = "macos")]
 pub mod ax;
 pub mod correction;

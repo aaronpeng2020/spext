@@ -428,5 +428,62 @@
       "title": "改后的文字已复制",
       "explanation": "没法确定能安全地在原处替换，已把改后的文字放进剪贴板，自己粘贴即可。改动已记进历史。"
     }
+  },
+  "autocomplete": {
+    "sidebar": "联想补全",
+    "title": "联想补全",
+    "enabled": {
+      "label": "打字时联想",
+      "description": "打字停顿时，用灰字提示这句话接下来可能怎么写。全部在这台电脑上运行。默认关闭。在别的应用里显示灰字会在后续版本加入，现在可以在下面试一试。"
+    },
+    "unavailable": "这个版本没有带本机推理程序，联想补全不可用。",
+    "models": {
+      "title": "续写模型",
+      "description": "一个接着往下写的小基座模型。和校正模型是分开的，只在用联想时加载。"
+    },
+    "reason": {
+      "gpu_and_memory": "这台电脑有 GPU 加速、内存也够，推荐 2B。",
+      "no_gpu": "这台电脑没有 GPU 加速，推荐 0.8B：2B 只用 CPU 时跟不上打字。",
+      "memory": "和其他模型一起放内存偏紧，推荐 0.8B。",
+      "not_enough_memory": "内存放不下其他模型再加一个续写模型。"
+    },
+    "threshold": {
+      "label": "置信度门槛",
+      "description": "模型把握低于这个值的联想不显示。调高：出得少，但更准。"
+    },
+    "personal": {
+      "label": "用我的历史和词库",
+      "description": "每次联想前，把和正在写的内容相关的几句历史、几个词库里的词交给模型参考。不会离开这台电脑。已索引 {{n}} 句。"
+    },
+    "try": {
+      "group": "试一试",
+      "title": "试试联想",
+      "description": "输入一句话的开头，联想用灰字接在后面。第一次要加载模型，需要一两秒。",
+      "placeholder": "例如：感谢您的反馈，我们已经",
+      "run": "联想",
+      "running": "正在想…",
+      "hidden": "（不显示：{{reason}}）",
+      "words": "逐词接受：{{words}}",
+      "stats": "把握 {{confidence}} · 共 {{total}}，第一个片段 {{first}} · {{model}}",
+      "raw": "模型原文：{{raw}}",
+      "personal": "用到的个人数据：{{items}}"
+    },
+    "reasons": {
+      "empty": "清理后没剩下内容",
+      "repeat": "在重复前文",
+      "question": "把陈述写成了疑问",
+      "instruction": "像是在给 AI 下指令",
+      "format": "加了前文里没有的格式",
+      "invented": "编了日期或数字",
+      "partial_mismatch": "没有接上正在打的单词",
+      "low_confidence": "模型把握不够",
+      "disabled": "联想补全关着",
+      "empty_context": "还没有文字",
+      "cursor_mid_line": "光标在一行中间",
+      "model_missing": "还没有下载续写模型",
+      "loading": "模型还在加载",
+      "cancelled": "被更新的请求取代了",
+      "error": "出错了"
+    }
   }
 }

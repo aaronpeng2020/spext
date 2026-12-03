@@ -18,6 +18,9 @@
             Qwen3.5 是线性注意力和全注意力混合的结构，状态不能随便回退，要靠 llama-server 的上下文检查点
 
 只用标准库。结果写到 results/<tag>/raw.jsonl 和 meta.json。
+
+--backend app（M3 工作包 1）：走应用里的完整路径（src-tauri 的 spext::autocomplete），见 app_eval.py：
+  python3 run.py --backend app --models-dir ~/.cache/spext-eval/autocomplete/models --app-model qwen3.5-2b-base --tag app-2b
 """
 import argparse
 import json
@@ -149,8 +152,15 @@ def measure(port, prompt, args, cache):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", required=True)
+    ap.add_argument("--backend", choices=["server", "app"], default="server",
+                    help="server：自己起 llama-server（阶段 0）；app：走应用的引擎（M3）")
+    ap.add_argument("--model", help="--backend server：GGUF 文件")
     ap.add_argument("--tag", required=True)
+    ap.add_argument("--models-dir", default=os.environ.get("SPEXT_AC_MODELS_DIR", ""), help="--backend app：放 GGUF 的目录")
+    ap.add_argument("--app-model", default="qwen3.5-2b-base", help="--backend app：续写模型 id")
+    ap.add_argument("--app-cpu", action="store_true", help="--backend app：纯 CPU")
+    ap.add_argument("--threshold", type=float, default=0.3, help="--backend app：置信度门槛")
+    ap.add_argument("--skip-run", action="store_true", help="--backend app：不重跑，只用已有的 app.jsonl 重写报告")
     ap.add_argument("--port", type=int, default=18080)
     ap.add_argument("--ngl", type=int, default=99)
     ap.add_argument("--threads", type=int, default=0)
@@ -158,6 +168,12 @@ def main():
     ap.add_argument("--modes", default="cold,warm,personal,rag,long,longwarm,longback")
     ap.add_argument("--extra", default="", help="额外的 llama-server 参数")
     args = ap.parse_args()
+    if args.backend == "app":
+        import app_eval
+        app_eval.run(args)
+        return
+    if not args.model:
+        sys.exit("--backend server 需要 --model")
 
     out = HERE / "results" / args.tag
     out.mkdir(parents=True, exist_ok=True)

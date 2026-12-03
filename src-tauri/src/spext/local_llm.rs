@@ -24,12 +24,13 @@ use log::{debug, info, warn};
 use serde::Serialize;
 use specta::Type;
 use spext_llm::catalog::{self, LlmModel};
-use spext_llm::server::{LlamaServer, ServerOptions, StartError};
+use spext_llm::managed::Managed;
+use spext_llm::server::ServerOptions;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
 /// 服务商 id。
@@ -54,6 +55,14 @@ const IDLE_CHECK: Duration = Duration::from_secs(10);
 
 /// 这个可执行文件能当守护（`main` 里处理了 `--spext-llm-guard`）。测试程序不能，直接启动 llama-server。
 static GUARD_CAPABLE: AtomicBool = AtomicBool::new(false);
+
+/// 启动 llama-server 用的守护程序（应用自己的可执行文件）；测试程序不能当守护，返回 `None`。
+pub(crate) fn guard_exe() -> Option<PathBuf> {
+    GUARD_CAPABLE
+        .load(Ordering::SeqCst)
+        .then(std::env::current_exe)
+        .and_then(Result::ok)
+}
 
 /// `main` 最前面调用：是守护就跑守护并返回退出码；否则记下「本程序能当守护」。
 pub fn handle_guard_invocation() -> Option<i32> {
@@ -133,16 +142,6 @@ pub fn ready(settings: &AppSettings) -> bool {
 // 进程
 // ---------------------------------------------------------------------------
 
-struct Slot {
-    server: Option<LlamaServer>,
-    model_id: Option<&'static str>,
-    /// GPU 上加载失败过，这次运行都用 CPU。
-    cpu_only: bool,
-    /// 连续启动失败次数和下次可以再试的时间（避免每句话都去拉一个起不来的进程）。
-    failures: u32,
-    retry_after: Option<Instant>,
-}
-
 struct Shared {
     /// 随应用分发的 llama-server（启动时找一次）。
     server_exe: Option<PathBuf>,
@@ -150,7 +149,8 @@ struct Shared {
     gpu_pref: Box<dyn Fn() -> bool + Send + Sync>,
     models_dir: PathBuf,
     log_path: Option<PathBuf>,
-    slot: Mutex<Slot>,
+    /// llama-server 进程：按需启动、GPU 失败换 CPU、启动失败退避（`spext_llm::managed`）。
+    proc: Managed,
     /// 最近一次用到的时间（毫秒）。
     last_used: AtomicU64,
     /// 正在用（请求还没返回）的次数，大于 0 时不卸载。
@@ -204,101 +204,31 @@ impl Shared {
         let model_path = self
             .installed(model)
             .ok_or_else(|| format!("model {} is not downloaded", model.id))?;
-        let mut slot = self.slot.lock().unwrap_or_else(|e| e.into_inner());
-        let same_model = slot.model_id == Some(model.id);
-        if let Some(server) = slot.server.as_mut() {
-            if same_model && server.is_running() {
-                return Ok((server.base_url(), server.api_key().to_string()));
-            }
-            if !server.is_running() {
-                warn!("Built-in LLM server exited unexpectedly; restarting it");
-            }
-        }
-        if let Some(old) = slot.server.take() {
-            old.stop();
-        }
-        if let Some(t) = slot.retry_after {
-            if Instant::now() < t {
-                return Err("the built-in LLM failed to start recently".into());
-            }
-        }
-
         let mut opts = ServerOptions::new(exe, model_path);
         opts.alias = model.id.to_string();
-        opts.gpu = self.gpu_wanted() && !slot.cpu_only;
+        opts.gpu = self.gpu_wanted();
         opts.log_path = self.log_path.clone();
-        opts.guard_exe = GUARD_CAPABLE
-            .load(Ordering::SeqCst)
-            .then(std::env::current_exe)
-            .and_then(Result::ok);
+        opts.guard_exe = guard_exe();
         // Handy 给自己的 Metal 关了 residency set（见 lib.rs），llama-server 不需要
         opts.env_remove = vec!["GGML_METAL_NO_RESIDENCY".into()];
-
-        let started = Instant::now();
-        let result = match LlamaServer::start(&opts) {
-            Err(e @ (StartError::Exited(_) | StartError::Timeout)) if opts.gpu => {
-                warn!("Built-in LLM failed to load on the GPU ({e}); retrying on the CPU");
-                slot.cpu_only = true;
-                opts.gpu = false;
-                LlamaServer::start(&opts)
-            }
-            r => r,
-        };
-        match result {
-            Ok(server) => {
-                info!(
-                    "Built-in LLM {} ready in {:?} (gpu: {})",
-                    model.id,
-                    started.elapsed(),
-                    server.gpu()
-                );
-                let out = (server.base_url(), server.api_key().to_string());
-                slot.server = Some(server);
-                slot.model_id = Some(model.id);
-                slot.failures = 0;
-                slot.retry_after = None;
-                Ok(out)
-            }
-            Err(e) => {
-                slot.failures += 1;
-                let wait = Duration::from_secs(5 * 2u64.pow(slot.failures.min(6)));
-                slot.retry_after = Some(Instant::now() + wait);
-                warn!("Built-in LLM failed to start: {e} (next try in {wait:?})");
-                Err(e.to_string())
-            }
-        }
+        let ep = self.proc.ensure(opts)?;
+        Ok((ep.base_url(), ep.api_key))
     }
 
     fn stop(&self, why: &str) {
-        let mut slot = self.slot.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(server) = slot.server.take() {
-            info!("Stopping the built-in LLM ({why})");
-            server.stop();
-        }
-        slot.model_id = None;
+        self.proc.stop(why);
     }
 
     fn running(&self) -> bool {
-        let mut slot = self.slot.lock().unwrap_or_else(|e| e.into_inner());
-        slot.server.as_mut().is_some_and(|s| s.is_running())
+        self.proc.running()
     }
 
     /// 和 Handy 识别模型的空闲卸载一致：跟随「模型卸载」设置，录音时、请求中不算空闲。
     fn idle_tick(&self, app: &AppHandle) {
-        // 不阻塞：正在启动时跳过这一轮
-        let Ok(mut slot) = self.slot.try_lock() else {
-            return;
-        };
-        let Some(server) = slot.server.as_mut() else {
-            return;
-        };
-        if !server.is_running() {
-            warn!("Built-in LLM server exited unexpectedly");
-            slot.server = None;
-            slot.model_id = None;
+        // 不阻塞：正在启动时跳过这一轮；进程已经退出的顺手清掉
+        if !matches!(self.proc.try_endpoint(), Ok(Some(_))) {
             return;
         }
-        drop(slot);
         let recording = app
             .try_state::<Arc<crate::managers::audio::AudioRecordingManager>>()
             .is_some_and(|a| a.is_recording());
@@ -353,13 +283,7 @@ pub fn init(app: &AppHandle) {
         }),
         models_dir,
         log_path,
-        slot: Mutex::new(Slot {
-            server: None,
-            model_id: None,
-            cpu_only: false,
-            failures: 0,
-            retry_after: None,
-        }),
+        proc: Managed::new(),
         last_used: AtomicU64::new(now_ms()),
         in_use: AtomicUsize::new(0),
         downloads: Mutex::new(HashMap::new()),
@@ -385,13 +309,7 @@ pub(crate) fn install_for_eval(server_exe: PathBuf, models_dir: PathBuf, gpu: bo
         gpu_pref: Box::new(move || gpu),
         models_dir,
         log_path: Some(std::env::temp_dir().join("spext-llm-eval-server.log")),
-        slot: Mutex::new(Slot {
-            server: None,
-            model_id: None,
-            cpu_only: false,
-            failures: 0,
-            retry_after: None,
-        }),
+        proc: Managed::new(),
         last_used: AtomicU64::new(now_ms()),
         in_use: AtomicUsize::new(0),
         downloads: Mutex::new(HashMap::new()),
@@ -408,8 +326,12 @@ pub(crate) fn accept_any_model_size_for_tests() {
 #[cfg(test)]
 pub(crate) fn server_pid_for_eval() -> Option<u32> {
     let shared = SHARED.get()?;
-    let slot = shared.slot.lock().ok()?;
-    slot.server.as_ref().map(|s| s.server_pid())
+    shared
+        .proc
+        .try_endpoint()
+        .ok()
+        .flatten()
+        .map(|e| e.server_pid)
 }
 
 /// 评测用：停掉服务（模拟空闲卸载）。
@@ -700,6 +622,28 @@ fn download_urls(app: &AppHandle, model: &LlmModel) -> Vec<String> {
 pub async fn download_local_llm_model(app: AppHandle, model_id: String) -> Result<(), String> {
     let model = catalog::find(&model_id).ok_or("unknown model")?;
     let shared = SHARED.get().cloned().ok_or("not initialized")?;
+    if !download_model(&app, model).await? {
+        return Ok(());
+    }
+    let mut settings = get_settings(&app);
+    if after_download(&mut settings, model, |m| shared.installed(m).is_some()) {
+        info!(
+            "Built-in LLM {} downloaded; LLM provider is now {}",
+            model.id, settings.post_process_provider_id
+        );
+        write_settings(&app, settings);
+    }
+    Ok(())
+}
+
+/// 下载一个模型到 `models/spext-llm/`（校正模型和联想的续写模型共用）。已经下好的直接算完成。
+/// 返回 `Ok(false)` 是用户取消了。事件同 [`download_local_llm_model`]。
+pub(crate) async fn download_model(
+    app: &AppHandle,
+    model: &'static LlmModel,
+) -> Result<bool, String> {
+    let app = app.clone();
+    let shared = SHARED.get().cloned().ok_or("not initialized")?;
     std::fs::create_dir_all(&shared.models_dir).map_err(|e| e.to_string())?;
     let target = shared.model_path(model);
     if shared.installed(model).is_none() {
@@ -766,7 +710,7 @@ pub async fn download_local_llm_model(app: AppHandle, model_id: String) -> Resul
             Ok(true) => {}
             Ok(false) => {
                 let _ = app.emit("model-download-cancelled", model.id);
-                return Ok(());
+                return Ok(false);
             }
             Err(error) => {
                 let _ = app.emit(
@@ -778,46 +722,17 @@ pub async fn download_local_llm_model(app: AppHandle, model_id: String) -> Resul
         }
     }
     let _ = app.emit("model-download-complete", model.id);
-    let mut settings = get_settings(&app);
-    if after_download(&mut settings, model, |m| shared.installed(m).is_some()) {
-        info!(
-            "Built-in LLM {} downloaded; LLM provider is now {}",
-            model.id, settings.post_process_provider_id
-        );
-        write_settings(&app, settings);
-    }
-    Ok(())
+    Ok(true)
 }
 
-#[tauri::command]
-#[specta::specta]
-pub fn cancel_local_llm_download(model_id: String) {
-    if let Some(shared) = SHARED.get() {
-        if let Some(t) = shared
-            .downloads
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(&model_id)
-        {
-            t.cancel();
-        }
-    }
+/// 下载好的模型文件（大小对得上）。
+pub(crate) fn installed_path(model: &LlmModel) -> Option<PathBuf> {
+    SHARED.get()?.installed(model)
 }
 
-/// 删除下载的模型（在跑的先停掉）。
-#[tauri::command]
-#[specta::specta]
-pub fn delete_local_llm_model(model_id: String) -> Result<(), String> {
-    let model = catalog::find(&model_id).ok_or("unknown model")?;
+/// 删除下载的模型文件（含没下完的部分）。
+pub(crate) fn delete_model_files(model: &LlmModel) -> Result<(), String> {
     let shared = SHARED.get().ok_or("not initialized")?;
-    {
-        let slot = shared.slot.lock().unwrap_or_else(|e| e.into_inner());
-        let running_this = slot.model_id == Some(model.id);
-        drop(slot);
-        if running_this {
-            shared.stop("model deleted");
-        }
-    }
     for p in [
         shared.model_path(model),
         shared
@@ -829,6 +744,69 @@ pub fn delete_local_llm_model(model_id: String) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// 取消一个模型的下载（校正、续写模型都行）。
+pub(crate) fn cancel_download(model_id: &str) {
+    if let Some(shared) = SHARED.get() {
+        if let Some(t) = shared
+            .downloads
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(model_id)
+        {
+            t.cancel();
+        }
+    }
+}
+
+/// 应用的 llama-server（随应用分发的，或者开发时 `SPEXT_LLAMA_SERVER` 指定的）。
+pub(crate) fn server_exe() -> Option<PathBuf> {
+    SHARED.get()?.server_exe()
+}
+
+/// llama-server 的日志目录（和校正的日志放一起）。
+pub(crate) fn log_dir() -> Option<PathBuf> {
+    SHARED.get()?.log_path.as_ref()?.parent().map(PathBuf::from)
+}
+
+/// 要不要用 GPU（Intel Mac、用户强制只用 CPU 时不用）。
+pub(crate) fn gpu_wanted() -> bool {
+    SHARED.get().is_some_and(|s| s.gpu_wanted())
+}
+
+/// 识别模型 + 本机内置校正模型（当前服务商是它时）大约占的内存（MB），联想推荐续写模型时用。
+pub(crate) fn other_models_memory_mb(app: &AppHandle) -> u64 {
+    let settings = get_settings(app);
+    let llm = if is_local(&settings.post_process_provider_id) && settings.post_process_enabled {
+        selected_model(&settings).map(|m| m.memory_mb).unwrap_or(0)
+    } else {
+        0
+    };
+    asr_memory_mb(app) + llm
+}
+
+/// 有没有 GPU 加速（推荐用）。
+pub(crate) fn has_gpu_accel(app: &AppHandle) -> bool {
+    has_gpu(app)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn cancel_local_llm_download(model_id: String) {
+    cancel_download(&model_id);
+}
+
+/// 删除下载的模型（在跑的先停掉）。
+#[tauri::command]
+#[specta::specta]
+pub fn delete_local_llm_model(model_id: String) -> Result<(), String> {
+    let model = catalog::find(&model_id).ok_or("unknown model")?;
+    let shared = SHARED.get().ok_or("not initialized")?;
+    if shared.proc.model_path() == Some(shared.model_path(model)) {
+        shared.stop("model deleted");
+    }
+    delete_model_files(model)
 }
 
 #[cfg(test)]
