@@ -10,6 +10,7 @@ import {
 import { makeGrading } from "@/lib/models/grading";
 import { repoIdOf } from "@/lib/models/retired";
 import { useMachineTier } from "./useMachineTier";
+import { spextPicks } from "@/spext/models";
 
 /**
  * The app's models joined to the catalog by repo, with the picks, groups and
@@ -44,8 +45,14 @@ export const useModelCatalog = (languages: string[]) => {
   );
 
   const picks = useMemo(
-    () => picksFor(langs, (m) => infoByRepo.has(m.repository)),
-    [langs, infoByRepo],
+    () =>
+      spextPicks(
+        picksFor(langs, (m) => infoByRepo.has(m.repository)),
+        langs,
+        tier,
+        offered,
+      ),
+    [langs, infoByRepo, tier, offered],
   );
 
   const groups = useMemo(

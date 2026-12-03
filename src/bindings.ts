@@ -1051,6 +1051,20 @@ async dismissNotice(source: NoticeSource, code: NoticeCode) : Promise<void> {
  */
 async dismissOverlayNotice() : Promise<void> {
     await TAURI_INVOKE("dismiss_overlay_notice");
+},
+async getModelMirror() : Promise<string | null> {
+    return await TAURI_INVOKE("get_model_mirror");
+},
+/**
+ * 保存镜像地址，返回规范化后的值；传 `None` 或空串恢复官方地址。
+ */
+async setModelMirror(mirror: string | null) : Promise<Result<string | null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_model_mirror", { mirror }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 

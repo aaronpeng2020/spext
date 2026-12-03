@@ -6,5 +6,17 @@
       "details": "SPEXT is a fork of Handy by CJ Pais and contributors (MIT License). It is not an official Handy release and is not affiliated with or endorsed by the Handy project.",
       "button": "View Handy"
     }
+  },
+  "modelMirror": {
+    "title": "Model Download Source",
+    "description": "Where speech models are downloaded from. Hugging Face can't be reached from mainland China; choose a mirror such as hf-mirror.com there. Downloads are checked against the built-in checksums either way.",
+    "options": {
+      "official": "Hugging Face (official)",
+      "hfMirror": "hf-mirror.com (mirror)",
+      "custom": "Custom mirror…"
+    },
+    "placeholder": "https://hf-mirror.com",
+    "invalid": "Enter an address starting with https:// or http://",
+    "hint": "Download from the hf-mirror.com mirror (mainland China)"
   }
 }

@@ -6,6 +6,7 @@ import { BYTES_PER_MB, formatModelSize } from "@/lib/utils/format";
 import { useOnboardingStore } from "./onboardingStore";
 import type { DownloadState, useOnboardingModels } from "./useOnboardingModels";
 import type { CatalogModel } from "@/lib/models/catalog";
+import { ModelMirrorHint } from "@/spext/ModelMirror";
 
 type Downloading = Extract<DownloadState, { state: "downloading" }>;
 
@@ -118,6 +119,7 @@ export const DownloadStatus: React.FC<{
             {two}
           </div>
         )}
+        {d.state === "failed" && <ModelMirrorHint />}
       </div>
     </div>
   );

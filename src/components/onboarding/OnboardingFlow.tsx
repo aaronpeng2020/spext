@@ -23,6 +23,7 @@ import { useModelStore } from "@/stores/modelStore";
 import { moveScreens } from "./screenTransitions";
 import { downloadPick } from "./downloadPick";
 import "./screenTransitions.css";
+import { spextLanguageIntent } from "@/spext/languages";
 
 interface OnboardingFlowProps {
   /** Debug preview: inert (no prompts, downloads or setting writes). */
@@ -181,6 +182,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
     const { languages, script } = useOnboardingStore.getState();
     // The model's own Language stays as is; effective_language uses these.
     updateSetting("spoken_languages", languages);
+    updateSetting("selected_language", spextLanguageIntent(languages));
     if (languages.some(isChinese))
       updateSetting("chinese_script", SCRIPT_SETTING[script]);
   };

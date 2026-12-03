@@ -23,7 +23,7 @@ src/                  前端（React + TS + Tailwind，i18n 在 src/i18n/locales
 src-tauri/            Rust 后端和 Tauri 配置（tauri.conf.json）
   src/managers/       音频、模型、转写、历史等核心逻辑
   src/commands/       给前端调用的 Tauri 命令
-  src/spext.rs        SPEXT 自己的品牌常量和开关（如关闭自动更新）
+  src/spext/          SPEXT 自己的 Rust 代码：品牌常量、开关、新安装默认值、下载镜像
 tests/                Playwright 端到端测试
 scripts/              上游的辅助脚本
 .github/workflows/    spext-ci.yml（macOS + Windows）是我们的；其余是上游的 Linux 检查
@@ -52,11 +52,12 @@ bun run format:check             # Prettier + cargo fmt 检查
 bun run check:translations       # 各语言翻译键是否齐全
 
 bun run test:keyboard            # 前端的独立断言脚本（没有 JS 测试框架）
+bun run test:spext               # SPEXT 前端逻辑的断言（推荐模型、默认语言、译文修正）
 cd src-tauri && cargo test       # Rust 测试
 cd src-tauri && cargo clippy     # Rust lint
 ```
 
-自动更新在 M7 之前是关闭的（`src-tauri/src/spext.rs` 的 `updater_disabled()`），不要打开，除非已经接上 SPEXT 自己的更新地址和签名公钥。
+自动更新在 M7 之前是关闭的（`src-tauri/src/spext/mod.rs` 的 `updater_disabled()`），不要打开，除非已经接上 SPEXT 自己的更新地址和签名公钥。
 
 ## 代码约定（来自上游 AGENTS.md）
 

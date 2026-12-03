@@ -20,3 +20,8 @@ pub const HTTP_USER_AGENT: &str = "SPEXT/1.0 (+https://github.com/aaronpeng2020/
 pub fn updater_disabled() -> bool {
     true
 }
+
+pub mod defaults;
+pub mod mirror;
+
+pub use defaults::apply_new_install_defaults;

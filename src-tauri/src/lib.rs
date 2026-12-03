@@ -822,6 +822,8 @@ pub fn run(cli_args: CliArgs) {
             notices::get_active_notices,
             notices::dismiss_notice,
             notices::dismiss_overlay_notice,
+            spext::mirror::get_model_mirror,
+            spext::mirror::set_model_mirror,
         ])
         .events(collect_events![
             managers::history::HistoryUpdatePayload,

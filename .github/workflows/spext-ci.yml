@@ -75,6 +75,11 @@ jobs:
       - name: ESLint
         run: bun run lint
 
+      - name: Frontend assertions
+        run: |
+          bun run test:keyboard
+          bun run test:spext
+
       - name: cargo check
         working-directory: src-tauri
         run: cargo check --locked

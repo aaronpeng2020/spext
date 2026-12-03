@@ -5,6 +5,7 @@ import {
   suggestedScript,
   type ChineseScriptChoice,
 } from "@/lib/utils/languageSuggestions";
+import { spextSuggestedLanguages } from "@/spext/languages";
 
 export type OnboardingStep =
   | "welcome"
@@ -61,7 +62,7 @@ const STORAGE_KEY = "handy.onboarding";
 
 const fresh = (): Persisted => ({
   step: "welcome",
-  languages: suggestedLanguages(),
+  languages: spextSuggestedLanguages(suggestedLanguages()),
   script: suggestedScript(),
   modelId: null,
   extraModelId: null,
