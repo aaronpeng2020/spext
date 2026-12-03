@@ -178,6 +178,9 @@ pub fn change_binding(
 
     let mut settings = settings::get_settings(&app);
 
+    // SPEXT: one key combo per mode and Handy shortcut
+    crate::spext::modes::check_conflict(&app, &settings, &id, &binding)?;
+
     // Get the binding to modify, or create it from defaults if it doesn't exist
     let binding_to_modify = match settings.bindings.get(&id) {
         Some(binding) => binding.clone(),
@@ -252,10 +255,13 @@ pub fn change_binding(
     }
 
     // Update the binding in the settings
-    settings.bindings.insert(id, updated_binding.clone());
+    settings
+        .bindings
+        .insert(id.clone(), updated_binding.clone());
 
     // Save the settings and synchronize any active Secure Input shadows.
     settings::write_settings(&app, settings);
+    crate::spext::modes::drop_if_inactive(&app, &id);
     crate::secure_input::reconcile_fallback(&app);
 
     // Return the updated binding
@@ -311,7 +317,8 @@ pub fn resume_all_shortcuts(app: &AppHandle) {
         if id == "cancel" {
             continue;
         }
-        if id == "transcribe_with_post_process" && !settings.post_process_enabled {
+        // SPEXT: mode shortcuts register while their mode is enabled
+        if !crate::spext::modes::binding_active(app, &settings, id) {
             continue;
         }
         if let Err(e) = register_shortcut(app, binding.clone()) {
@@ -497,7 +504,8 @@ fn register_all_shortcuts_for_implementation(
     implementation: KeyboardImplementation,
 ) -> Vec<String> {
     let mut reset_bindings = Vec::new();
-    let default_bindings = settings::get_default_settings().bindings;
+    let default_bindings =
+        crate::spext::modes::with_mode_bindings(app, settings::get_default_settings().bindings);
     let mut current_settings = settings::get_settings(app);
 
     for (id, default_binding) in &default_bindings {
@@ -506,8 +514,8 @@ fn register_all_shortcuts_for_implementation(
             continue;
         }
 
-        // Skip post-processing shortcut when the feature is disabled
-        if id == "transcribe_with_post_process" && !current_settings.post_process_enabled {
+        // SPEXT: mode shortcuts register while their mode is enabled
+        if !crate::spext::modes::binding_active(app, &current_settings, id) {
             continue;
         }
 
@@ -1112,18 +1120,8 @@ pub fn change_post_process_enabled_setting(app: AppHandle, enabled: bool) -> Res
     settings.post_process_enabled = enabled;
     settings::write_settings(&app, settings.clone());
 
-    // Register or unregister the post-processing shortcut
-    if let Some(binding) = settings
-        .bindings
-        .get("transcribe_with_post_process")
-        .cloned()
-    {
-        if enabled {
-            let _ = register_shortcut(&app, binding);
-        } else {
-            let _ = unregister_shortcut(&app, binding);
-        }
-    }
+    // SPEXT: this is the LLM on/off switch; which shortcuts are registered
+    // follows the modes (spext::modes::binding_active), not this setting.
 
     crate::secure_input::reconcile_fallback(&app);
     Ok(())

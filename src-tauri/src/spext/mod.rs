@@ -22,6 +22,21 @@ pub fn updater_disabled() -> bool {
 }
 
 pub mod defaults;
+pub mod history;
+pub mod hotkeys;
+pub mod llm;
 pub mod mirror;
+pub mod modes;
 
 pub use defaults::apply_new_install_defaults;
+
+/// Handy 的设置文件（SPEXT 自己的设置用其中的独立键，不改 Handy 的 `AppSettings`）。
+pub(crate) fn settings_store(
+    app: &tauri::AppHandle,
+) -> Result<std::sync::Arc<tauri_plugin_store::Store<tauri::Wry>>, String> {
+    use tauri_plugin_store::StoreExt;
+    app.store(crate::portable::store_path(
+        crate::settings::SETTINGS_STORE_PATH,
+    ))
+    .map_err(|e| format!("Failed to open settings store: {e}"))
+}

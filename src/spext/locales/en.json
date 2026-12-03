@@ -18,5 +18,55 @@
     "placeholder": "https://hf-mirror.com",
     "invalid": "Enter an address starting with https:// or http://",
     "hint": "Download from the hf-mirror.com mirror (mainland China)"
+  },
+  "modes": {
+    "sidebar": "Modes",
+    "title": "Input modes",
+    "description": "Each mode has its own shortcut; the shortcut you press decides how your speech is typed: as transcribed, or corrected by an LLM.",
+    "add": "New mode",
+    "newName": "New mode",
+    "name": "Mode name",
+    "enabled": "Enable this mode",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "delete": "Delete this mode",
+    "confirmDelete": "Confirm delete",
+    "lastMode": "At least one mode is needed",
+    "historyTag": "Input mode",
+    "shortcut": {
+      "title": "Shortcut",
+      "description": "Press it to dictate with this mode. Click, then press the new key combination.",
+      "none": "Click to set",
+      "change": "Set the shortcut for “{{name}}”",
+      "conflict": "This shortcut is already used by “{{name}}”"
+    },
+    "activation": {
+      "description": "How this mode's shortcut starts and stops recording.",
+      "follow": "Same as General ({{current}})"
+    },
+    "postProcess": {
+      "title": "LLM post-processing",
+      "description": "Have an LLM correct the transcript before it is typed. The provider, API key and model are set on the Post Process page."
+    },
+    "prompt": {
+      "title": "Prompt",
+      "description": "Which prompt the correction uses. Prompts are edited on the Post Process page.",
+      "follow": "Same as Post Process page ({{name}})",
+      "none": "none selected"
+    },
+    "hints": {
+      "switchOff": "LLM post-processing is turned off in Advanced settings, so this mode types the transcript as is.",
+      "turnOn": "Turn on",
+      "notConfigured": "No LLM provider is set up yet, so this mode types the transcript as is and says so. Pick a provider and enter an API key and model on the Post Process page."
+    },
+    "list": {
+      "raw": "Types the transcript as is",
+      "withPostProcess": "Corrected by an LLM before typing",
+      "none": "No mode is enabled. Enable or add one on the Modes page.",
+      "noPostProcess": "No mode uses LLM post-processing. Turn it on for a mode on the Modes page."
+    },
+    "errors": {
+      "save": "Couldn't save: {{error}}"
+    }
   }
 }

@@ -1065,6 +1065,64 @@ async setModelMirror(mirror: string | null) : Promise<Result<string | null, stri
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+async getModes() : Promise<Mode[]> {
+    return await TAURI_INVOKE("get_modes");
+},
+/**
+ * 新建模式：原样输出、没有快捷键，加在最后。
+ */
+async createMode(name: string) : Promise<Result<Mode, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("create_mode", { name }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * 修改模式（名称、启用、触发方式、后处理、提示词）。
+ * 
+ * 启用了要 LLM 后处理的模式时顺手打开后处理总开关，否则这个模式只会原样输出。
+ */
+async updateMode(mode: Mode) : Promise<Result<Mode, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("update_mode", { mode }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * 删除模式并注销它的快捷键；最后一个模式不能删。
+ */
+async deleteMode(id: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("delete_mode", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async reorderModes(ids: string[]) : Promise<Result<Mode[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("reorder_modes", { ids }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * 给模式设置页提示「还没配置 LLM 服务商」用。
+ */
+async getLlmReady() : Promise<boolean> {
+    return await TAURI_INVOKE("get_llm_ready");
+},
+/**
+ * 历史列表里每条显示的模式名（记录时的名字）。
+ */
+async getHistoryMode(fileName: string) : Promise<ModeRef | null> {
+    return await TAURI_INVOKE("get_history_mode", { fileName });
 }
 }
 
@@ -1316,6 +1374,43 @@ export type LanguageStatus =
  */
 { kind: "auto_unavailable"; language: string; reason: AutoUnavailableReason }
 export type LogLevel = "trace" | "debug" | "info" | "warn" | "error"
+export type Mode = { 
+/**
+ * 同时是它在 `bindings` 里的 binding id。
+ */
+id: string; name: string; 
+/**
+ * 停用的模式不注册快捷键。
+ */
+enabled?: boolean; 
+/**
+ * 触发方式；`None` 跟随通用设置里的 `shortcut_activation`。
+ */
+activation?: ShortcutActivation | null; 
+/**
+ * 识别模型；`None` 用全局默认。只留字段，还没有按模式切换模型。
+ */
+model?: string | null; 
+/**
+ * 是否经 LLM 后处理。
+ */
+post_process?: boolean; 
+/**
+ * 用哪套提示词（Handy `post_process_prompts` 里的 id）；`None` 用后处理页选中的那套。
+ */
+prompt_id?: string | null; 
+/**
+ * 翻译的目标语言（M4 用），只留字段。
+ */
+target_language?: string | null; 
+/**
+ * 最后修改时间（毫秒），M5 同步时按它后写覆盖。
+ */
+updated_at?: number }
+/**
+ * 历史里记下的模式。
+ */
+export type ModeRef = { id: string; name: string }
 export type ModelInfo = { id: string; name: string; description: string; filename: string; source: ModelSource; size_mb: number; is_downloaded: boolean; is_downloading: boolean; partial_size: number; accuracy_score: number; speed_score: number; supports_translation: boolean; is_recommended: boolean; supported_languages: string[]; supports_language_selection: boolean; is_custom: boolean; supports_streaming: boolean; supports_language_detection: boolean }
 export type ModelLoadStatus = { is_loaded: boolean; current_model: string | null }
 /**

@@ -13,7 +13,8 @@ use super::handler::handle_shortcut_event;
 
 /// Initialize shortcuts using Tauri's global-shortcut plugin
 pub fn init_shortcuts(app: &AppHandle) {
-    let default_bindings = settings::get_default_settings().bindings;
+    let default_bindings =
+        crate::spext::modes::with_mode_bindings(app, settings::get_default_settings().bindings);
     let user_settings = settings::load_or_create_app_settings(app);
 
     // Register all default shortcuts, applying user customizations
@@ -21,8 +22,8 @@ pub fn init_shortcuts(app: &AppHandle) {
         if id == "cancel" {
             continue; // Skip cancel shortcut, it will be registered dynamically
         }
-        // Skip post-processing shortcut when the feature is disabled
-        if id == "transcribe_with_post_process" && !user_settings.post_process_enabled {
+        // SPEXT: mode shortcuts register while their mode is enabled
+        if !crate::spext::modes::binding_active(app, &user_settings, &id) {
             continue;
         }
         let binding = user_settings

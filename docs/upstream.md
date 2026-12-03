@@ -91,6 +91,35 @@ git merge-base main handy/vX.Y.Z                  # 应该输出 vX.Y.Z 的提�
 - `HANDY_RANKING`（`src-tauri/src/catalog/mod.rs`）没改：它只影响 `--list-models` 里的 `[recommended]` 标记和列表排序，引导和模型页的推荐不用它。
 - 上游的 `fetch_hf_file` 结构变了的话，镜像那段插入要跟着挪。
 
+### 输入模式和每个模式一组快捷键（M1 工作包 3）
+
+SPEXT 的代码在 `src-tauri/src/spext/{modes,hotkeys,llm,history}.rs`、`src/spext/modes/`。上游文件里只有下面这些调用点（设计见 [m1.md](m1.md) 工作包 3）：
+
+| 文件 | 改动 | 原因 |
+|------|------|------|
+| `src-tauri/Cargo.toml`、`Cargo.lock` | 加 `uuid`（`v7` 特性；本来就是间接依赖） | 新建模式的 id 用 UUIDv7 |
+| `src-tauri/src/lib.rs` | 命令列表加 `spext::modes::*`（5 个）、`spext::llm::get_llm_ready`、`spext::history::get_history_mode` | 模式页、历史 |
+| `src-tauri/src/shortcut/tauri_impl.rs`、`shortcut/handy_keys.rs` | 启动注册时：默认快捷键表套一层 `spext::modes::with_mode_bindings`；「后处理关着就跳过 `transcribe_with_post_process`」换成 `spext::modes::binding_active` | 新建模式的快捷键也要注册；快捷键注册由模式的启用状态决定 |
+| `src-tauri/src/shortcut/mod.rs` | 同上两处（`resume_all_shortcuts`、`register_all_shortcuts_for_implementation`）；`change_binding` 开头调 `spext::modes::check_conflict`，保存后调 `drop_if_inactive`；`change_post_process_enabled_setting` 去掉注册/注销 `transcribe_with_post_process` 那段 | 冲突检测；停用模式的快捷键不注册；后处理开关改为 LLM 总开关 |
+| `src-tauri/src/secure_input.rs` | macOS 安全输入的兜底注册里同样换成 `binding_active` | 同上 |
+| `src-tauri/src/shortcut/handler.rs` | 传给 coordinator 的触发方式换成 `spext::modes::activation_for` | 每个模式可以有自己的触发方式 |
+| `src-tauri/src/transcription_coordinator.rs` | `is_transcribe_binding` 认 `mode_*`；`ACTION_MAP` 查找套 `spext::modes::action_id` | 新建模式走 `transcribe` 动作 |
+| `src-tauri/src/actions.rs` | 开始录音时 `spext::modes::announce`（悬浮窗显示模式名）；松开时 `spext::modes::session_for` 决定后处理和提示词；`process_transcription_output` 多一个 `prompt_id` 参数，开头用 `spext::modes::with_prompt` 覆盖选中的提示词；保存历史前 `spext::history::record`；`post_process_transcription` 开头 `spext::llm::provider_ready` 不通过就不发请求；测试里的服务商补上 API 密钥 | 按模式处理；没配 LLM 时直接原样粘贴并提示 |
+| `src-tauri/src/managers/transcription_jobs.rs` | 历史里重新转写时传 `spext::history::prompt_for` | 用那条记录的模式的提示词 |
+| `src/components/Sidebar.tsx` | 加「模式」页 | 模式管理 |
+| `src/components/settings/general/GeneralSettings.tsx` | 「转录」快捷键一行换成 `ModeShortcutList`（每个启用的模式一行） | 快捷键属于模式 |
+| `src/components/settings/post-processing/PostProcessingSettings.tsx` | 快捷键一组换成 `ModeShortcutList postProcessOnly` | 同上 |
+| `src/hooks/useShortcutCapture.ts` | 设置快捷键失败的提示先过 `spextShortcutError` | 冲突时显示「已被「xx」使用」 |
+| `src/overlay/RecordingOverlay.tsx` | `useOverlayMode`；录音条圆点旁显示模式名，卡片加 `moded` 类 | 悬浮窗显示当前模式 |
+| `src/components/settings/history/HistorySettings.tsx` | 日期旁加 `HistoryModeTag` | 历史显示模式 |
+| `src/bindings.ts` | 重新生成 | tauri-specta 生成 |
+
+合并上游时重点看：
+- 上游如果新增了「只在某设置打开时才注册」的快捷键，判断要和 `binding_active` 合在一起。
+- 上游改了 `ACTION_MAP`、`is_transcribe_binding`、`process_transcription_output` 的签名或调用处，跟着挪。
+- 上游历史表加列不受影响（SPEXT 的模式记录在单独的 `spext_entry_modes` 表）。
+- 悬浮窗胶囊的宽度：`src/spext/modes/overlayMode.css` 里带模式名时是 248px，要小于 `overlay.rs` 的 `OVERLAY_WIDTH`（现在 266）。
+
 ### 切断上游的发布通道
 
 | 文件 | 改动 | 原因 |

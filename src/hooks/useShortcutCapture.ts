@@ -6,6 +6,7 @@ import { notify } from "@/stores/noticeStore";
 import { commands } from "@/bindings";
 import { SECURE_INPUT_HELP_URL } from "@/components/SecureInputWarning";
 import { useSettings } from "@/hooks/useSettings";
+import { spextShortcutError } from "@/spext/modes/shortcutErrors";
 import {
   getKeyName,
   MODIFIERS,
@@ -74,9 +75,11 @@ export const useShortcutCapture = (
       } catch (error) {
         console.error("Failed to change binding:", error);
         notify({
-          title: t("settings.general.shortcut.errors.set", {
-            error: String(error),
-          }),
+          title:
+            spextShortcutError(t, error) ??
+            t("settings.general.shortcut.errors.set", {
+              error: String(error),
+            }),
         });
       }
       await finish();
