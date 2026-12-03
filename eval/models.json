@@ -1,0 +1,45 @@
+{
+  "_comment": "transcribe.cpp 的 GGUF 模型，统一用 Q8_0 量化（Handy 默认也用这一档）。size_mb 是下载大小。",
+  "models": [
+    {
+      "key": "sensevoice-small",
+      "name": "SenseVoice Small",
+      "file": "SenseVoiceSmall-Q8_0.gguf",
+      "url": "https://huggingface.co/handy-computer/SenseVoiceSmall-gguf/resolve/main/SenseVoiceSmall-Q8_0.gguf",
+      "size_mb": 253,
+      "license": "FunASR MODEL_LICENSE"
+    },
+    {
+      "key": "qwen3-asr-0.6b",
+      "name": "Qwen3-ASR 0.6B",
+      "file": "Qwen3-ASR-0.6B-Q8_0.gguf",
+      "url": "https://huggingface.co/handy-computer/Qwen3-ASR-0.6B-gguf/resolve/main/Qwen3-ASR-0.6B-Q8_0.gguf",
+      "size_mb": 850,
+      "license": "Apache-2.0"
+    },
+    {
+      "key": "fun-asr-nano",
+      "name": "Fun-ASR Nano (2512)",
+      "file": "Fun-ASR-Nano-2512-Q8_0.gguf",
+      "url": "https://huggingface.co/handy-computer/Fun-ASR-Nano-2512-gguf/resolve/main/Fun-ASR-Nano-2512-Q8_0.gguf",
+      "size_mb": 891,
+      "license": "FunASR MODEL_LICENSE"
+    },
+    {
+      "key": "whisper-large-v3-turbo",
+      "name": "Whisper large-v3-turbo",
+      "file": "whisper-large-v3-turbo-Q8_0.gguf",
+      "url": "https://huggingface.co/handy-computer/whisper-large-v3-turbo-gguf/resolve/main/whisper-large-v3-turbo-Q8_0.gguf",
+      "size_mb": 886,
+      "license": "MIT"
+    },
+    {
+      "key": "qwen3-asr-1.7b",
+      "name": "Qwen3-ASR 1.7B",
+      "file": "Qwen3-ASR-1.7B-Q8_0.gguf",
+      "url": "https://huggingface.co/handy-computer/Qwen3-ASR-1.7B-gguf/resolve/main/Qwen3-ASR-1.7B-Q8_0.gguf",
+      "size_mb": 2190,
+      "license": "Apache-2.0"
+    }
+  ]
+}

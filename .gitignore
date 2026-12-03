@@ -9,3 +9,15 @@ build/
 .vscode/
 .idea/
 *.log
+
+# 评测：模型、音频、数据集缓存不入库（默认放在 ~/.cache/spext-eval，这里是兜底）
+eval/work/
+*.gguf
+*.parquet
+*.wav
+*.m4a
+*.mp3
+*.aiff
+*.flac
+__pycache__/
+*.pyc

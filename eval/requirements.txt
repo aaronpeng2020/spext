@@ -1,0 +1,5 @@
+# 取数据、算分用。transcribe.cpp 本身不需要 Python。
+pyarrow>=15
+soundfile>=0.12
+numpy>=1.26
+opencc-python-reimplemented>=0.1.7

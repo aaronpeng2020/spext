@@ -1,0 +1,61 @@
+id	duration	ref	hyp	S	D	I	ref_len(去口头禅)
+T01	3.68	帮我把这个 PR merge 到 main 分支	帮我把这个p r merge到main分支	0	0	0	11
+T02	4.48	这个 bug 在 iOS 上能复现，Android 上没问题	这个bug在iOS上能复现Android上没问题	0	0	0	14
+T03	4.078	先跑一下 unit test，看看 CI 有没有过	先跑一下unit test看看ci有没有过	0	0	0	13
+T04	5.008	我们用 Tauri 做桌面端，前端是 React 加 TypeScript	我们用tauri做桌面端前端是react加type script	1	0	1	14
+T05	5.513	这个 API 的 latency 有点高，大概三百毫秒	这个api的latency有点高大概三百毫秒	0	0	0	14
+T06	2.798	把 Docker image 推到 registry 上	把docker image推到riges three上	1	0	1	7
+T07	5.251	用 transformer 做 encoder，decoder 用 CTC	用transformer做encoder decoder用c t c	0	0	0	7
+T08	2.448	这个 feature 下个 sprint 再做	这个feature下个sprint再做	0	0	0	8
+T09	3.059	记得在 README 里写清楚怎么 build	记得在react里写清楚怎么build	1	0	0	11
+T10	4.387	这段代码有 memory leak，要用 Instruments 查一下	这段代码有memory leak要用instruments查一下	0	0	0	13
+T11	3.46	把 config 文件里的 timeout 改成三十秒	把config文件里的timer改成三十秒	1	0	0	12
+T12	4.764	我们的 embedding 存在 Postgres 里面，用 pgvector 做检索	我们的embedding存在postgres里面用vector做检索	1	0	0	14
+T13	3.998	打开 terminal 跑一下 npm install	打开terminal跑一下np m install	1	0	1	8
+T14	3.551	这个 commit 的 diff 太大了，拆成几个小的	这个commit太大了拆成几个小的	0	2	0	14
+T15	4.973	用 WebSocket 做实时推送，断线了要自动 reconnect	用web socket做实时推送断线了要自动reconnect	1	0	1	14
+N01	3.765	我用 Claude Code 写代码，用 Cursor 看 diff	我用cloud code写代码用curcendiff	2	2	0	11
+N02	4.632	把这个文档发到 Notion 上，再在 Slack 里说一声	把这个文档发到notion上，再在slack里说一声。	0	0	0	16
+N03	3.191	这个模型是在 Hugging Face 上下载的	这个模型是在Hugging Face上下载的	0	0	0	12
+N04	3.882	我们的官网部署在 Vercel，域名在 Cloudflare	我们的官网部署在versal域名在cloudflare	1	0	0	13
+N05	3.579	iPhone 上的 TestFlight 版本今天发出去	iPhone上的test flight版本今天发出去	1	0	1	11
+N06	5.89	用 ChatGPT 翻译一下，再用 DeepSeek 对比一下	用chatgpt翻译一下再用deepseek对比一下	0	0	0	13
+N07	5.188	这台 MacBook Pro 是 M5 Max 的，内存三十六 G	这台macbook pro是m5 max的内存三十六g	0	0	0	15
+N08	4.365	会议改到 Zoom 上开，链接我发在微信群里	会议改到zoom上开链接我发在微信群里	0	0	0	16
+N09	3.29	GitHub Actions 又挂了，看一下 log	git have actions又挂了看一下log	1	0	1	9
+N10	3.684	我在 YouTube 上看到一个讲 Whisper 的视频	我在youtube上看到一个讲whisper的视频	0	0	0	13
+N11	3.634	把截图贴到 Figma 里，让设计改一下	把截图贴到figma里让设计改一下	0	0	0	13
+N12	2.581	用 Ollama 在本地跑 Qwen 的模型	用olyme在本地跑quen的模型	2	0	0	10
+H01	4.294	这个会话的上下文太长了，要开个新会话	这个绘画的上下文太长了要开个新绘画	4	0	0	17
+H02	2.232	他周末去上绘画课了	他周末去上绘画课了	0	0	0	9
+H03	2.685	先把代码部署到测试环境	先把代码部署到测试环境	0	0	0	11
+H04	2.743	用户登录以后跳转到首页	用户登录以后跳转到首页	0	0	0	11
+H05	2.564	这个接口要做权限校验	这个接口要做权限校验	0	0	0	10
+H06	2.175	我们得制定一个发布计划	我们的制定一个发布计划	1	0	0	11
+H07	2.281	你指定一下默认的模型	你指定一下默认的模型	0	0	0	10
+H08	2.773	这个问题用户反映了好几次	这个问题用户反映了好几次	0	0	0	12
+H09	1.959	服务器反应有点慢	服务器反应有点慢	0	0	0	8
+H10	2.519	把这个进程杀掉再重启	把这个进程杀掉再重启	0	0	0	10
+H11	2.425	这个函数的返回值是空的	这个函数的返回值是空的	0	0	0	11
+H12	3.719	模型的推理速度还行，但是精度不够	模型的推理速度还行但是精度不够	0	0	0	15
+S01	5.334	嗯那个就是，我想说的是，这个功能呃下周再上线吧	问那个就是我想说的是这个功能额下周再上线吧	0	0	1	19
+S02	4.159	我们明天，不对，后天下午三点开会	我们明天不对后天下午三点开会	0	0	0	14
+S03	5.764	你帮我看一下那个那个 config 文件，就是放在根目录下面的那个	你帮我看一下那个那个config文件就是放在根目录下面的那个	0	0	0	25
+S04	4.399	这个价格是一百，啊不是，是两百块一个月	这个价格是一百啊不是是两百块一个月	0	0	0	16
+S05	5.449	然后呢然后就是说用户点了按钮之后，呃，没有反应	然后呢然后就是说用户点了按钮之后呃没有反应	0	0	0	20
+S06	5.134	我觉得吧，其实吧，这个方案还可以，就是有点贵	我觉得吧其实吧这个方案还可以就是有点贵	0	0	0	19
+S07	4.261	把那个，什么来着，那个 Redis 的缓存清一下	把那个什么来着那个的缓存清一下	0	1	0	16
+S08	4.02	发给张总，哦不，发给李总确认一下	发给张总哦不发给李总确认一下	0	0	0	13
+S09	5.009	那个 deadline 是周五，嗯，应该是周五吧，对是周五	那个deadline是周五嗯应该是周五吧对是周五	0	0	0	16
+S10	4.986	就是说啊，这个 bug 呢，它是偶现的，不是每次都有	就是说啊这个bug呢它是偶现的不是每次都有	0	0	0	18
+S11	5.033	你先 push 上去，等一下，先别 push，我再改一下	你先push上去等一下先别push我再改一下	0	0	0	16
+S12	5.685	呃，帮我写一封邮件，嗯，跟客户说一下延期的事情	帮我写一封邮件跟客户说一下延期的事情	0	0	0	18
+D01	4.389	版本号改成 2.0.1，下周三发布	版本号改成二零幺下周三发布	0	2	0	15
+D02	2.75	这个月的用户涨了百分之十五	这个月的用户涨了百分之十五	0	0	0	13
+D03	3.848	订单号是 8372104	订单号是八百三十七万两千一百零四	1	0	5	11
+D04	3.564	会议定在十二月十五号上午十点半	会议定在十二月十五号上午十点半	0	0	0	15
+D05	5.021	内存占用从 800 MB 降到了 300 MB	内存占用从八百M B降到了三百M B	0	0	0	14
+P01	3.58	Please review my pull request when you have time	please review my pull request when you have time	0	0	0	9
+P02	3.964	今天天气不错，我们下午出去走走吧	今天天气不错我们下午出去走走吧	0	0	0	15
+P03	3.731	Let's sync up tomorrow morning about the release plan	let's sync up tomorrow morning about the release plan	0	0	0	9
+P04	3.017	这个周末我想把房间收拾一下	这个周末我想把房间收拾一下	0	0	0	13
