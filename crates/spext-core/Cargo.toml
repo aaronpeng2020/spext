@@ -1,0 +1,13 @@
+[package]
+name = "spext-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "SPEXT 的共享核心：校正流水线的规则层、提示词组装、输出检查（不依赖 Tauri、不做网络请求）"
+publish = false
+
+[dependencies]
+unicode-segmentation = "1.12"
+
+[dev-dependencies]
+serde_json = "1"

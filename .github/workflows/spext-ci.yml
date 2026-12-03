@@ -1,4 +1,5 @@
-# SPEXT 自己的检查：macOS 和 Windows 上的前端类型检查、lint、cargo check 和 Rust 测试。
+# SPEXT 自己的检查：macOS 和 Windows 上的前端类型检查、lint、cargo check 和 Rust 测试
+# （桌面端 src-tauri 和共享核心库 crates/spext-core）。
 # 不需要任何密钥，不签名、不打包、不发布。
 # 上游的 Linux 检查（test.yml、code-quality.yml、playwright.yml）原样保留。
 name: SPEXT CI
@@ -43,7 +44,9 @@ jobs:
 
       - uses: swatinem/rust-cache@v2
         with:
-          workspaces: "./src-tauri -> target"
+          workspaces: |
+            ./src-tauri -> target
+            ./crates/spext-core -> target
           key: spext-ci
 
       # Windows x64 上 transcribe-cpp 会编译 ggml 的 Vulkan 后端，需要 Vulkan SDK（和上游 build.yml 一致）
@@ -79,6 +82,13 @@ jobs:
         run: |
           bun run test:keyboard
           bun run test:spext
+
+      # 共享核心库：不依赖 Tauri，单独测（以后 iOS 也用它）
+      - name: spext-core tests
+        working-directory: crates/spext-core
+        run: |
+          cargo test --locked
+          cargo clippy --locked --all-targets -- -D warnings
 
       - name: cargo check
         working-directory: src-tauri

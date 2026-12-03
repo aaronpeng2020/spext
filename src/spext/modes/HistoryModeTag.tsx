@@ -1,39 +1,86 @@
-// 历史记录每条旁边的模式名（记录时的名字，后端见 src-tauri/src/spext/history.rs）。
+// 历史记录每条旁边的模式名和校正状态（记录时的值，后端见 src-tauri/src/spext/history.rs）。
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { commands } from "@/bindings";
+import { commands, type CorrectionRecord } from "@/bindings";
 
-const cache = new Map<string, string | null>();
+interface Tags {
+  mode: string | null;
+  correction: CorrectionRecord | null;
+}
+
+const cache = new Map<string, Tags>();
+
+const tagClass = "shrink min-w-0 truncate px-1.5 py-0.5 text-xs rounded border";
 
 export const HistoryModeTag: React.FC<{ fileName: string }> = ({
   fileName,
 }) => {
   const { t } = useTranslation();
-  const [name, setName] = useState<string | null>(cache.get(fileName) ?? null);
+  const [tags, setTags] = useState<Tags | null>(cache.get(fileName) ?? null);
   useEffect(() => {
     if (cache.has(fileName)) {
-      setName(cache.get(fileName) ?? null);
+      setTags(cache.get(fileName) ?? null);
       return;
     }
     let alive = true;
-    commands
-      .getHistoryMode(fileName)
-      .then((mode) => {
-        cache.set(fileName, mode?.name ?? null);
-        if (alive) setName(mode?.name ?? null);
-      })
-      .catch(() => {});
+    Promise.all([
+      commands.getHistoryMode(fileName).catch(() => null),
+      commands.getHistoryCorrection(fileName).catch(() => null),
+    ]).then(([mode, correction]) => {
+      const next = { mode: mode?.name ?? null, correction };
+      cache.set(fileName, next);
+      if (alive) setTags(next);
+    });
     return () => {
       alive = false;
     };
   }, [fileName]);
-  if (!name) return null;
+  if (!tags) return null;
+  const c = tags.correction;
+  const latency =
+    c?.latency_ms != null
+      ? t("spext.correction.history.latency", { ms: c.latency_ms })
+      : "";
+  let correctionTag: React.ReactNode = null;
+  if (c) {
+    const fellBack = c.status === "fallback";
+    const label = fellBack
+      ? t("spext.correction.history.fallback", {
+          reason: t(`spext.correction.reason.${c.reason ?? "request_failed"}`, {
+            defaultValue: c.reason ?? "",
+          }),
+        })
+      : t(
+          c.status === "unchanged"
+            ? "spext.correction.history.unchanged"
+            : "spext.correction.history.corrected",
+        );
+    correctionTag = (
+      <span
+        className={`${tagClass} ${
+          fellBack
+            ? "bg-amber-500/10 border-amber-500/40 text-amber-700 dark:text-amber-300"
+            : "bg-wash border-line text-ink-3"
+        }`}
+        title={[t("spext.correction.history.tooltip"), latency]
+          .filter(Boolean)
+          .join(" · ")}
+      >
+        {label}
+      </span>
+    );
+  }
   return (
-    <span
-      className="shrink min-w-0 truncate px-1.5 py-0.5 text-xs rounded bg-wash border border-line text-ink-3"
-      title={t("spext.modes.historyTag")}
-    >
-      {name}
-    </span>
+    <>
+      {tags.mode && (
+        <span
+          className={`${tagClass} bg-wash border-line text-ink-3`}
+          title={t("spext.modes.historyTag")}
+        >
+          {tags.mode}
+        </span>
+      )}
+      {correctionTag}
+    </>
   );
 };

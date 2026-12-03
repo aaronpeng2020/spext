@@ -2501,6 +2501,7 @@ dependencies = [
  "signal-hook",
  "specta",
  "specta-typescript",
+ "spext-core",
  "strsim",
  "symphonia",
  "symphonia-adapter-libopus",
@@ -5974,6 +5975,13 @@ dependencies = [
  "specta",
  "specta-serde",
  "thiserror 1.0.69",
+]
+
+[[package]]
+name = "spext-core"
+version = "0.1.0"
+dependencies = [
+ "unicode-segmentation",
 ]
 
 [[package]]

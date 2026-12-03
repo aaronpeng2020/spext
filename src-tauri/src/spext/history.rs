@@ -1,10 +1,12 @@
-//! 历史记录里记下每条是用哪个模式输入的。
+//! 历史记录里记下每条是用哪个模式输入的、校正得怎样（工作包 4：用了 LLM 的输出、LLM 没改、
+//! 还是退回了规则层结果以及原因）。
 //!
 //! Handy 的历史表由它自己的迁移序列（`managers/history.rs` 的 `MIGRATIONS`，按 SQLite 的
 //! `user_version` 计数）管理。往里加列会和上游以后加的迁移撞号：用户库的版本号对上了，上游的
 //! 迁移却会被跳过。所以在同一个 history.db 里另建一张表，`CREATE TABLE IF NOT EXISTS`，
 //! 按录音文件名（Handy 每条历史唯一的 `file_name`）关联，不碰 Handy 的表和版本号。
 
+use super::correction::CorrectionRecord;
 use super::modes::{self, ModeRef};
 use log::warn;
 use rusqlite::{params, Connection, OptionalExtension};
@@ -17,10 +19,18 @@ const TABLE_SQL: &str = "CREATE TABLE IF NOT EXISTS spext_entry_modes (
     mode_name TEXT NOT NULL
 )";
 
+const CORRECTIONS_SQL: &str = "CREATE TABLE IF NOT EXISTS spext_entry_corrections (
+    file_name TEXT PRIMARY KEY,
+    status TEXT NOT NULL,
+    reason TEXT,
+    latency_ms INTEGER
+)";
+
 fn open_at(db_path: &Path) -> rusqlite::Result<Connection> {
     let conn = Connection::open(db_path)?;
     conn.busy_timeout(std::time::Duration::from_secs(2))?;
     conn.execute(TABLE_SQL, [])?;
+    conn.execute(CORRECTIONS_SQL, [])?;
     Ok(conn)
 }
 
@@ -53,14 +63,68 @@ fn mode_in(conn: &Connection, file_name: &str) -> rusqlite::Result<Option<ModeRe
     .optional()
 }
 
-/// 保存历史之前调用：这条录音是哪个模式。不属于模式的输入（命令行触发的 Handy 动作）不记。
-pub fn record(app: &AppHandle, file_name: &str, mode: Option<&ModeRef>) {
-    let Some(mode) = mode else {
+fn record_correction_in(
+    conn: &Connection,
+    file_name: &str,
+    correction: Option<&CorrectionRecord>,
+) -> rusqlite::Result<()> {
+    match correction {
+        Some(c) => conn.execute(
+            "INSERT OR REPLACE INTO spext_entry_corrections (file_name, status, reason, latency_ms) VALUES (?1, ?2, ?3, ?4)",
+            params![file_name, c.status, c.reason, c.latency_ms.map(|v| v as i64)],
+        )?,
+        None => conn.execute(
+            "DELETE FROM spext_entry_corrections WHERE file_name = ?1",
+            params![file_name],
+        )?,
+    };
+    Ok(())
+}
+
+fn correction_in(conn: &Connection, file_name: &str) -> rusqlite::Result<Option<CorrectionRecord>> {
+    conn.query_row(
+        "SELECT status, reason, latency_ms FROM spext_entry_corrections WHERE file_name = ?1",
+        params![file_name],
+        |row| {
+            Ok(CorrectionRecord {
+                status: row.get(0)?,
+                reason: row.get(1)?,
+                latency_ms: row.get::<_, Option<i64>>(2)?.map(|v| v.max(0) as u64),
+            })
+        },
+    )
+    .optional()
+}
+
+/// 保存历史之前调用：这条录音是哪个模式、校正得怎样。不属于模式的输入（命令行触发的 Handy 动作）
+/// 不记模式；没走 SPEXT 校正的不记校正。
+pub fn record(
+    app: &AppHandle,
+    file_name: &str,
+    mode: Option<&ModeRef>,
+    correction: Option<&CorrectionRecord>,
+) {
+    if mode.is_none() && correction.is_none() {
+        return;
+    }
+    let Some(conn) = open(app) else {
         return;
     };
-    if let Some(conn) = open(app) {
+    if let Some(mode) = mode {
         if let Err(e) = record_in(&conn, file_name, mode) {
             warn!("Failed to record the mode of a history entry: {e}");
+        }
+    }
+    if let Err(e) = record_correction_in(&conn, file_name, correction) {
+        warn!("Failed to record the correction of a history entry: {e}");
+    }
+}
+
+/// 在历史里重新转写后调用：换成这次的校正结果（这次没走 SPEXT 校正就删掉旧的）。
+pub fn record_correction(app: &AppHandle, file_name: &str, correction: Option<&CorrectionRecord>) {
+    if let Some(conn) = open(app) {
+        if let Err(e) = record_correction_in(&conn, file_name, correction) {
+            warn!("Failed to record the correction of a history entry: {e}");
         }
     }
 }
@@ -82,6 +146,17 @@ pub fn get_history_mode(app: AppHandle, file_name: String) -> Option<ModeRef> {
     let conn = open(&app)?;
     mode_in(&conn, &file_name)
         .map_err(|e| warn!("Failed to read the mode of a history entry: {e}"))
+        .ok()
+        .flatten()
+}
+
+/// 历史列表里每条显示的校正状态。
+#[tauri::command]
+#[specta::specta]
+pub fn get_history_correction(app: AppHandle, file_name: String) -> Option<CorrectionRecord> {
+    let conn = open(&app)?;
+    correction_in(&conn, &file_name)
+        .map_err(|e| warn!("Failed to read the correction of a history entry: {e}"))
         .ok()
         .flatten()
 }
@@ -119,6 +194,30 @@ mod tests {
         };
         record_in(&conn, "handy-1.wav", &renamed).unwrap();
         assert_eq!(mode_in(&conn, "handy-1.wav").unwrap(), Some(renamed));
+        // 校正记录：记下、覆盖、删掉
+        let fell_back = CorrectionRecord {
+            status: "fallback".into(),
+            reason: Some("timeout".into()),
+            latency_ms: Some(1500),
+        };
+        record_correction_in(&conn, "handy-1.wav", Some(&fell_back)).unwrap();
+        assert_eq!(
+            correction_in(&conn, "handy-1.wav").unwrap(),
+            Some(fell_back)
+        );
+        let corrected = CorrectionRecord {
+            status: "corrected".into(),
+            reason: None,
+            latency_ms: Some(420),
+        };
+        record_correction_in(&conn, "handy-1.wav", Some(&corrected)).unwrap();
+        assert_eq!(
+            correction_in(&conn, "handy-1.wav").unwrap(),
+            Some(corrected)
+        );
+        record_correction_in(&conn, "handy-1.wav", None).unwrap();
+        assert_eq!(correction_in(&conn, "handy-1.wav").unwrap(), None);
+
         let version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();

@@ -21,12 +21,14 @@ pub fn updater_disabled() -> bool {
     true
 }
 
+pub mod correction;
 pub mod defaults;
 pub mod history;
 pub mod hotkeys;
 pub mod llm;
 pub mod mirror;
 pub mod modes;
+pub mod undo;
 
 pub use defaults::apply_new_install_defaults;
 

@@ -1123,6 +1123,23 @@ async getLlmReady() : Promise<boolean> {
  */
 async getHistoryMode(fileName: string) : Promise<ModeRef | null> {
     return await TAURI_INVOKE("get_history_mode", { fileName });
+},
+/**
+ * 历史列表里每条显示的校正状态。
+ */
+async getHistoryCorrection(fileName: string) : Promise<CorrectionRecord | null> {
+    return await TAURI_INVOKE("get_history_correction", { fileName });
+},
+async getCorrectionSettings() : Promise<CorrectionSettings> {
+    return await TAURI_INVOKE("get_correction_settings");
+},
+async setCorrectionSettings(settings: CorrectionSettings) : Promise<Result<CorrectionSettings, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_correction_settings", { settings }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -1278,6 +1295,30 @@ export type ChineseScript =
  */
 "traditional_hk"
 export type ClipboardHandling = "dont_modify" | "copy_to_clipboard"
+/**
+ * 存进历史的校正结果。
+ */
+export type CorrectionRecord = { 
+/**
+ * `corrected`（用了 LLM 的输出）、`unchanged`（LLM 没改）、`fallback`（退回了规则层结果）
+ */
+status: string; 
+/**
+ * 退回的原因，见 `spext_core::correction::FallbackReason::code`。
+ */
+reason: string | null; 
+/**
+ * LLM 这一步用了多久（没发请求时为空）。
+ */
+latency_ms: number | null }
+/**
+ * 校正的设置。
+ */
+export type CorrectionSettings = { 
+/**
+ * LLM 的时间预算（毫秒），超过就直接粘贴规则层结果。
+ */
+timeout_ms: number }
 export type CustomSounds = { start: boolean; stop: boolean }
 export type GpuDeviceOption = { id: string; name: string; total_vram_mb: number }
 export type HistoryEntry = { id: number; file_name: string; timestamp: number; saved: boolean; title: string; transcription_text: string; post_processed_text: string | null; post_process_prompt: string | null; post_process_requested: boolean; 

@@ -337,6 +337,11 @@ impl TranscriptionJobManager {
             return Ok(JobEnd::Cancelled);
         }
         let post_process_failed = processed.post_process_failed;
+        crate::spext::history::record_correction(
+            &self.app,
+            &entry.file_name,
+            processed.spext_correction.as_ref(),
+        );
         hm.update_transcription(
             entry.id,
             text,
