@@ -27,6 +27,14 @@ jobs:
     env:
       CMAKE_POLICY_VERSION_MINIMUM: "3.5"
     steps:
+      - name: Enable long paths (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" `
+            -Name "LongPathsEnabled" -Value 1 -PropertyType DWORD -Force
+          git config --system core.longpaths true
+
       - uses: actions/checkout@v5
 
       - uses: oven-sh/setup-bun@v2
@@ -45,6 +53,18 @@ jobs:
         with:
           version: 1.4.309.0
           cache: true
+
+      # ggml-vulkan 要 find_package(SPIRV-Headers)，CI 装的 Vulkan SDK 里找不到，
+      # 和上游 build.yml 一样用 vcpkg 装 header-only 包并加进 CMAKE_PREFIX_PATH
+      - name: Install SPIRV-Headers (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          vcpkg install spirv-headers:x64-windows
+          if ($LASTEXITCODE -ne 0) { throw "vcpkg install spirv-headers failed" }
+          $prefix = "$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows" -replace '\\','/'
+          $combined = if ($env:CMAKE_PREFIX_PATH) { "$prefix;$env:CMAKE_PREFIX_PATH" } else { $prefix }
+          Add-Content $env:GITHUB_ENV "CMAKE_PREFIX_PATH=$combined"
 
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile
