@@ -259,12 +259,9 @@ fn tab_accepts_only_while_a_ghost_is_shown() {
         .accepted
         .lock()
         .is_ok_and(|a| a.contains(&"ld from SPEXT".to_string()))));
-    // 写完控制器会马上重读一次，诊断里的写入记录可能已经被新的一轮盖掉；文字对上就是写对了
-    println!(
-        "insert under zh IME: {:?}; input source {:?}",
-        rig.diag().and_then(|d| d.insert),
-        rig.diag().map(|d| (d.input_source, d.ime_cjk))
-    );
+    let ins = rig.diag().and_then(|d| d.insert).expect("insert report");
+    println!("insert: {:?}", ins);
+    assert_eq!(ins.verify.code(), "ok");
 
     // 没有灰字时 Tab 原样到达记事本
     std::thread::sleep(std::time::Duration::from_millis(800));
@@ -434,11 +431,10 @@ fn zh_ime_composition_blocks_and_commit_shows() {
         "accept under zh IME failed: {}",
         rig.explain()
     );
-    let ins = rig.diag().and_then(|d| d.insert).expect("insert report");
+    // 写完控制器会马上重读一次，诊断里的写入记录可能已经被新的一轮盖掉；文字对上就是写对了
     println!(
         "insert under zh IME: {:?}; input source {:?}",
-        ins,
+        rig.diag().and_then(|d| d.insert),
         rig.diag().map(|d| (d.input_source, d.ime_cjk))
     );
-    assert_eq!(ins.verify.code(), "ok");
 }

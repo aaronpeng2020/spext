@@ -317,20 +317,29 @@ pub fn read_focused(uia: &IUIAutomation, max_before: usize) -> Result<Raw, Fail>
                     .flatten()
             });
 
+        // TextEdit pattern 只给可编辑的文字控件（微软文档；Chromium 给 contenteditable 也实现了它，
+        // 但 contenteditable 没有 ValuePattern、没有 TextPattern2，CI 的兼容表里因此读成「不是输入框」）
+        let te: Option<IUIAutomationTextEditPattern> =
+            el.GetCurrentPatternAs(UIA_TextEditPatternId).ok();
         let editable = match ct {
             UIA_EditControlTypeId => read_only != Some(true),
-            UIA_DocumentControlTypeId => read_only == Some(false) || caret_active,
-            // 网页的 contenteditable、Electron 等：值可改，或者 TextPattern2 说光标是活动的
-            _ => read_only == Some(false) || (tp.is_some() && caret_active),
+            UIA_DocumentControlTypeId => {
+                read_only == Some(false) || caret_active || (te.is_some() && selection.is_some())
+            }
+            // 网页的 contenteditable、Electron 等：值可改，或者 TextPattern2 说光标是活动的，
+            // 或者有 TextEdit pattern 并且有光标（选区）
+            _ => {
+                read_only == Some(false)
+                    || (tp.is_some() && caret_active)
+                    || (tp.is_some() && te.is_some() && selection.is_some())
+            }
         };
         if !editable {
             raw.kind = FieldKind::Other;
             return Ok(raw);
         }
         raw.kind = FieldKind::Text;
-        if let Ok(te) =
-            el.GetCurrentPatternAs::<IUIAutomationTextEditPattern>(UIA_TextEditPatternId)
-        {
+        if let Some(te) = &te {
             raw.composing = Some(match te.GetActiveComposition() {
                 Ok(r) => !text(&r).is_empty(),
                 Err(_) => false,

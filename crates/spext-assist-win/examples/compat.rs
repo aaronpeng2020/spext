@@ -116,6 +116,17 @@ mod win {
             "editable.html",
             "<div id=e contenteditable=true></div><script>e.focus()</script>",
         ));
+        // 反例：不能编辑、但拿得到焦点的元素，应该判成「不是输入框」（不出灰字、不吞 Tab）
+        let readonly = file_url(&page(
+            dir,
+            "readonly.html",
+            "<textarea id=e rows=5 readonly>some text</textarea><script>e.focus()</script>",
+        ));
+        let focusable = file_url(&page(
+            dir,
+            "focusable.html",
+            "<div id=e tabindex=0>some text</div><script>e.focus()</script>",
+        ));
         let mut v = vec![Target {
             name: "记事本".into(),
             cmd: Command::new("notepad.exe"),
@@ -158,6 +169,15 @@ mod win {
                 if let Some(t) = browser(&format!("{bname} {kind}"), exe, url, &profile) {
                     v.push(t);
                 }
+            }
+        }
+        for (kind, url) in [
+            ("只读 <textarea>（应判成不是输入框）", &readonly),
+            ("tabindex 的 div（应判成不是输入框）", &focusable),
+        ] {
+            let profile = dir.join(format!("Chrome-neg-{}", v.len()));
+            if let Some(t) = browser(&format!("Chrome {kind}"), chrome, url, &profile) {
+                v.push(t);
             }
         }
         v
