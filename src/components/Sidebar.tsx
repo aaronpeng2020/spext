@@ -16,6 +16,10 @@ import {
   LexiconSettingsPage,
   LexiconSidebarIcon,
 } from "@/spext/lexicon/LexiconSettings";
+import {
+  AutocompleteSettingsPage,
+  AutocompleteSidebarIcon,
+} from "@/spext/autocomplete/AutocompleteSettings";
 import HandyHand from "./icons/HandyHand";
 import { useSettings } from "../hooks/useSettings";
 import {
@@ -62,6 +66,12 @@ export const SECTIONS_CONFIG = {
     labelKey: "spext.lexicon.sidebar",
     icon: LexiconSidebarIcon,
     component: LexiconSettingsPage,
+    enabled: () => true,
+  },
+  autocomplete: {
+    labelKey: "spext.autocomplete.sidebar",
+    icon: AutocompleteSidebarIcon,
+    component: AutocompleteSettingsPage,
     enabled: () => true,
   },
   history: {

@@ -233,6 +233,8 @@ fn initialize_core_logic(app_handle: &AppHandle) {
     // SPEXT: the personal lexicon (spext.db)
     crate::spext::lexicon::init(app_handle);
     crate::spext::retention::init(app_handle);
+    // SPEXT: the autocomplete engine (M3; its model is another llama-server, started on demand)
+    crate::spext::autocomplete::init(app_handle);
 
     // Note: Shortcuts are NOT initialized here.
     // The frontend is responsible for calling the `initialize_shortcuts` command
@@ -850,6 +852,12 @@ pub fn run(cli_args: CliArgs) {
             spext::local_llm::cancel_local_llm_download,
             spext::local_llm::delete_local_llm_model,
             spext::local_llm::use_local_llm_model,
+            spext::autocomplete::get_autocomplete_status,
+            spext::autocomplete::set_autocomplete_settings,
+            spext::autocomplete::download_autocomplete_model,
+            spext::autocomplete::cancel_autocomplete_download,
+            spext::autocomplete::delete_autocomplete_model,
+            spext::autocomplete::autocomplete_debug,
             spext::history::get_history_asr,
             spext::lexicon::get_lexicon,
             spext::lexicon::add_lexicon_term,

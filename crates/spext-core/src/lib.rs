@@ -17,6 +17,7 @@
 //! 5. 粘贴后可以用 [`undo::plan`] 算出怎样把刚粘贴的校正结果换回规则层结果。
 
 pub mod asr;
+pub mod autocomplete;
 pub mod check;
 pub mod correction;
 pub mod lexicon;

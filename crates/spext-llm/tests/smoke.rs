@@ -259,3 +259,101 @@ fn kill(pid: u32) {
         }
     }
 }
+
+/// 联想补全（M3）：续写进程的参数、流式请求、前缀缓存、取消之后服务照常接下一个请求、`Managed` 按需启动和结束。
+#[test]
+fn completion_streams_caches_and_cancels() {
+    use spext_llm::completion::{complete, Cancel, Error, Request, Stop};
+    use spext_llm::managed::Managed;
+    let Some((server, model)) = setup() else {
+        return;
+    };
+    let mut opts = options(&server, &model);
+    opts.extra_args = spext_llm::server::completion_args();
+    // 和应用一样经守护启动：续写进程也不留孤儿
+    opts.guard_exe = Some(guard_exe());
+    let managed = Managed::new();
+    let ep = managed.ensure(opts.clone()).expect("start");
+    assert!(managed.running());
+    // 同一个模型再要一次：还是那个进程
+    assert_eq!(managed.ensure(opts.clone()).unwrap(), ep);
+
+    let t = Duration::from_secs(30);
+    let prompt = "Once upon a time, there was a little girl named Lily. She loved to play";
+    let req = |p: &'static str, n: u32| Request {
+        prompt: p,
+        n_predict: n,
+        grammar: None,
+    };
+    // 预热，再接着打几个字：只算新的部分
+    complete(
+        ep.port,
+        &ep.api_key,
+        &req(prompt, 1),
+        t,
+        &Cancel::new(),
+        |_| true,
+    )
+    .unwrap();
+    let longer = "Once upon a time, there was a little girl named Lily. She loved to play outside";
+    let out = complete(
+        ep.port,
+        &ep.api_key,
+        &req(longer, 8),
+        t,
+        &Cancel::new(),
+        |_| true,
+    )
+    .unwrap();
+    assert!(!out.pieces.is_empty());
+    assert!(out.pieces.iter().all(|p| p.1.is_some()), "logprobs");
+    let timings = out.timings.expect("timings");
+    assert!(timings.cache_n > 0, "{timings:?}");
+    assert!(timings.prompt_n < 10, "{timings:?}");
+
+    // 提前收手
+    let out = complete(
+        ep.port,
+        &ep.api_key,
+        &req(prompt, 50),
+        t,
+        &Cancel::new(),
+        |s| s.len() < 3,
+    )
+    .unwrap();
+    assert_eq!(out.stop, Some(Stop::Early));
+
+    // 别的线程取消：立刻返回，服务马上能接下一个请求
+    let cancel = Cancel::new();
+    let c2 = cancel.clone();
+    let (port, key) = (ep.port, ep.api_key.clone());
+    let h = std::thread::spawn(move || complete(port, &key, &req(prompt, 400), t, &c2, |_| true));
+    std::thread::sleep(Duration::from_millis(30));
+    cancel.cancel();
+    let r = h.join().unwrap();
+    assert!(
+        matches!(r, Err(Error::Cancelled)) || r.is_ok(),
+        "{:?}",
+        r.err()
+    );
+    let started = Instant::now();
+    complete(
+        ep.port,
+        &ep.api_key,
+        &req(longer, 4),
+        t,
+        &Cancel::new(),
+        |_| true,
+    )
+    .unwrap();
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        started.elapsed()
+    );
+
+    let pid = ep.server_pid;
+    managed.stop("test");
+    assert!(wait_gone(pid, Duration::from_secs(5)));
+    assert!(!managed.running());
+}

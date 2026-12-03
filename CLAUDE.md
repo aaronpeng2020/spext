@@ -20,24 +20,27 @@ SPEXT v2 是开源 AI 输入助手。桌面端 Fork 自 [Handy](https://github.c
 ```
 src/                  前端（React + TS + Tailwind，i18n 在 src/i18n/locales/）
   spext/              SPEXT 自己的前端代码：品牌常量、换名、模式、校正设置、词库、历史页的搜索和编辑（history/）、
-                      「修正上一句」的编辑框（fix/，单独的窗口页面）、自己的界面文字（locales/）
+                      「修正上一句」的编辑框（fix/，单独的窗口页面）、联想补全的设置页（autocomplete/）、自己的界面文字（locales/）
 src-tauri/            Rust 后端和 Tauri 配置（tauri.conf.json）
   src/managers/       音频、模型、转写、历史等核心逻辑
   src/commands/       给前端调用的 Tauri 命令
   src/spext/          SPEXT 自己的 Rust 代码：品牌常量、开关、新安装默认值、下载镜像、模式、校正接入、撤销、本机内置 LLM、个人词库、
-                      历史页查询和改后文本（entries）、从修改中学习（learning）、历史保留和录音清理（retention）、「修正上一句」（fix、ax）
+                      历史页查询和改后文本（entries）、从修改中学习（learning）、历史保留和录音清理（retention）、「修正上一句」（fix、ax）、
+                      联想补全的续写引擎（autocomplete：设置、按需启动续写模型、prewarm / suggest / cancel、调试命令）
   resources/spext-llm/  随应用分发的 llama-server（不入库，由 crates/spext-llm/build-llama-server.* 编译生成）
 tests/                Playwright 端到端测试
 scripts/              上游的辅助脚本
 .github/workflows/    spext-ci.yml（macOS + Windows）是我们的；其余是上游的 Linux 检查
 crates/spext-core/    SPEXT 的共享核心库（纯 Rust，不依赖 Tauri）：校正的规则层、提示词组装、输出检查、撤销、
                       个人词库（src/lexicon/：SQLite 存储、拼音、同音候选、直接替换、热词、从历史统计、从用户的修改中学习 learn.rs；
-                      data/ 是裁过的 jieba 词典）
-crates/spext-llm/     本机内置 LLM（不依赖 Tauri）：模型目录、按硬件推荐、启动和守护 llama-server；编译 llama-server 的脚本
-docs/                 SPEXT 的文档（PLAN.md、phase0/、m1.md、m2.md、upstream.md）
+                      data/ 是裁过的 jieba 词典）；联想补全的纯逻辑（src/autocomplete/：取窗口、提示词、清理和截断、
+                      按词切分、个人化检索）
+crates/spext-llm/     本机内置 LLM（不依赖 Tauri）：模型目录（校正模型、续写模型）、按硬件推荐、启动和守护 llama-server、
+                      按需启动的进程（managed.rs）、流式可取消的 /completion 客户端（completion.rs）；编译 llama-server 的脚本
+docs/                 SPEXT 的文档（PLAN.md、phase0/、m1.md、m2.md、m3.md、upstream.md）
 eval/                 SPEXT 的评测脚本（音频和模型不入库）；eval/correction/ 是 LLM 校正的文本测试集（含同音词用例、模拟词库、
                       学习闭环的训练句 learning_cases.jsonl）；
-                      eval/hotword_score.py 是热词实验的算分
+                      eval/hotword_score.py 是热词实验的算分；eval/autocomplete/ 是联想补全的评测（阶段 0 + --backend app）
 prototypes/           SPEXT 阶段 0 的原型
 ```
 
@@ -68,12 +71,16 @@ cd src-tauri && cargo test       # Rust 测试
 cd crates/spext-core && cargo test   # 共享核心库的测试
 cd crates/spext-core && cargo run --release --example lexicon_bench   # 词库的速度实测（候选、替换、热词）
 cd crates/spext-llm && cargo test -- --test-threads=1   # 本机 LLM 进程管理；设 SPEXT_LLAMA_SERVER、SPEXT_LLM_TEST_MODEL 时跑冒烟测试
+                                 # （SPEXT_LLM_TEST_MODEL 用续写的基座模型也行，0.8B 最快）
 python3 eval/correction/run.py --backend app --models-dir <放 GGUF 的目录> --tag app-qwen3.5-4b   # 走应用内置 LLM 的校正评测
 python3 eval/correction/run.py --backend none --tag rules-only   # 校正评测（见 eval/correction/README.md）
 python3 eval/correction/run.py --backend app --models-dir <目录> --cases homophone_cases.jsonl \
     --lexicon hints --lexicon-base lexicon_base.json --tag <名字>   # 同音词评测：--lexicon off|hints|rules 对应 M1 / 只提示 / 提示 + 直接替换
 python3 eval/correction/learn.py --backend app --models-dir <目录> --tag learn-4b   # 学习闭环的模拟评测（--backend none 不用 LLM）
 cd src-tauri && cargo test --release history_page_speed -- --ignored --nocapture   # 5 万条历史时一页的查询时间
+cd eval/autocomplete && python3 run.py --backend app --models-dir <放续写模型 GGUF 的目录> --app-model qwen3.5-2b-base --tag app-2b
+                                 # 联想补全评测：走应用的引擎（--app-cpu 纯 CPU；--skip-run 只按 judgments_app.tsv 重写报告）
+cd crates/spext-core && cargo run --release --example autocomplete_bench   # 5 万条历史时个人化检索的速度
 cd src-tauri && cargo clippy     # Rust lint
 ```
 
@@ -85,5 +92,5 @@ cd src-tauri && cargo clippy     # Rust lint
 - TypeScript：严格模式，不用 `any`；函数组件加 hooks；Tailwind；路径别名 `@/` → `./src/`。
 - 用户可见的文字一律走 i18next（ESLint 会拦硬编码字符串）：先在 `src/i18n/locales/en/translation.json` 加键，再补其他语言，否则 `check:translations` 失败。
 - 后台出错一律用 `notices::raise` 报给用户，不要新加事件、toast 或悬浮窗状态，细节见 `AGENTS.md` 的 Error notices 一节。
-- `src/bindings.ts` 由 tauri-specta 生成，改了 Rust 命令后用 debug 模式跑一次应用重新生成。
+- `src/bindings.ts` 由 tauri-specta 生成，改了 Rust 命令后用 debug 模式跑一次应用重新生成（不开窗口：`cd src-tauri && cargo build && ./target/debug/handy --list-models`）。
 - 提交信息用约定式前缀（`feat:`、`fix:`、`docs:`、`refactor:`、`chore:`）。

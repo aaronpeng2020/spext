@@ -1239,6 +1239,56 @@ async useLocalLlmModel(modelId: string) : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async getAutocompleteStatus() : Promise<Result<AutocompleteStatus, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_autocomplete_status") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async setAutocompleteSettings(settings: AutocompleteSettings) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_autocomplete_settings", { settings }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * 下载续写模型（事件同本机内置 LLM 的下载）。下载完如果还没选模型就选它。
+ */
+async downloadAutocompleteModel(modelId: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("download_autocomplete_model", { modelId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async cancelAutocompleteDownload(modelId: string) : Promise<void> {
+    await TAURI_INVOKE("cancel_autocomplete_download", { modelId });
+},
+async deleteAutocompleteModel(modelId: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("delete_autocomplete_model", { modelId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * 设置页的「试一试」：和 [`suggest`] 走同一条路径，但模型没在跑时等它启动（第一次要一两秒）。
+ * 联想的总开关关着也能试（只是不会出现在别的应用里）。
+ */
+async autocompleteDebug(before: string, after: string | null) : Promise<Result<AutocompleteDebug, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("autocomplete_debug", { before, after }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 /**
  * 历史列表里每条显示的识别方式（本地 / 线上服务商、线上失败的原因）。
  */
@@ -1637,6 +1687,52 @@ export type AutoUnavailableReason =
  * None of their languages fit the model.
  */
 { kind: "no_match" }
+/**
+ * 调试命令的结果：联想（或不显示的原因）、把握、各阶段耗时和中间结果。
+ */
+export type AutocompleteDebug = { shown: boolean; text: string | null; words: string[]; 
+/**
+ * 不显示的原因代码（`low_confidence`、`repeat`……）
+ */
+reason: string | null; confidence: number | null; raw: string; cleaned: string | null; history: string[]; terms: string[]; prompt_chars: number; model: string; timings: Timings }
+export type AutocompleteModel = { id: string; name: string; size_bytes: number; memory_mb: number; license: string; repo: string; downloaded: boolean }
+/**
+ * 联想补全的设置（存在 Handy 设置文件的独立键 `spext_autocomplete` 下）。
+ */
+export type AutocompleteSettings = { 
+/**
+ * 总开关，默认关（读别的应用里的文字很敏感，PLAN 5.9）
+ */
+enabled: boolean; 
+/**
+ * 续写模型 id；空串是按推荐
+ */
+model: string; 
+/**
+ * 置信度门槛（显示部分的平均 token 概率，0～1），低于它不显示
+ */
+threshold: number; 
+/**
+ * 用个人数据（历史、词库）
+ */
+personal: boolean }
+export type AutocompleteStatus = { 
+/**
+ * 这个构建带了 llama-server。
+ */
+available: boolean; models: AutocompleteModel[]; recommended: string | null; 
+/**
+ * `gpu_and_memory` / `no_gpu` / `memory` / `not_enough_memory`
+ */
+reason: string; 
+/**
+ * 实际会用的模型（设置里选的或推荐的，已下载）。
+ */
+active_model: string | null; running: boolean; 
+/**
+ * 个人化检索索引里的历史句子数。
+ */
+history_sentences: number; settings: AutocompleteSettings }
 export type AvailableAccelerators = { transcribe: string[]; gpu_devices: GpuDeviceOption[] }
 export type BindingResponse = { success: boolean; binding: ShortcutBinding | null; error: string | null }
 /**
@@ -2195,6 +2291,42 @@ export type StreamWorkKind = "transcribing" | "polishing"
  * and `Dark` force one of the two palettes Handy already ships.
  */
 export type Theme = "system" | "light" | "dark"
+/**
+ * 各阶段耗时（毫秒）。
+ */
+export type Timings = { 
+/**
+ * 从调用到返回。
+ */
+total_ms: number; 
+/**
+ * 取窗口 + 个人化检索 + 拼提示词。
+ */
+prepare_ms: number; 
+/**
+ * 请求（含排队、算前文、生成）。
+ */
+request_ms: number; 
+/**
+ * 请求发出到第一个片段。
+ */
+first_piece_ms: number | null; 
+/**
+ * 清理、门槛、分词。
+ */
+clean_ms: number; 
+/**
+ * 这次实际算的前文 token（缓存命中的不算；提前收手时拿不到）。
+ */
+prompt_tokens: number | null; 
+/**
+ * 从缓存复用的 token。
+ */
+cached_tokens: number | null; 
+/**
+ * 生成了几个片段。
+ */
+generated: number }
 export type TranscribeAcceleratorSetting = "auto" | "cpu" | "gpu"
 /**
  * Emitted when a dictation finishes (not on cancel); onboarding uses it to measure speed.

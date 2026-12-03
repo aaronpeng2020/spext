@@ -4,6 +4,17 @@ SPEXT v2 阶段 0 的联想补全部分：用 llama.cpp 跑续写型的基座模
 
 结论见 [docs/phase0/autocomplete-prototype.md](../../docs/phase0/autocomplete-prototype.md)，汇总表见 [results/summary.md](results/summary.md)。
 
+## 应用路径（M3 工作包 1）：`--backend app`
+
+```bash
+python3 run.py --backend app --models-dir ~/.cache/spext-eval/autocomplete/models --app-model qwen3.5-2b-base --tag app-2b
+python3 run.py --backend app --models-dir ... --app-model qwen3.5-0.8b-base --app-cpu --tag app-0.8b-cpu
+python3 run.py --backend app ... --tag app-2b --skip-run   # 改了评分后只重写报告
+python3 memory.py <续写模型 GGUF> <校正模型 GGUF>          # 两个 llama-server 的内存
+```
+
+不自己起 llama-server，而是跑 `src-tauri` 的测试 `spext::autocomplete::tests::e2e_autocomplete_eval`：取窗口 → 个人化检索 → 提示词 → llama-server → 清理 → 置信度门槛，和应用同一份代码（`app_eval.py` 准备输入、算分、写 `results/<tag>/report.md` 和 `app.jsonl`）。情形：热缓存、新输入框、长文、长文接着打、个人化（虚构的 6 条历史；再混进校正评测的 207 句真实句子）、冷启动，以及长文里退格 / 插字 / 换框各重算多少 token。人工评分在 `judgments_app.tsv`（按 tag、id、灰字对上；灰字变了报告里会列出没评的）。结论见 [docs/m3.md](../../docs/m3.md)。
+
 ## 文件
 
 | 文件 | 内容 |

@@ -428,5 +428,62 @@
       "title": "Edited Text Copied",
       "explanation": "It couldn't be replaced safely in place, so the edited text is on the clipboard: paste it yourself. The edit is saved in History."
     }
+  },
+  "autocomplete": {
+    "sidebar": "Autocomplete",
+    "title": "Autocomplete",
+    "enabled": {
+      "label": "Suggest while typing",
+      "description": "When you pause while typing, SPEXT suggests how the sentence might continue in gray text. It runs entirely on this computer. Off by default. Showing the gray text in other apps comes in a later update; for now you can try it below."
+    },
+    "unavailable": "This build does not include the on-device inference program, so autocomplete is not available.",
+    "models": {
+      "title": "Continuation model",
+      "description": "A small base model that continues your text. It is separate from the correction model and only loads while autocomplete is in use."
+    },
+    "reason": {
+      "gpu_and_memory": "This computer has GPU acceleration and enough memory, so 2B is recommended.",
+      "no_gpu": "This computer has no GPU acceleration, so 0.8B is recommended: 2B on the CPU alone is too slow to keep up with typing.",
+      "memory": "Memory is tight next to the other models, so 0.8B is recommended.",
+      "not_enough_memory": "There is not enough free memory for a continuation model next to the other models."
+    },
+    "threshold": {
+      "label": "Confidence threshold",
+      "description": "Suggestions the model is less sure of than this are not shown. Higher shows fewer but better suggestions."
+    },
+    "personal": {
+      "label": "Use my history and lexicon",
+      "description": "Before each suggestion, a few past sentences and lexicon terms related to what you are typing are given to the model. Nothing leaves this computer. Indexed: {{n}} sentences."
+    },
+    "try": {
+      "group": "Try it",
+      "title": "Try autocomplete",
+      "description": "Type the start of a sentence; the suggestion appears in gray after it. The first try loads the model, which takes a second or two.",
+      "placeholder": "e.g. Thanks for your feedback, we have",
+      "run": "Suggest",
+      "running": "Thinking…",
+      "hidden": "(nothing shown: {{reason}})",
+      "words": "Accepted word by word: {{words}}",
+      "stats": "Confidence {{confidence}} · {{total}} in total, first piece after {{first}} · {{model}}",
+      "raw": "Model output: {{raw}}",
+      "personal": "Personal context used: {{items}}"
+    },
+    "reasons": {
+      "empty": "nothing left after cleaning",
+      "repeat": "it repeated your text",
+      "question": "it turned a statement into a question",
+      "instruction": "it sounded like an instruction to an AI",
+      "format": "it added formatting your text does not use",
+      "invented": "it made up a date or number",
+      "partial_mismatch": "it did not finish the word you were typing",
+      "low_confidence": "the model was not sure enough",
+      "disabled": "autocomplete is off",
+      "empty_context": "there is no text yet",
+      "cursor_mid_line": "the cursor is in the middle of a line",
+      "model_missing": "no continuation model is downloaded",
+      "loading": "the model is still loading",
+      "cancelled": "a newer request replaced it",
+      "error": "something went wrong"
+    }
   }
 }
