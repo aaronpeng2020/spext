@@ -95,3 +95,9 @@ git merge-base main handy/vX.Y.Z                  # 应该输出 vX.Y.Z 的提�
 | 便携版标记文件内容 `Handy Portable Mode`、Linux 安装路径 `/usr/lib/Handy`、`handy_keys` 键盘实现名 | 内部标识 | 不是给用户看的名字，改了反而和上游的安装器、迁移逻辑对不上 |
 
 没有发现统计上报、崩溃上报之类的遥测代码。除了上面几项，应用只会连接用户自己配置的 LLM 服务商。
+
+## 已知的小问题
+
+- **Bundle ID 以 `.app` 结尾**：按工作包要求用了 `ai.spext.app`，Tauri 构建时会警告「以 `.app` 结尾，和 macOS 应用包的扩展名冲突，不推荐」。目前只是警告，构建和启动都正常。Bundle ID 决定应用数据目录和系统权限记录，**正式发布后再改就要做数据迁移、用户要重新授权**，所以要换（比如 `ai.spext.desktop`）最好在 M7 首次发布前定下来。
+- **可执行文件名还是 `handy`**：`SPEXT.app/Contents/MacOS/handy`，来自 Cargo 包名。Dock、菜单栏、权限弹窗里显示的是 `CFBundleName`（SPEXT），但活动监视器里进程名是 `handy`。可以用 `tauri.conf.json` 的 `mainBinaryName` 改，不用动 crate 名；要连同 Windows 安装器、命令行用法一起验证，留到 M7。
+- **Windows 上跑 `cargo test`**：transcribe-cpp 在 Windows 上是动态库，`build.rs` 把 DLL 放在 `src-tauri/transcribe-libs/`，测试程序要把这个目录加进 `PATH` 才能启动（`spext-ci.yml` 里已处理）。Windows 构建还要 Vulkan SDK 和 SPIRV-Headers，做法同上游的 `build.yml`（已删，可在上游历史里查）。
