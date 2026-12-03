@@ -834,6 +834,13 @@ pub fn run(cli_args: CliArgs) {
             spext::history::get_history_correction,
             spext::correction::get_correction_settings,
             spext::correction::set_correction_settings,
+            spext::asr::get_asr_settings,
+            spext::asr::save_asr_provider,
+            spext::asr::delete_asr_provider,
+            spext::asr::set_asr_default_route,
+            spext::asr::set_asr_consent,
+            spext::asr::test_asr_provider,
+            spext::history::get_history_asr,
         ])
         .events(collect_events![
             managers::history::HistoryUpdatePayload,

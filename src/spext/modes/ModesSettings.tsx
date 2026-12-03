@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/Input";
 import { SettingContainer } from "@/components/ui/SettingContainer";
 import { SettingsGroup } from "@/components/ui/SettingsGroup";
 import { Switch } from "@/components/ui/Switch";
+import { RouteSelect } from "@/spext/asr/RouteSelect";
 import { ModeShortcut } from "./ModeShortcut";
 import { useModesStore } from "./modesStore";
 
@@ -229,6 +230,19 @@ const ModeCard: React.FC<ModeCardProps> = ({
                 value === FOLLOW ? null : (value as ShortcutActivation),
             })
           }
+        />
+      </SettingContainer>
+      <SettingContainer
+        title={t("spext.asr.route.modeTitle")}
+        description={t("spext.asr.route.modeDescription")}
+        grouped
+        disabled={!enabled}
+      >
+        <RouteSelect
+          allowFollow
+          value={mode.model ?? null}
+          onChange={(route) => save({ model: route })}
+          disabled={!enabled}
         />
       </SettingContainer>
       <SettingContainer

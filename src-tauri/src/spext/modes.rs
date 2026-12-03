@@ -49,7 +49,8 @@ pub struct Mode {
     /// 触发方式；`None` 跟随通用设置里的 `shortcut_activation`。
     #[serde(default)]
     pub activation: Option<ShortcutActivation>,
-    /// 识别模型；`None` 用全局默认。只留字段，还没有按模式切换模型。
+    /// 识别方式：`None` 跟随全局默认，`"local"` 本地模型（全局选中的那个），
+    /// `"online:<服务商 id>"` 线上识别（见 `spext::asr`）。
     #[serde(default)]
     pub model: Option<String>,
     /// 是否经 LLM 后处理。
@@ -310,6 +311,11 @@ fn create_in(modes: &mut Vec<Mode>, name: &str, now: i64) -> Result<Mode, String
 /// 用前端传来的模式更新同 id 的模式；返回更新后的模式和启用状态是否变了。
 fn update_in(modes: &mut [Mode], update: Mode, now: i64) -> Result<(Mode, bool), String> {
     let name = validate_name(&update.name)?;
+    if let Some(route) = update.model.as_deref() {
+        if spext_core::asr::parse_route(Some(route)).is_none() {
+            return Err(format!("Invalid recognition route '{route}'"));
+        }
+    }
     let mode = modes
         .iter_mut()
         .find(|m| m.id == update.id)

@@ -166,6 +166,30 @@ SPEXT 的代码在 `src-tauri/src/spext/{modes,hotkeys,llm,history}.rs`、`src/s
 - 上游改了紧凑悬浮窗的尺寸（`overlay.rs` 的 `OVERLAY_WIDTH` / `OVERLAY_HEIGHT`，现在 266×50），波纹胶囊（`wave.css` 的 `--spw-w` / `--spw-h`，256×40）要小于它。
 - 上游改了「粘贴成功后隐藏悬浮窗」那段（`actions.rs` 里 `(true, None)` 分支），`spext::overlay::finish` 的调用跟着挪。
 
+### 线上识别（M1 工作包 6）
+
+逻辑在 `crates/spext-core/src/asr.rs`（识别方式、编码、请求体、结果解析）、`src-tauri/src/spext/asr.rs`（设置、发请求、退回本地）、`src-tauri/src/spext/history.rs`（`spext_entry_asr` 表）、`src/spext/asr/`。上游文件里只有下面这些调用点（设计见 [m1.md](m1.md) 工作包 6）：
+
+| 文件 | 改动 | 原因 |
+|------|------|------|
+| `src-tauri/src/actions.rs` | `start()` 开头 `let online = spext::asr::begin(...)`；线上时跳过本地模型的加载和「没有模型」的检查（`!online &&`），不当作流式模型、不开 `start_stream`；`stop()` 里 `tm.transcribe_recording(samples)` 换成 `spext::asr::transcribe(...).await`；粘贴成功时的提示多 `.or(spext_asr_notice)`（退回本地的提示）；识别失败的提示换成 `spext::asr::failure_notice(&err)` | 线上识别不需要本地模型；失败时退回本地或报「线上识别失败」，失败的录音照旧存进历史 |
+| `src-tauri/src/managers/transcription_jobs.rs` | `tm.transcribe_in_chunks(...)` 包一层 `spext::asr::retranscribe` | 历史里重试、转写文件也按模式的识别方式 |
+| `src-tauri/src/managers/transcription.rs` | `post_process_transcription_text` 改成 `pub(crate)` | 线上识别的文本也过 Handy 的整理（简繁、自定义词、口头禅）和规则层 |
+| `src-tauri/src/notices.rs` | `NoticeCode` 加 `OnlineAsrFallback`（Warning）、`OnlineAsrFailed`（Error），托盘标题由 `spext::asr::tray_title` 给 | 走 Handy 唯一的报错通道；标题在 SPEXT 自己的翻译里，不改上游翻译文件 |
+| `src-tauri/src/lib.rs` | 命令列表加 `spext::asr::*`（6 个）、`spext::history::get_history_asr` | 设置页、历史 |
+| `src/lib/notices.ts` | 两个新代码的标题和说明（`spext.asr.notice.*`） | 同上 |
+| `src/components/Sidebar.tsx` | 加「线上识别」页（图标和组件都从 `@/spext/asr/AsrSettings` 引入） | 设置界面 |
+| `src/overlay/RecordingOverlay.tsx` | 精简样式的录音行、处理中行的右侧加 `<OnlineBadge />` | 悬浮窗的线上标识（波纹样式在 SPEXT 自己的 `WaveOverlay.tsx` 里加） |
+| `src/bindings.ts` | 重新生成（调试版 `handy --list-models`） | tauri-specta 生成 |
+
+依赖：`crates/spext-core` 加了 `serde_json`、`flacenc`（纯 Rust 的 FLAC 编码，Apache-2.0，关掉默认特性），`src-tauri/Cargo.lock` 跟着变。`src-tauri/Cargo.toml` 没改（multipart 请求体自己拼，不开 reqwest 的 `multipart` 特性）。
+
+合并上游时重点看：
+- `TranscribeAction::start` 里加载模型、判断流式、`start_stream` 的写法变了，`!online` 的几处判断跟着挪；`stop()` 里 `transcribe_recording` 的调用处、失败时存空历史的逻辑变了，跟着挪。
+- `Transcription` 结构、`post_process_transcription_text` 的签名变了，`spext::asr::finish_online` 跟着改。
+- 上游给 `NoticeCode` 加了新代码不受影响；上游改了 `tray_title` 的写法（比如不再从翻译文件生成），两个 SPEXT 代码跟着改。
+- 上游自己加了线上识别（Handy 目前定位完全离线，可能性不大），要评估两套怎么合。
+
 ### 切断上游的发布通道
 
 | 文件 | 改动 | 原因 |

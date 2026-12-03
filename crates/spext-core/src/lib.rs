@@ -1,8 +1,9 @@
 //! SPEXT 的共享核心库。
 //!
-//! 校正、词库、同步的逻辑都放在这里，桌面端（`src-tauri`）以路径依赖引用，以后 iOS 通过
+//! 校正、线上识别、词库、同步的逻辑都放在这里，桌面端（`src-tauri`）以路径依赖引用，以后 iOS 通过
 //! UniFFI 调用（见 docs/PLAN.md 5.1、5.3 节）。这个库不依赖 Tauri、不做网络请求、不读写文件，
-//! 全是可单测的纯函数：LLM 请求由调用方用自己的客户端发出，结果再交回 [`correction::finish`]。
+//! 全是可单测的纯函数：LLM 请求、线上识别请求由调用方用自己的客户端发出，结果再交回
+//! [`correction::finish`]、[`asr::parse_response`]。
 //!
 //! 一次「听写并校正」的流水线：
 //!
@@ -13,6 +14,7 @@
 //! 4. [`correction::finish`] 用 [`check::check`] 检查输出，能用就用，不能用就退回规则层结果并给出原因。
 //! 5. 粘贴后可以用 [`undo::plan`] 算出怎样把刚粘贴的校正结果换回规则层结果。
 
+pub mod asr;
 pub mod check;
 pub mod correction;
 pub mod prompt;

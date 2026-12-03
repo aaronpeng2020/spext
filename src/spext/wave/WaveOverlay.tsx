@@ -17,6 +17,7 @@ import {
   type WavePhase,
 } from "./wavePhase";
 import "./wave.css";
+import { OnlineBadge } from "@/spext/asr/OnlineBadge";
 
 // ---- 当前悬浮窗样式：RecordingOverlay 每次读设置时顺手告诉这里 ----
 let overlayStyle: OverlayStyle | null = null;
@@ -186,6 +187,7 @@ export const WaveOverlay: React.FC<WaveOverlayProps> = React.memo(
                 reduced={reduced}
               />
               <div className="spw-r">
+                <OnlineBadge />
                 {busy && (
                   <button
                     className="sx"

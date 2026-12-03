@@ -58,6 +58,15 @@ const NOTICE_DISPLAY: Record<NoticeCode, NoticeDisplay> = {
     title: "errors.filePostProcessFailedTitle",
     explanation: (t) => t("errors.filePostProcessFailed"),
   },
+  // SPEXT: online recognition (titles in src/spext/locales/)
+  OnlineAsrFallback: {
+    title: "spext.asr.notice.fallbackTitle",
+    explanation: (t) => t("spext.asr.notice.fallback"),
+  },
+  OnlineAsrFailed: {
+    title: "spext.asr.notice.failedTitle",
+    explanation: (t) => t("spext.asr.notice.failed"),
+  },
 };
 
 export const noticeDisplay = (code: NoticeCode) => NOTICE_DISPLAY[code];

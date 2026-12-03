@@ -106,5 +106,109 @@
     "correcting": "Correcting",
     "done": "Typed",
     "fallback": "Not corrected — original typed"
+  },
+  "asr": {
+    "sidebar": "Online Recognition",
+    "title": "Online Recognition",
+    "description": "When this computer can't run a good local model, an online service can transcribe your recordings instead. Off by default: audio only leaves this computer after you pick an online provider here.",
+    "route": {
+      "title": "Default recognizer",
+      "description": "Used by every mode that doesn't set its own.",
+      "local": "Local model ({{model}})",
+      "localNoModel": "Local model (none selected yet)",
+      "online": "Online · {{name}}",
+      "follow": "Follow default ({{current}})",
+      "modeTitle": "Recognizer",
+      "modeDescription": "Whether this mode uses the local model or an online service."
+    },
+    "providers": {
+      "title": "Online providers",
+      "description": "Any OpenAI-compatible transcription endpoint (/v1/audio/transcriptions): OpenAI, Groq, or a self-hosted service such as whisper.cpp. The whole recording is uploaded when you release the shortcut.",
+      "empty": "No providers yet.",
+      "add": "Add provider",
+      "presets": {
+        "openai": "OpenAI",
+        "groq": "Groq",
+        "custom": "Local / self-hosted"
+      },
+      "name": "Name",
+      "baseUrl": "Base URL",
+      "baseUrlDescription": "/audio/transcriptions is appended.",
+      "apiKey": "API key",
+      "apiKeyDescription": "Stored in the settings file on this computer, like LLM provider keys. Leave empty if your service needs none.",
+      "model": "Model",
+      "language": "Language",
+      "languageOptions": {
+        "follow": "Follow the language in General settings",
+        "zh": "Chinese (zh)",
+        "en": "English (en)",
+        "auto": "Don't specify; let the service detect"
+      },
+      "prompt": "Prompt",
+      "promptDescription": "Sent as the prompt to bias spelling and vocabulary (Whisper only reads the last ~200 characters).",
+      "customWords": "Include custom words",
+      "customWordsDescription": "Appends your custom words to the prompt to help with names and jargon.",
+      "format": "Upload format",
+      "formatDescription": "FLAC is lossless and about half the size of WAV, so it uploads faster. Use WAV if your service doesn't accept FLAC.",
+      "timeout": "Timeout (seconds)",
+      "timeoutDescription": "After this long without a result, the local model takes over (longer recordings get extra time).",
+      "save": "Save",
+      "saved": "Saved",
+      "delete": "Delete",
+      "confirmDelete": "Confirm delete",
+      "test": "Test connection",
+      "testing": "Testing…",
+      "testOk": "Connected in {{ms}} ms (uploaded 1 s of silence)",
+      "testFailed": "Failed: {{reason}}",
+      "testHint": "The test uploads 1 second of silence; services billed by duration charge a tiny amount.",
+      "nameDescription": "Shown in the recognizer options, the overlay and History.",
+      "modelDescription": "The provider's model name, such as whisper-large-v3-turbo or gpt-4o-mini-transcribe. Self-hosted services often ignore it.",
+      "languageDescription": "Tells the service which language is spoken. For mixed Chinese and English, choose Chinese."
+    },
+    "errors": {
+      "name-required": "Enter a name",
+      "invalid-url": "The base URL must start with http:// or https://",
+      "model-required": "Enter a model name",
+      "consent-required": "Agree to uploading recordings first",
+      "save": "Couldn't save: {{error}}"
+    },
+    "consent": {
+      "title": "Turn on online recognition?",
+      "body": "With “{{name}}”, each recording of what you say is uploaded to {{host}}, which sends back the text. SPEXT sends your audio nowhere else; how the provider handles and keeps it is up to its privacy policy.",
+      "overlay": "While online recognition is in use, the overlay shows a cloud icon.",
+      "fallback": "If online recognition fails and a local model is downloaded, the local model transcribes instead.",
+      "confirm": "Turn on",
+      "cancel": "Cancel",
+      "close": "Close"
+    },
+    "overlay": {
+      "badge": "Uploading to {{name}} for recognition"
+    },
+    "notice": {
+      "fallbackTitle": "Used Local Recognition",
+      "fallback": "The online service returned nothing, so the local model transcribed this one.",
+      "failedTitle": "Online Recognition Failed",
+      "failed": "The recording is kept in History; you can retry it later."
+    },
+    "history": {
+      "local": "Local",
+      "online": "Online · {{name}}",
+      "fellBack": "Online failed, used local",
+      "failed": "Online failed: {{reason}}",
+      "tooltip": "Recognizer",
+      "latency": "online took {{ms}} ms"
+    },
+    "reason": {
+      "timeout": "timed out",
+      "connect": "couldn't connect",
+      "auth": "invalid key or no access",
+      "not_found": "URL or model not found",
+      "too_large": "recording too large",
+      "rate_limited": "rate limited or out of quota",
+      "server": "service error",
+      "http": "request rejected",
+      "bad_response": "unexpected response",
+      "not_configured": "URL or model missing"
+    }
   }
 }

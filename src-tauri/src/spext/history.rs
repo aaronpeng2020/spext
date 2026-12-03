@@ -1,11 +1,12 @@
 //! 历史记录里记下每条是用哪个模式输入的、校正得怎样（工作包 4：用了 LLM 的输出、LLM 没改、
-//! 还是退回了规则层结果以及原因）。
+//! 还是退回了规则层结果以及原因）、本地还是线上识别的（工作包 6）。
 //!
 //! Handy 的历史表由它自己的迁移序列（`managers/history.rs` 的 `MIGRATIONS`，按 SQLite 的
 //! `user_version` 计数）管理。往里加列会和上游以后加的迁移撞号：用户库的版本号对上了，上游的
 //! 迁移却会被跳过。所以在同一个 history.db 里另建一张表，`CREATE TABLE IF NOT EXISTS`，
 //! 按录音文件名（Handy 每条历史唯一的 `file_name`）关联，不碰 Handy 的表和版本号。
 
+use super::asr::AsrRecord;
 use super::correction::CorrectionRecord;
 use super::modes::{self, ModeRef};
 use log::warn;
@@ -26,11 +27,21 @@ const CORRECTIONS_SQL: &str = "CREATE TABLE IF NOT EXISTS spext_entry_correction
     latency_ms INTEGER
 )";
 
+const ASR_SQL: &str = "CREATE TABLE IF NOT EXISTS spext_entry_asr (
+    file_name TEXT PRIMARY KEY,
+    engine TEXT NOT NULL,
+    provider TEXT,
+    model TEXT,
+    error TEXT,
+    latency_ms INTEGER
+)";
+
 fn open_at(db_path: &Path) -> rusqlite::Result<Connection> {
     let conn = Connection::open(db_path)?;
     conn.busy_timeout(std::time::Duration::from_secs(2))?;
     conn.execute(TABLE_SQL, [])?;
     conn.execute(CORRECTIONS_SQL, [])?;
+    conn.execute(ASR_SQL, [])?;
     Ok(conn)
 }
 
@@ -94,6 +105,53 @@ fn correction_in(conn: &Connection, file_name: &str) -> rusqlite::Result<Option<
         },
     )
     .optional()
+}
+
+fn record_asr_in(conn: &Connection, file_name: &str, r: &AsrRecord) -> rusqlite::Result<()> {
+    conn.execute(
+        "INSERT OR REPLACE INTO spext_entry_asr (file_name, engine, provider, model, error, latency_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![
+            file_name,
+            r.engine,
+            r.provider,
+            r.model,
+            r.error,
+            r.latency_ms.map(|v| v as i64)
+        ],
+    )?;
+    Ok(())
+}
+
+fn asr_in(conn: &Connection, file_name: &str) -> rusqlite::Result<Option<AsrRecord>> {
+    conn.query_row(
+        "SELECT engine, provider, model, error, latency_ms FROM spext_entry_asr WHERE file_name = ?1",
+        params![file_name],
+        |row| {
+            Ok(AsrRecord {
+                engine: row.get(0)?,
+                provider: row.get(1)?,
+                model: row.get(2)?,
+                error: row.get(3)?,
+                latency_ms: row.get::<_, Option<i64>>(4)?.map(|v| v.max(0) as u64),
+            })
+        },
+    )
+    .optional()
+}
+
+/// 识别完（成功、退回本地或失败）调用：这条录音是本地还是线上识别的、用的哪个服务。
+pub fn record_asr(app: &AppHandle, file_name: &str, record: &AsrRecord) {
+    if let Some(conn) = open(app) {
+        if let Err(e) = record_asr_in(&conn, file_name, record) {
+            warn!("Failed to record the recognizer of a history entry: {e}");
+        }
+    }
+}
+
+/// 这条录音是哪个模式输入的（模式 id）。
+pub fn mode_of(app: &AppHandle, file_name: &str) -> Option<String> {
+    let conn = open(app)?;
+    mode_in(&conn, file_name).ok()?.map(|m| m.id)
 }
 
 /// 保存历史之前调用：这条录音是哪个模式、校正得怎样。不属于模式的输入（命令行触发的 Handy 动作）
@@ -161,6 +219,17 @@ pub fn get_history_correction(app: AppHandle, file_name: String) -> Option<Corre
         .flatten()
 }
 
+/// 历史列表里每条显示的识别方式（本地 / 线上服务商、线上失败的原因）。
+#[tauri::command]
+#[specta::specta]
+pub fn get_history_asr(app: AppHandle, file_name: String) -> Option<AsrRecord> {
+    let conn = open(&app)?;
+    asr_in(&conn, &file_name)
+        .map_err(|e| warn!("Failed to read the recognizer of a history entry: {e}"))
+        .ok()
+        .flatten()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -217,6 +286,26 @@ mod tests {
         );
         record_correction_in(&conn, "handy-1.wav", None).unwrap();
         assert_eq!(correction_in(&conn, "handy-1.wav").unwrap(), None);
+        // 识别方式：线上失败退回本地，重试后改成线上成功
+        let fell_back = AsrRecord {
+            engine: "local".into(),
+            provider: Some("Groq".into()),
+            model: Some("qwen3-asr-1.7b".into()),
+            error: Some("timeout".into()),
+            latency_ms: Some(10_000),
+        };
+        assert_eq!(asr_in(&conn, "handy-1.wav").unwrap(), None);
+        record_asr_in(&conn, "handy-1.wav", &fell_back).unwrap();
+        assert_eq!(asr_in(&conn, "handy-1.wav").unwrap(), Some(fell_back));
+        let online = AsrRecord {
+            engine: "online".into(),
+            provider: Some("Groq".into()),
+            model: Some("whisper-large-v3-turbo".into()),
+            error: None,
+            latency_ms: Some(480),
+        };
+        record_asr_in(&conn, "handy-1.wav", &online).unwrap();
+        assert_eq!(asr_in(&conn, "handy-1.wav").unwrap(), Some(online));
 
         let version: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))

@@ -1,10 +1,12 @@
-// 历史记录每条旁边的模式名和校正状态（记录时的值，后端见 src-tauri/src/spext/history.rs）。
+// 历史记录每条旁边的模式名、识别方式和校正状态（记录时的值，后端见 src-tauri/src/spext/history.rs）。
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { commands, type CorrectionRecord } from "@/bindings";
+import { commands, type AsrRecord, type CorrectionRecord } from "@/bindings";
+import { HistoryAsrTag } from "@/spext/asr/HistoryAsrTag";
 
 interface Tags {
   mode: string | null;
+  asr: AsrRecord | null;
   correction: CorrectionRecord | null;
 }
 
@@ -26,8 +28,9 @@ export const HistoryModeTag: React.FC<{ fileName: string }> = ({
     Promise.all([
       commands.getHistoryMode(fileName).catch(() => null),
       commands.getHistoryCorrection(fileName).catch(() => null),
-    ]).then(([mode, correction]) => {
-      const next = { mode: mode?.name ?? null, correction };
+      commands.getHistoryAsr(fileName).catch(() => null),
+    ]).then(([mode, correction, asr]) => {
+      const next = { mode: mode?.name ?? null, asr, correction };
       cache.set(fileName, next);
       if (alive) setTags(next);
     });
@@ -80,6 +83,7 @@ export const HistoryModeTag: React.FC<{ fileName: string }> = ({
           {tags.mode}
         </span>
       )}
+      {tags.asr && <HistoryAsrTag record={tags.asr} />}
       {correctionTag}
     </>
   );

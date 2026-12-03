@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import SpextWordmark from "@/spext/SpextWordmark";
 import { ModesSettings } from "@/spext/modes/ModesSettings";
+import { AsrSettingsPage, AsrSidebarIcon } from "@/spext/asr/AsrSettings";
 import HandyHand from "./icons/HandyHand";
 import { useSettings } from "../hooks/useSettings";
 import {
@@ -63,6 +64,12 @@ export const SECTIONS_CONFIG = {
     labelKey: "sidebar.models",
     icon: Cpu,
     component: ModelsSettings,
+    enabled: () => true,
+  },
+  asr: {
+    labelKey: "spext.asr.sidebar",
+    icon: AsrSidebarIcon,
+    component: AsrSettingsPage,
     enabled: () => true,
   },
   advanced: {
