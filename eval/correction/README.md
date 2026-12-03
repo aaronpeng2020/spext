@@ -53,4 +53,4 @@ cd ~/code/spext && python3 eval/correction/run.py --endpoint http://127.0.0.1:18
 SPEXT_EVAL_API_KEY=... python3 eval/correction/run.py --endpoint https://api.example.com/v1 --model xxx --tag xxx
 ```
 
-试新的提示词：`--rules eval/correction/prompts/vN.txt`。只跑几条：`--only S01,Q05`。
+试新的提示词：`--rules eval/correction/prompts/vN.txt`。只跑几条：`--only S01,Q05`。服务端不是温度 0 时结果有波动，用 `--repeat 3` 跑几轮取平均。
