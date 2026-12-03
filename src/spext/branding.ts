@@ -5,6 +5,7 @@
 
 import en from "./locales/en.json";
 import zh from "./locales/zh.json";
+import enOverrides from "./locales/overrides/en.json";
 import zhOverrides from "./locales/overrides/zh.json";
 
 export const APP_NAME = "SPEXT";
@@ -19,6 +20,7 @@ const SPEXT_STRINGS: Record<string, Record<string, unknown>> = { en, zh };
  * 在载入时覆盖上去。只放明显译错、漏译或和系统叫法不一致的条目。
  */
 const UPSTREAM_OVERRIDES: Record<string, Record<string, unknown>> = {
+  en: enOverrides,
   zh: zhOverrides,
 };
 

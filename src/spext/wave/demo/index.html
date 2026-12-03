@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SPEXT 波纹悬浮窗演示（开发用）</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family:
+          -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+      }
+      body {
+        margin: 0;
+        padding: 20px;
+        background: #f3f3f5;
+        color: #222;
+      }
+      h1 {
+        font-size: 18px;
+        margin: 0 0 4px;
+      }
+      p.lead {
+        margin: 0 0 16px;
+        color: #666;
+        font-size: 13px;
+      }
+      .bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 16px;
+      }
+      .bar button,
+      .bar select {
+        font: inherit;
+        font-size: 13px;
+        padding: 4px 10px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+        gap: 14px;
+      }
+      .cell {
+        background: #fff;
+        border-radius: 8px;
+        padding: 8px;
+        box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+      }
+      .cell h2 {
+        font-size: 12px;
+        font-weight: 500;
+        margin: 0 0 6px;
+        color: #555;
+      }
+      /* 「桌面」：悬浮窗口（266×50）贴着它的底边或顶边居中，和真实窗口一样 */
+      .desk {
+        position: relative;
+        height: 70px;
+        border-radius: 6px;
+        overflow: hidden;
+        display: flex;
+        justify-content: center;
+        align-items: flex-end;
+      }
+      .desk.top {
+        align-items: flex-start;
+      }
+      .desk.bg-white {
+        background: #ffffff;
+      }
+      .desk.bg-black {
+        background: #0b0b0c;
+      }
+      .desk.bg-wall {
+        background:
+          radial-gradient(circle at 20% 30%, #f6b26b 0, transparent 45%),
+          radial-gradient(circle at 80% 70%, #3d85c6 0, transparent 50%),
+          linear-gradient(120deg, #6a329f, #c27ba0 60%, #ffe599);
+      }
+      .desk.bg-doc {
+        background: repeating-linear-gradient(#fff 0 13px, #e9e9ee 13px 14px)
+          #fff;
+      }
+      .desk iframe {
+        width: 266px;
+        height: 50px;
+        border: 0;
+        background: transparent;
+        color-scheme: normal;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>SPEXT 波纹悬浮窗演示</h1>
+    <p class="lead">
+      每一格是一个真实的悬浮窗组件（RecordingOverlay），用模拟的 Tauri
+      事件驱动；音量数据来自
+      traces.json（安静、正常说话、突然大声、断续说话）。只在开发服务器里可用。
+    </p>
+    <div class="bar">
+      <button id="replay">全部重放</button>
+      <button id="flow">完整流程（校正成功）</button>
+      <button id="flow-fallback">完整流程（退回原文）</button>
+    </div>
+    <div class="grid" id="grid"></div>
+    <script type="module" src="./gallery.ts"></script>
+  </body>
+</html>

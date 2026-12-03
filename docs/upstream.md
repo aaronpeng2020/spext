@@ -144,6 +144,28 @@ SPEXT 的代码在 `src-tauri/src/spext/{modes,hotkeys,llm,history}.rs`、`src/s
 - `ACTION_MAP`、默认快捷键表的构造方式变了，`spext::undo` 的两个调用点跟着挪。
 - 校正状态在同一个 history.db 里单独的 `spext_entry_corrections` 表，不受上游历史表迁移影响。
 
+### 录音悬浮窗的波纹样式（M1 工作包 5）
+
+代码在 `src/spext/wave/`（波形逻辑、canvas、悬浮窗组件、开发用演示页 `demo/`）和 `src-tauri/src/spext/overlay.rs`。上游文件里只有下面这些调用点（设计见 [m1.md](m1.md) 工作包 5）：
+
+| 文件 | 改动 | 原因 |
+|------|------|------|
+| `src-tauri/src/settings.rs` | `OverlayStyle` 加一项 `Wave`（文档注释里注明是 SPEXT 的） | 波纹是悬浮窗的一种样式，存成 `"wave"` |
+| `src-tauri/src/shortcut/mod.rs` | `change_overlay_style_setting` 认 `"wave"` | 设置里能选 |
+| `src-tauri/src/actions.rs` | 开始录音时 `Wave` 和 `Minimal` 一样 `show_recording_overlay`；粘贴成功、没有提示时把 `hide_recording_overlay` 换成 `spext::overlay::finish`（传入「这次会话还占着悬浮窗」的判断） | 波纹样式先显示「已输入」再隐藏 |
+| `src/overlay/RecordingOverlay.tsx` | `useWaveStyle()`；读设置时 `noteOverlayStyle(...)`；样式是波纹、且不是实时面板时 `return <WaveOverlay ... />` | 波纹样式自己渲染胶囊，事件处理仍用 Handy 的 |
+| `src/components/settings/ShowOverlay.tsx` | 样式选项套一层 `withWaveOption` | 下拉框加「波纹」 |
+| `src/bindings.ts` | 重新生成（`OverlayStyle` 多了 `"wave"`） | tauri-specta 生成 |
+| `package.json` | `test:spext` 也跑 `src/spext/wave/wave.test.ts` | 波纹的纯逻辑测试 |
+
+新安装默认用波纹由 `spext::apply_new_install_defaults`（SPEXT 的文件）调 `spext::overlay::apply_new_install_default`，`settings.rs` 里上游的 `default_overlay_style` 没改（上游测试 `default_overlay_style_is_live_when_overlay_defaults_on` 照常通过）。设置说明文字的修改在 `src/spext/locales/overrides/{zh,en}.json`（新加了英文的覆盖文件）。
+
+合并上游时重点看：
+- 上游给 `OverlayStyle` 加了新的样式、或者改了 `match settings.overlay_style` 的地方，`Wave` 要跟着处理（编译器会在穷尽匹配处报错）。
+- 上游改了悬浮窗的事件名（`show-overlay`、`hide-overlay`、`recording-ready`、`overlay-notice`、`mic-level`）或 `mic-level` 的数据形状（现在是 16 个 0～1 的频段），`src/spext/wave/` 跟着改；演示页的 `traces.json` 用 `demo/make-traces.ts` 按新算法重新生成。
+- 上游改了紧凑悬浮窗的尺寸（`overlay.rs` 的 `OVERLAY_WIDTH` / `OVERLAY_HEIGHT`，现在 266×50），波纹胶囊（`wave.css` 的 `--spw-w` / `--spw-h`，256×40）要小于它。
+- 上游改了「粘贴成功后隐藏悬浮窗」那段（`actions.rs` 里 `(true, None)` 分支），`spext::overlay::finish` 的调用跟着挪。
+
 ### 切断上游的发布通道
 
 | 文件 | 改动 | 原因 |

@@ -1,0 +1,240 @@
+/* SPEXT「波纹」悬浮窗。胶囊 256×40，在 overlay.rs 的悬浮窗口（266×50）之内，
+   和 Handy 的胶囊一样贴着窗口的屏幕边一侧（ov-stage），所以位置选项不受影响。 */
+
+:root {
+  --spw-w: 256px;
+  --spw-h: 40px;
+  /* 浅色主题 */
+  --spw-rec: #d63f84;
+  --spw-asr: #4f6b8f;
+  --spw-llm: #7052e0;
+  --spw-ok: #16a34a;
+  --spw-warn: #c26a05;
+  --spw-err: var(--color-error);
+  --spw-idle: color-mix(in srgb, var(--color-text) 45%, transparent);
+  --spw-edge: color-mix(in srgb, var(--color-text) 16%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --spw-rec: #f48fc0;
+    --spw-asr: #9db4d4;
+    --spw-llm: #ad98ff;
+    --spw-ok: #4ade80;
+    --spw-warn: #fbbf24;
+    --spw-edge: color-mix(in srgb, var(--color-text) 20%, transparent);
+  }
+}
+:root[data-theme="dark"] {
+  --spw-rec: #f48fc0;
+  --spw-asr: #9db4d4;
+  --spw-llm: #ad98ff;
+  --spw-ok: #4ade80;
+  --spw-warn: #fbbf24;
+  --spw-edge: color-mix(in srgb, var(--color-text) 20%, transparent);
+}
+
+.spw-stage {
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
+.spw-stage.show {
+  opacity: 1;
+}
+
+.spw-pill {
+  --spw-color: var(--spw-rec);
+  box-sizing: border-box;
+  width: var(--spw-w);
+  max-width: 100vw;
+  height: var(--spw-h);
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 84px) minmax(0, 1fr) 24px;
+  align-items: center;
+  column-gap: 8px;
+  padding: 0 8px 0 13px;
+  border-radius: 20px;
+  /* 不透明的主题底色 + 比 Handy 更明显的描边：深色、浅色、花哨的桌面上都分得开 */
+  background: color-mix(in srgb, var(--color-background) 97%, transparent);
+  border: 1px solid var(--spw-edge);
+  font-family: var(--s-font);
+  color: var(--color-text);
+  transition: border-color 220ms ease;
+}
+.spw-pill.phase-arming {
+  --spw-color: var(--spw-idle);
+}
+.spw-pill.phase-transcribing {
+  --spw-color: var(--spw-asr);
+}
+.spw-pill.phase-correcting {
+  --spw-color: var(--spw-llm);
+}
+.spw-pill.phase-done {
+  --spw-color: var(--spw-ok);
+}
+.spw-pill.phase-fallback {
+  --spw-color: var(--spw-warn);
+  border-color: color-mix(in srgb, var(--spw-warn) 45%, transparent);
+  cursor: pointer;
+}
+.spw-pill.phase-notice {
+  --spw-color: var(--color-warning);
+  cursor: pointer;
+}
+.spw-pill.phase-notice.level-error {
+  --spw-color: var(--spw-err);
+}
+
+.spw-l {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.spw-r {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+.spw-label {
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  color: var(--s-muted);
+}
+.spw-pill.phase-transcribing .spw-label,
+.spw-pill.phase-correcting .spw-label,
+.spw-pill.phase-done .spw-label {
+  color: var(--spw-color);
+  font-weight: 500;
+}
+
+.spw-wave {
+  display: block;
+  width: 100%;
+  height: 30px;
+  color: var(--spw-color);
+}
+
+/* ---- 左边的状态标记 ---- */
+.spw-glyph {
+  display: block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--spw-color);
+}
+.spw-dot {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  margin: 3px;
+  border-radius: 50%;
+  background: var(--spw-color);
+}
+/* 录音中：圆点外一圈扩散（只动 transform / opacity，交给合成器） */
+.spw-pill.phase-recording .spw-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--spw-color);
+  animation: spw-ping 1.8s ease-out infinite;
+}
+.spw-pill.phase-arming .spw-dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--spw-idle);
+}
+@keyframes spw-ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  80%,
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+/* 识别中 / 校正中：转圈 */
+.spw-ring {
+  box-sizing: border-box;
+  width: 13px;
+  height: 13px;
+  margin: 0.5px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--spw-color) 22%, transparent);
+  border-top-color: var(--spw-color);
+  animation: spw-spin 0.8s linear infinite;
+}
+@keyframes spw-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+/* 完成：对勾弹一下 */
+.spw-check {
+  animation: spw-pop 260ms cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+@keyframes spw-pop {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+/* 完成后自己淡出（后端在 SPEXT_DONE_HOLD 后才真正隐藏窗口） */
+.spw-pill.phase-done {
+  animation: spw-out 200ms ease-in 520ms forwards;
+}
+@keyframes spw-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* 提示（退回原文、其他提示）：图标 + 文字居中，占满整个胶囊 */
+.spw-msg {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  padding-right: 5px;
+}
+.spw-msg .spw-label {
+  color: var(--color-text);
+  font-size: 12px;
+}
+.spw-msg .spw-glyph {
+  width: 16px;
+  height: 16px;
+}
+
+/* 系统「减少动态效果」：不扩散、不弹、转圈换成静止的半圈 */
+.spw-pill.reduced .spw-dot::after {
+  animation: none;
+  opacity: 0;
+}
+.spw-pill.reduced .spw-ring {
+  animation: none;
+}
+.spw-pill.reduced .spw-check {
+  animation: none;
+}
+.spw-pill.reduced.phase-done {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .spw-stage {
+    transition: none;
+  }
+}

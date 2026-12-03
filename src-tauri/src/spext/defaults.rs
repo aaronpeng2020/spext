@@ -57,6 +57,8 @@ pub fn apply_new_install_defaults(settings: &mut AppSettings) {
     }
     settings.post_process_selected_prompt_id = Some(CORRECT_PROMPT_ID.to_string());
 
+    crate::spext::overlay::apply_new_install_default(settings);
+
     #[cfg(target_os = "windows")]
     for (id, shortcut) in WINDOWS_SHORTCUTS {
         if let Some(binding) = settings.bindings.get_mut(id) {

@@ -4,6 +4,7 @@ import { Dropdown } from "../ui/Dropdown";
 import { SettingContainer } from "../ui/SettingContainer";
 import { useSettings } from "../../hooks/useSettings";
 import type { OverlayPosition, OverlayStyle } from "@/bindings";
+import { withWaveOption } from "@/spext/wave/styleOption";
 
 interface ShowOverlayProps {
   descriptionMode?: "inline" | "tooltip";
@@ -15,7 +16,7 @@ export const ShowOverlay: React.FC<ShowOverlayProps> = React.memo(
     const { t } = useTranslation();
     const { getSetting, updateSetting, isUpdating } = useSettings();
 
-    const styleOptions = [
+    const handyStyleOptions = [
       {
         value: "none",
         label: t("settings.advanced.overlay.style.options.none"),
@@ -29,6 +30,7 @@ export const ShowOverlay: React.FC<ShowOverlayProps> = React.memo(
         label: t("settings.advanced.overlay.style.options.live"),
       },
     ];
+    const styleOptions = withWaveOption(handyStyleOptions, t);
 
     const positionOptions = [
       {

@@ -28,6 +28,7 @@ pub mod hotkeys;
 pub mod llm;
 pub mod mirror;
 pub mod modes;
+pub mod overlay;
 pub mod undo;
 
 pub use defaults::apply_new_install_defaults;

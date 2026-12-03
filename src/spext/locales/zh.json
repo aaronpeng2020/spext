@@ -97,5 +97,14 @@
       "length_mismatch": "长度和原文相差太多",
       "rewritten": "内容被改写"
     }
+  },
+  "wave": {
+    "styleOption": "波纹",
+    "arming": "准备中",
+    "recording": "录音中",
+    "transcribing": "识别中",
+    "correcting": "校正中",
+    "done": "已输入",
+    "fallback": "未校正，已输入原文"
   }
 }
