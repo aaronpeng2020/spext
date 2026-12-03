@@ -1,7 +1,61 @@
 # CLAUDE.md
 
-SPEXT 正在重新设计和构建，`main` 分支目前是空的起点。
+SPEXT v2 是开源 AI 输入助手。桌面端 Fork 自 [Handy](https://github.com/cjpais/Handy)（Tauri 2：Rust 后端 + React/TS 前端），仓库根目录就是 Handy 的代码并保留上游提交历史。
 
-- 旧版 v1（Windows / C# WPF / .NET Core 3.1 + Whisper API）已归档在 `legacy/v1` 分支和 `v1-legacy-final` 标签，只作参考，不要往里加代码。
 - v2 的规划在 `docs/PLAN.md`：需求、开源基座调研、模型选型、架构、路线图。动手前先读它。
+- 跟进上游、我们改过哪些上游文件，见 `docs/upstream.md`。
+- 旧版 v1（Windows / C# WPF / .NET Core 3.1 + Whisper API）已归档在 `legacy/v1` 分支和 `v1-legacy-final` 标签，只作参考，不要往里加代码。
 - 官网 www.spext.ai 部署在 Vercel，源码不在本仓库。
+
+## 跟上游共存的规矩
+
+- **自己的逻辑写在新文件和新目录里，改上游文件只加调用点。** 这样以后 `git merge upstream/...` 冲突最少。
+- 不改 Rust crate 名、模块名、内部变量名里的 `handy`，只改用户看得见的名字和标识符。
+- 合并上游必须用合并提交（`gh pr merge --merge`），不能 squash，否则上游历史会丢。
+- `AGENTS.md` 是上游的文件，原样保留。它的架构说明和代码约定对我们有效；但其中「GitHub workflow for AI coding assistants」一节（PR 模板、功能冻结、去 Handy Discussions 提需求）是针对 Handy 仓库的，**不适用于本仓库**，不要去 Handy 的仓库提 issue / PR / 评论。
+- 用 `handy` 命名的东西（`HANDY_*` 环境变量、`handy-recorder` 等依赖、`huggingface.co/handy-computer` 的模型下载）保持不动。
+
+## 目录结构
+
+```
+src/                  前端（React + TS + Tailwind，i18n 在 src/i18n/locales/）
+src-tauri/            Rust 后端和 Tauri 配置（tauri.conf.json）
+  src/managers/       音频、模型、转写、历史等核心逻辑
+  src/commands/       给前端调用的 Tauri 命令
+tests/                Playwright 端到端测试
+scripts/              上游的辅助脚本
+docs/                 SPEXT 的文档（PLAN.md、phase0/、upstream.md）
+eval/                 SPEXT 的评测脚本（音频和模型不入库）
+prototypes/           SPEXT 阶段 0 的原型
+```
+
+以后的 `crates/spext-core/`、`ios/`、`server/` 也都是上游没有的新目录。
+
+## 构建和测试
+
+前置：Rust stable（`source ~/.cargo/env`）、[Bun](https://bun.sh/)。平台细节见 `BUILD.md`。
+
+```bash
+bun install                      # 依赖
+# 开发需要 VAD 模型（仓库里已带 src-tauri/resources/models/silero-vad-v6.2-F32.gguf）
+
+bun run tauri dev                # 开发模式；macOS 上 cmake 报错时加 CMAKE_POLICY_VERSION_MINIMUM=3.5
+bun run tauri build              # 发布构建（macOS 产物在 src-tauri/target/release/bundle/macos/）
+
+bun run build                    # 前端类型检查 + Vite 构建（tsc && vite build）
+bun run lint                     # ESLint
+bun run format:check             # Prettier + cargo fmt 检查
+bun run check:translations       # 各语言翻译键是否齐全
+
+cd src-tauri && cargo test       # Rust 测试
+cd src-tauri && cargo clippy     # Rust lint
+```
+
+## 代码约定（来自上游 AGENTS.md）
+
+- Rust：提交前 `cargo fmt` 和 `cargo clippy`；显式处理错误，生产代码少用 `unwrap`。
+- TypeScript：严格模式，不用 `any`；函数组件加 hooks；Tailwind；路径别名 `@/` → `./src/`。
+- 用户可见的文字一律走 i18next（ESLint 会拦硬编码字符串）：先在 `src/i18n/locales/en/translation.json` 加键，再补其他语言，否则 `check:translations` 失败。
+- 后台出错一律用 `notices::raise` 报给用户，不要新加事件、toast 或悬浮窗状态，细节见 `AGENTS.md` 的 Error notices 一节。
+- `src/bindings.ts` 由 tauri-specta 生成，改了 Rust 命令后用 debug 模式跑一次应用重新生成。
+- 提交信息用约定式前缀（`feat:`、`fix:`、`docs:`、`refactor:`、`chore:`）。
