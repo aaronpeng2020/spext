@@ -621,7 +621,9 @@ impl ShortcutAction for TranscribeAction {
         crate::spext::modes::announce(app, &binding_id);
         match settings.overlay_style {
             OverlayStyle::Live if model_supports_streaming => utils::show_streaming_overlay(app),
-            OverlayStyle::Live | OverlayStyle::Minimal => show_recording_overlay(app),
+            OverlayStyle::Live | OverlayStyle::Minimal | OverlayStyle::Wave => {
+                show_recording_overlay(app)
+            }
             OverlayStyle::None => {} // show_overlay_state no-ops on None anyway
         }
         // Everything above runs before capture can begin, so each span here is
@@ -1003,9 +1005,14 @@ impl ShortcutAction for TranscribeAction {
                                             (true, Some(notice)) => {
                                                 notices::raise(&ah_clone, notice)
                                             }
-                                            (true, None) => {
-                                                utils::hide_recording_overlay(&ah_clone)
-                                            }
+                                            // SPEXT: the wave style shows "done" before hiding
+                                            (true, None) => crate::spext::overlay::finish(
+                                                &ah_clone,
+                                                move || {
+                                                    RECORDING_SESSION.load(Ordering::SeqCst)
+                                                        == session
+                                                },
+                                            ),
                                             (false, Some(notice)) => {
                                                 notices::raise_without_overlay(&ah_clone, notice)
                                             }

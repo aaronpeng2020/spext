@@ -97,5 +97,14 @@
       "length_mismatch": "length too different",
       "rewritten": "content was rewritten"
     }
+  },
+  "wave": {
+    "styleOption": "Wave",
+    "arming": "Starting",
+    "recording": "Listening",
+    "transcribing": "Transcribing",
+    "correcting": "Correcting",
+    "done": "Typed",
+    "fallback": "Not corrected — original typed"
   }
 }

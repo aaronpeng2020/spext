@@ -4,6 +4,7 @@ import { CURATED_ASR, picksFor } from "@/lib/models/catalog";
 import { brandTranslation } from "./branding";
 import { spextLanguageIntent, spextSuggestedLanguages } from "./languages";
 import { QWEN3_ASR_LARGE, QWEN3_ASR_SMALL, spextPicks } from "./models";
+import enOverrides from "./locales/overrides/en.json";
 import zhOverrides from "./locales/overrides/zh.json";
 import spextEn from "./locales/en.json";
 import spextZh from "./locales/zh.json";
@@ -95,6 +96,7 @@ const missing = (patch: object, base: object, path = ""): string[] =>
   });
 assert.deepEqual(missing(zhOverrides, en), []);
 assert.deepEqual(missing(zhOverrides, zh), []);
+assert.deepEqual(missing(enOverrides, en), []);
 
 // 模式：快捷键冲突的错误翻成「已被「xx」使用」，取消键用上游的名字
 const fakeT = ((key: string, opts?: unknown) =>

@@ -16,6 +16,11 @@ import { noticeDisplay } from "@/lib/notices";
 import type { ModelStateEvent } from "@/lib/types/events";
 import { getLanguageDirection } from "@/lib/utils/rtl";
 import { useOverlayMode } from "@/spext/modes/overlayMode";
+import {
+  noteOverlayStyle,
+  useWaveStyle,
+  WaveOverlay,
+} from "@/spext/wave/WaveOverlay";
 
 type OverlayState =
   | "recording"
@@ -47,6 +52,7 @@ const NOTICE_PILL_CHROME = 49;
 const RecordingOverlay: React.FC = () => {
   const { t } = useTranslation();
   const modeName = useOverlayMode();
+  const waveStyle = useWaveStyle();
   const [isVisible, setIsVisible] = useState(false);
   const [state, setState] = useState<OverlayState>("recording");
   // `Stream::play()` returning does not mean hardware callbacks are flowing.
@@ -124,6 +130,7 @@ const RecordingOverlay: React.FC = () => {
             setPosition(
               settings.data.overlay_position === "top" ? "top" : "bottom",
             );
+            noteOverlayStyle(settings.data.overlay_style);
           }
         } catch {
           // Keep the previous/default placement if settings can't be read.
@@ -266,6 +273,21 @@ const RecordingOverlay: React.FC = () => {
   }, [noticeTitle, isVisible]);
 
   if (!isVisible && !shownNotice) return null;
+
+  // SPEXT: the wave style renders its own pill (never the Live panel).
+  if (waveStyle && state !== "streaming" && state !== "live_notice") {
+    return (
+      <WaveOverlay
+        state={state}
+        visible={isVisible}
+        captureReady={captureReady}
+        modeName={modeName}
+        notice={shownNotice}
+        position={position}
+        direction={direction}
+      />
+    );
+  }
 
   // Re-pin when the user is within ~a line of the bottom; unpin otherwise.
   const handleStreamScroll = () => {

@@ -1518,8 +1518,9 @@ export type OverlayPosition = "top" | "bottom"
  * (the pill); `Live` grows into the panel that shows live transcription text.
  * `None` hides the overlay entirely. Decoupled from whether the model runs in
  * streaming mode (that is driven purely by model capability).
+ * SPEXT: `Wave` is the compact pill with a live sound wave (`src/spext/wave/`).
  */
-export type OverlayStyle = "none" | "minimal" | "live"
+export type OverlayStyle = "none" | "minimal" | "live" | "wave"
 export type PaginatedHistory = { entries: HistoryEntry[]; has_more: boolean }
 export type PasteMethod = "ctrl_v" | "direct" | "none" | "shift_insert" | "ctrl_shift_v" | "external_script"
 export type PermissionAccess = "allowed" | "denied" | "unknown"
