@@ -1,0 +1,10 @@
+{
+  "about": {
+    "basedOnHandy": {
+      "title": "Handy",
+      "description": "SPEXT 桌面端基于 Handy 构建",
+      "details": "SPEXT Fork 自 CJ Pais 和贡献者开发的 Handy（MIT 许可）。SPEXT 不是 Handy 的官方版本，与 Handy 项目没有隶属或背书关系。",
+      "button": "查看 Handy"
+    }
+  }
+}

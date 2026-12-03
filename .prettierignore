@@ -19,3 +19,8 @@ src-tauri/src/catalog/catalog.json
 # Misc
 .DS_Store
 *.log
+
+# SPEXT：自己的文档、评测结果和原型不按上游的 Prettier 规则检查
+docs/
+eval/
+prototypes/

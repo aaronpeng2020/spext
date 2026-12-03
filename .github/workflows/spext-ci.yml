@@ -1,0 +1,64 @@
+# SPEXT 自己的检查：macOS 和 Windows 上的前端类型检查、lint、cargo check 和 Rust 测试。
+# 不需要任何密钥，不签名、不打包、不发布。
+# 上游的 Linux 检查（test.yml、code-quality.yml、playwright.yml）原样保留。
+name: SPEXT CI
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: check (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+          key: spext-ci
+
+      # Windows x64 上 transcribe-cpp 会编译 ggml 的 Vulkan 后端，需要 Vulkan SDK（和上游 build.yml 一致）
+      - name: Install Vulkan SDK (Windows)
+        if: runner.os == 'Windows'
+        uses: humbletim/install-vulkan-sdk@v1.2
+        with:
+          version: 1.4.309.0
+          cache: true
+
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Frontend type check and build
+        run: bun run build
+
+      - name: ESLint
+        run: bun run lint
+
+      - name: cargo check
+        working-directory: src-tauri
+        run: cargo check --locked
+
+      - name: cargo test
+        working-directory: src-tauri
+        run: cargo test --locked

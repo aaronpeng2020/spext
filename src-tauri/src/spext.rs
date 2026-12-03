@@ -1,0 +1,22 @@
+//! SPEXT 自己的品牌常量和开关。
+//!
+//! 规矩：SPEXT 的逻辑写在新文件里，上游 Handy 的文件只加调用点（见 docs/upstream.md）。
+
+/// 用户看得见的产品名。
+pub const APP_NAME: &str = "SPEXT";
+
+/// 命令行 `--help` 里的简介。
+pub const CLI_ABOUT: &str = "SPEXT - Speech to Text";
+
+/// 发给 LLM 服务商的来源标识（OpenRouter 等会显示在用户的用量面板里）。
+pub const REPO_URL: &str = "https://github.com/aaronpeng2020/spext";
+pub const HTTP_USER_AGENT: &str = "SPEXT/1.0 (+https://github.com/aaronpeng2020/spext)";
+
+/// 自动更新一律关闭。
+///
+/// 上游的更新地址和签名公钥指向 Handy 自己的发布，SPEXT 的构建绝不能被更新成 Handy。
+/// 这里走上游给 Nix 包用的同一条「强制关闭」路径：前端不发起检查、托盘里去掉「检查更新」、
+/// 设置里的开关锁定。等 M7 接入 SPEXT 自己的发布后再打开。
+pub fn updater_disabled() -> bool {
+    true
+}

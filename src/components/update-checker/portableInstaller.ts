@@ -8,8 +8,9 @@
 // if asset names or the repo slug change, and it points at the immutable
 // `releases/download/v<version>/…` tag URL instead of a moving `latest` link.
 
-export const PORTABLE_RELEASES_URL =
-  "https://github.com/cjpais/Handy/releases/latest";
+import { RELEASES_URL } from "@/spext/branding";
+
+export const PORTABLE_RELEASES_URL = `${RELEASES_URL}/latest`;
 
 /**
  * Pick the NSIS installer URL for the running target out of the update manifest.

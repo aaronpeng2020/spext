@@ -19,11 +19,14 @@ SPEXT v2 是开源 AI 输入助手。桌面端 Fork 自 [Handy](https://github.c
 
 ```
 src/                  前端（React + TS + Tailwind，i18n 在 src/i18n/locales/）
+  spext/              SPEXT 自己的前端代码：品牌常量、换名、自己的界面文字（locales/）
 src-tauri/            Rust 后端和 Tauri 配置（tauri.conf.json）
   src/managers/       音频、模型、转写、历史等核心逻辑
   src/commands/       给前端调用的 Tauri 命令
+  src/spext.rs        SPEXT 自己的品牌常量和开关（如关闭自动更新）
 tests/                Playwright 端到端测试
 scripts/              上游的辅助脚本
+.github/workflows/    spext-ci.yml（macOS + Windows）是我们的；其余是上游的 Linux 检查
 docs/                 SPEXT 的文档（PLAN.md、phase0/、upstream.md）
 eval/                 SPEXT 的评测脚本（音频和模型不入库）
 prototypes/           SPEXT 阶段 0 的原型
@@ -40,16 +43,20 @@ bun install                      # 依赖
 # 开发需要 VAD 模型（仓库里已带 src-tauri/resources/models/silero-vad-v6.2-F32.gguf）
 
 bun run tauri dev                # 开发模式；macOS 上 cmake 报错时加 CMAKE_POLICY_VERSION_MINIMUM=3.5
-bun run tauri build              # 发布构建（macOS 产物在 src-tauri/target/release/bundle/macos/）
+bun run tauri build              # 发布构建，产物 src-tauri/target/release/bundle/macos/SPEXT.app
+bun run tauri build --bundles app  # 只打 .app，不做 dmg
 
 bun run build                    # 前端类型检查 + Vite 构建（tsc && vite build）
 bun run lint                     # ESLint
 bun run format:check             # Prettier + cargo fmt 检查
 bun run check:translations       # 各语言翻译键是否齐全
 
+bun run test:keyboard            # 前端的独立断言脚本（没有 JS 测试框架）
 cd src-tauri && cargo test       # Rust 测试
 cd src-tauri && cargo clippy     # Rust lint
 ```
+
+自动更新在 M7 之前是关闭的（`src-tauri/src/spext.rs` 的 `updater_disabled()`），不要打开，除非已经接上 SPEXT 自己的更新地址和签名公钥。
 
 ## 代码约定（来自上游 AGENTS.md）
 
