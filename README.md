@@ -6,7 +6,7 @@
 
 ## v2 规划
 
-新版是一个覆盖 Windows、macOS、iOS 的开源语音输入工具，主打中英混说识别、结合个人历史的自动校正、翻译和多端同步。详见 [docs/PLAN.md](docs/PLAN.md)。
+新版是一个覆盖 Windows、macOS、iOS 的开源 AI 输入助手：语音输入加打字时的 Tab 联想补全，主打中英混说识别、结合个人历史的自动校正、翻译和多端同步。详见 [docs/PLAN.md](docs/PLAN.md)。
 
 ## 旧版本（v1，已停止维护）
 
