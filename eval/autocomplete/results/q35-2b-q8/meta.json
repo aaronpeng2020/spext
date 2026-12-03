@@ -1,0 +1,15 @@
+{
+ "model": "Qwen3.5-2B-Base.Q8_0.gguf",
+ "model_mb": 1919,
+ "cmd": "-m ~/.cache/spext-eval/autocomplete/models/Qwen3.5-2B-Base.Q8_0.gguf --port 18080 -ngl 99 -c 4096 -np 1 --no-webui --cache-ram 0",
+ "load_s": 0.54,
+ "mem_loaded": {
+  "rss_mb": 2163.4,
+  "footprint_mb": 284.0
+ },
+ "mem_after": {
+  "rss_mb": 2238.6,
+  "footprint_mb": 358.0
+ },
+ "n_predict": 24
+}

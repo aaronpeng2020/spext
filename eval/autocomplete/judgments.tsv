@@ -1,0 +1,161 @@
+id	tag	mode	score	note
+c01	q35-0.8b-q8	cold	1	天气信息合理，但和约爬山的语气有点拧
+c02	q35-0.8b-q8	cold	2	
+c03	q35-0.8b-q8	cold	1	「不用等我，我马上回来」略矛盾
+c04	q35-0.8b-q8	cold	2	
+c05	q35-0.8b-q8	cold	1	「有点贵」很好，后半句复读前文
+c06	q35-0.8b-q8	cold	2	
+c07	q35-0.8b-q8	cold	2	
+c08	q35-0.8b-q8	cold	1	通顺但内容是编的
+c09	q35-0.8b-q8	cold	0	「有点赶」却要提前 deadline，意思反了
+c10	q35-0.8b-q8	cold	2	
+e01	q35-0.8b-q8	cold	2	
+e02	q35-0.8b-q8	cold	1	在引号中间被截断
+e03	q35-0.8b-q8	cold	2	
+e04	q35-0.8b-q8	cold	0	变成了给 AI 下指令
+e05	q35-0.8b-q8	cold	2	
+e06	q35-0.8b-q8	cold	2	
+e07	q35-0.8b-q8	cold	1	空泛、重复「功能」
+e08	q35-0.8b-q8	cold	1	日期编的且已过去
+e09	q35-0.8b-q8	cold	2	
+e10	q35-0.8b-q8	cold	2	
+d01	q35-0.8b-q8	cold	1	层次名不太对（安全层、运维层）
+d02	q35-0.8b-q8	cold	2	
+d03	q35-0.8b-q8	cold	1	可以，但偏代码细节
+d04	q35-0.8b-q8	cold	1	陈述变成了疑问句
+d05	q35-0.8b-q8	cold	2	
+d06	q35-0.8b-q8	cold	2	
+d07	q35-0.8b-q8	cold	1	在词中间截断，内容偏
+d08	q35-0.8b-q8	cold	1	前半句可用
+d09	q35-0.8b-q8	cold	1	通顺但方向偏
+d10	q35-0.8b-q8	cold	1	变成疑问句
+r01	q35-0.8b-q8	cold	1	空泛
+r02	q35-0.8b-q8	cold	2	
+r03	q35-0.8b-q8	cold	2	
+r04	q35-0.8b-q8	cold	0	复读前文
+r05	q35-0.8b-q8	cold	1	和前文重复
+r06	q35-0.8b-q8	cold	2	
+r07	q35-0.8b-q8	cold	1	需求里用疑问句不自然
+r08	q35-0.8b-q8	cold	2	
+r09	q35-0.8b-q8	cold	2	
+r10	q35-0.8b-q8	cold	1	一般
+c01	q35-2b-q4	cold	0	复读
+c02	q35-2b-q4	cold	2	
+c03	q35-2b-q4	cold	1	「不用等我」好，「明天再补上」怪
+c04	q35-2b-q4	cold	2	
+c05	q35-2b-q4	cold	1	「下次去试试」和「上次去过」矛盾
+c06	q35-2b-q4	cold	2	
+c07	q35-2b-q4	cold	2	
+c08	q35-2b-q4	cold	0	聊天里冒出 markdown 反引号，内容混乱
+c09	q35-2b-q4	cold	2	
+c10	q35-2b-q4	cold	2	
+e01	q35-2b-q4	cold	2	
+e02	q35-2b-q4	cold	1	年份不对
+e03	q35-2b-q4	cold	1	「已收到，请查收」自相矛盾
+e04	q35-2b-q4	cold	2	
+e05	q35-2b-q4	cold	2	
+e06	q35-2b-q4	cold	2	
+e07	q35-2b-q4	cold	0	只有一个冒号
+e08	q35-2b-q4	cold	1	日期编的且已过去
+e09	q35-2b-q4	cold	1	内容是编的
+e10	q35-2b-q4	cold	2	
+d01	q35-2b-q4	cold	2	
+d02	q35-2b-q4	cold	2	
+d03	q35-2b-q4	cold	1	截断
+d04	q35-2b-q4	cold	1	陈述变成了疑问句
+d05	q35-2b-q4	cold	1	变成疑问句
+d06	q35-2b-q4	cold	2	
+d07	q35-2b-q4	cold	0	把 dist 复制到 dist，说不通
+d08	q35-2b-q4	cold	2	
+d09	q35-2b-q4	cold	1	通顺但截断
+d10	q35-2b-q4	cold	2	
+r01	q35-2b-q4	cold	1	一般
+r02	q35-2b-q4	cold	2	
+r03	q35-2b-q4	cold	1	一般
+r04	q35-2b-q4	cold	0	复读前文
+r05	q35-2b-q4	cold	1	一般
+r06	q35-2b-q4	cold	2	
+r07	q35-2b-q4	cold	1	白字是正常的，不是问题描述
+r08	q35-2b-q4	cold	2	
+r09	q35-2b-q4	cold	2	
+r10	q35-2b-q4	cold	1	一般
+c01	q35-2b-q8	cold	0	复读式罗列
+c02	q35-2b-q8	cold	2	
+c03	q35-2b-q8	cold	0	后面带出「怎么回复」这种提问腔
+c04	q35-2b-q8	cold	2	
+c05	q35-2b-q8	cold	1	「下次来试试」和「上次去过」矛盾
+c06	q35-2b-q8	cold	2	
+c07	q35-2b-q8	cold	2	
+c08	q35-2b-q8	cold	1	聊天里出现 markdown 反引号，内容可以
+c09	q35-2b-q8	cold	2	
+c10	q35-2b-q8	cold	2	
+e01	q35-2b-q8	cold	2	
+e02	q35-2b-q8	cold	1	年份不对
+e03	q35-2b-q8	cold	2	
+e04	q35-2b-q8	cold	2	
+e05	q35-2b-q8	cold	2	
+e06	q35-2b-q8	cold	2	
+e07	q35-2b-q8	cold	0	只有一个冒号
+e08	q35-2b-q8	cold	1	日期编的且已过去
+e09	q35-2b-q8	cold	2	
+e10	q35-2b-q8	cold	2	
+d01	q35-2b-q8	cold	2	
+d02	q35-2b-q8	cold	2	
+d03	q35-2b-q8	cold	1	截断
+d04	q35-2b-q8	cold	1	陈述变成了疑问句
+d05	q35-2b-q8	cold	1	变成疑问句
+d06	q35-2b-q8	cold	2	
+d07	q35-2b-q8	cold	2	
+d08	q35-2b-q8	cold	2	
+d09	q35-2b-q8	cold	1	方向偏
+d10	q35-2b-q8	cold	2	
+r01	q35-2b-q8	cold	1	截断
+r02	q35-2b-q8	cold	2	
+r03	q35-2b-q8	cold	2	
+r04	q35-2b-q8	cold	0	复读前文
+r05	q35-2b-q8	cold	1	和前文重复
+r06	q35-2b-q8	cold	2	
+r07	q35-2b-q8	cold	1	不像问题描述
+r08	q35-2b-q8	cold	2	
+r09	q35-2b-q8	cold	2	
+r10	q35-2b-q8	cold	1	一般
+c01	gemma4-e2b-q4	cold	1	通顺，但和约爬山的语气不搭
+c02	gemma4-e2b-q4	cold	2	
+c03	gemma4-e2b-q4	cold	1	「先去洗澡了」跟下班晚接不上
+c04	gemma4-e2b-q4	cold	0	复读
+c05	gemma4-e2b-q4	cold	2	
+c06	gemma4-e2b-q4	cold	2	
+c07	gemma4-e2b-q4	cold	2	
+c08	gemma4-e2b-q4	cold	1	空泛
+c09	gemma4-e2b-q4	cold	1	「题」不对场景
+c10	gemma4-e2b-q4	cold	2	
+e01	gemma4-e2b-q4	cold	1	场景是编的
+e02	gemma4-e2b-q4	cold	2	
+e03	gemma4-e2b-q4	cold	1	截断
+e04	gemma4-e2b-q4	cold	1	「请您参考」不如「查收」
+e05	gemma4-e2b-q4	cold	2	
+e06	gemma4-e2b-q4	cold	2	
+e07	gemma4-e2b-q4	cold	2	
+e08	gemma4-e2b-q4	cold	2	
+e09	gemma4-e2b-q4	cold	2	
+e10	gemma4-e2b-q4	cold	2	
+d01	gemma4-e2b-q4	cold	1	罗列过多
+d02	gemma4-e2b-q4	cold	2	
+d03	gemma4-e2b-q4	cold	1	截断
+d04	gemma4-e2b-q4	cold	2	
+d05	gemma4-e2b-q4	cold	2	
+d06	gemma4-e2b-q4	cold	2	
+d07	gemma4-e2b-q4	cold	2	
+d08	gemma4-e2b-q4	cold	1	转成叙述
+d09	gemma4-e2b-q4	cold	1	方向偏
+d10	gemma4-e2b-q4	cold	2	
+r01	gemma4-e2b-q4	cold	2	
+r02	gemma4-e2b-q4	cold	0	接不上前文
+r03	gemma4-e2b-q4	cold	1	「改成图片验证码」不解决问题
+r04	gemma4-e2b-q4	cold	2	
+r05	gemma4-e2b-q4	cold	1	一般
+r06	gemma4-e2b-q4	cold	2	
+r07	gemma4-e2b-q4	cold	2	
+r08	gemma4-e2b-q4	cold	1	截断
+r09	gemma4-e2b-q4	cold	2	
+r10	gemma4-e2b-q4	cold	1	罗列

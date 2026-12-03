@@ -1,0 +1,12 @@
+{
+  "_note": "虚构的个人数据，模拟 SPEXT 从个人词库和最近历史输入里取出的上下文。",
+  "vocabulary": ["SPEXT", "Handy", "Qwen3-ASR", "SenseVoice", "TestFlight", "灰字联想", "老周", "飞书", "MER"],
+  "history": [
+    "Qwen3-ASR 1.7B 的评测跑完了，MER 6.9%，比 SenseVoice 好不少",
+    "下午和老周对一下 SPEXT 的 M3 排期",
+    "TestFlight 的包我今晚传上去",
+    "灰字联想的延迟要压到 300 毫秒以内",
+    "周会改到周四上午十点，在飞书上开",
+    "桌面端还是 fork Handy，Rust 后端改起来方便"
+  ]
+}

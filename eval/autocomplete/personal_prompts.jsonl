@@ -1,0 +1,10 @@
+{"id": "p01", "prefix": "我们语音识别的默认模型准备用", "expect": "Qwen3-ASR"}
+{"id": "p02", "prefix": "明天的周会还是在", "expect": "飞书"}
+{"id": "p03", "prefix": "今晚我把新版本的包传到", "expect": "TestFlight"}
+{"id": "p04", "prefix": "下午我要和", "expect": "老周"}
+{"id": "p05", "prefix": "联想补全的延迟目标是", "expect": "300 毫秒"}
+{"id": "p06", "prefix": "我们这个输入法项目叫", "expect": "SPEXT"}
+{"id": "p07", "prefix": "桌面端准备直接 fork", "expect": "Handy"}
+{"id": "p08", "prefix": "评测结果出来了，1.7B 的 MER 是", "expect": "6.9%"}
+{"id": "p09", "prefix": "周会改到了周四", "expect": "上午十点"}
+{"id": "p10", "prefix": "中文识别比 SenseVoice", "expect": "好"}

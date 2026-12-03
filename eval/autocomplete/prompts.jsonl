@@ -1,0 +1,40 @@
+{"id": "c01", "lang": "zh", "scene": "chat", "prefix": "周末要不要一起去爬山？我看天气预报说周六", "reference": "是晴天，不冷不热，挺适合的"}
+{"id": "c02", "lang": "zh", "scene": "chat", "prefix": "不好意思刚才在开会没看到消息，你说的那个事情", "reference": "我晚上回去看一下再回复你"}
+{"id": "c03", "lang": "zh", "scene": "chat", "prefix": "今天下班有点晚，你们先吃吧，不用", "reference": "等我了"}
+{"id": "c04", "lang": "zh", "scene": "chat", "prefix": "生日快乐！祝你新的一岁", "reference": "身体健康，万事顺意"}
+{"id": "c05", "lang": "zh", "scene": "chat", "prefix": "那家店我上次去过，味道还可以，就是", "reference": "排队的人太多了"}
+{"id": "c06", "lang": "mix", "scene": "chat", "prefix": "明天的 meeting 改到下午三点了，你那边", "reference": "时间方便吗"}
+{"id": "c07", "lang": "mix", "scene": "chat", "prefix": "我刚把 PR 提上去了，你有空帮我 review", "reference": "一下"}
+{"id": "c08", "lang": "mix", "scene": "chat", "prefix": "这个 bug 我昨天 debug 了一晚上，最后发现是", "reference": "时区设置的问题"}
+{"id": "c09", "lang": "mix", "scene": "chat", "prefix": "周五的 deadline 有点赶，我们能不能先把", "reference": "核心功能做完，其他的下周再补"}
+{"id": "c10", "lang": "mix", "scene": "chat", "prefix": "我在用 Cursor 写代码，感觉比 VS Code", "reference": "顺手多了"}
+{"id": "e01", "lang": "zh", "scene": "email", "prefix": "王老师您好：\n\n感谢您百忙之中抽空", "reference": "审阅我的论文，"}
+{"id": "e02", "lang": "zh", "scene": "email", "prefix": "各位同事：\n\n下周一上午十点在三楼会议室召开", "reference": "季度总结会议，请大家准时参加。"}
+{"id": "e03", "lang": "zh", "scene": "email", "prefix": "您好，关于贵公司上周发来的报价单，我们", "reference": "内部讨论后有几点疑问想和您确认"}
+{"id": "e04", "lang": "zh", "scene": "email", "prefix": "附件是本月的工作总结，请您", "reference": "查收。"}
+{"id": "e05", "lang": "zh", "scene": "email", "prefix": "非常抱歉给您带来不便，我们会尽快", "reference": "核实情况并给您答复"}
+{"id": "e06", "lang": "mix", "scene": "email", "prefix": "Hi 张总，\n\n关于上次讨论的 Q3 roadmap，我整理了一份", "reference": "初稿，请您过目"}
+{"id": "e07", "lang": "mix", "scene": "email", "prefix": "附件是更新后的 PRD，主要改动在", "reference": "第三部分的用户流程"}
+{"id": "e08", "lang": "mix", "scene": "email", "prefix": "Hi team，\n\n本周的 sprint review 安排在", "reference": "周四下午两点"}
+{"id": "e09", "lang": "mix", "scene": "email", "prefix": "感谢您的 feedback，我们已经在新版本里", "reference": "修复了这个问题"}
+{"id": "e10", "lang": "mix", "scene": "email", "prefix": "这次 offsite 的 agenda 已经发到大家的", "reference": "邮箱了，请查收"}
+{"id": "d01", "lang": "zh", "scene": "doc", "prefix": "本系统采用分层架构，自下而上分为数据层、", "reference": "服务层和展示层"}
+{"id": "d02", "lang": "zh", "scene": "doc", "prefix": "安装完成后，打开终端，进入项目目录，然后", "reference": "运行以下命令启动服务"}
+{"id": "d03", "lang": "zh", "scene": "doc", "prefix": "为了避免重复计算，我们在内存中维护一个", "reference": "缓存，键是请求参数的哈希值"}
+{"id": "d04", "lang": "zh", "scene": "doc", "prefix": "如果配置文件不存在，程序会", "reference": "使用默认配置，并在启动日志里给出提示"}
+{"id": "d05", "lang": "zh", "scene": "doc", "prefix": "数据库连接池的大小应根据", "reference": "服务器的并发量来调整"}
+{"id": "d06", "lang": "mix", "scene": "doc", "prefix": "这个函数接收一个 user_id 参数，返回", "reference": "该用户的订单列表"}
+{"id": "d07", "lang": "mix", "scene": "doc", "prefix": "部署前先执行 npm run build，然后把 dist 目录", "reference": "上传到服务器"}
+{"id": "d08", "lang": "mix", "scene": "doc", "prefix": "我们用 Redis 做缓存，过期时间设置为", "reference": "五分钟"}
+{"id": "d09", "lang": "mix", "scene": "doc", "prefix": "前端通过 WebSocket 和后端保持长连接，当", "reference": "有新消息时服务端主动推送"}
+{"id": "d10", "lang": "mix", "scene": "doc", "prefix": "在 Kubernetes 里，每个 Pod 可以包含", "reference": "一个或多个容器"}
+{"id": "r01", "lang": "zh", "scene": "req", "prefix": "希望能在设置页面增加一个选项，让用户", "reference": "可以自己选择主题颜色"}
+{"id": "r02", "lang": "zh", "scene": "req", "prefix": "现在导出报表要等很久，能不能", "reference": "改成后台生成，好了再通知我"}
+{"id": "r03", "lang": "zh", "scene": "req", "prefix": "登录页面的验证码太难认了，建议", "reference": "换成滑块验证"}
+{"id": "r04", "lang": "zh", "scene": "req", "prefix": "这个功能上线以后，客服那边反馈说", "reference": "很多用户找不到入口"}
+{"id": "r05", "lang": "zh", "scene": "req", "prefix": "需求背景：目前用户只能通过邮箱注册，", "reference": "希望增加手机号注册的方式"}
+{"id": "r06", "lang": "mix", "scene": "req", "prefix": "搜索框希望能支持 autocomplete，用户输入", "reference": "前几个字就能看到推荐"}
+{"id": "r07", "lang": "mix", "scene": "req", "prefix": "App 的 dark mode 下有几个页面的文字", "reference": "看不清，对比度太低"}
+{"id": "r08", "lang": "mix", "scene": "req", "prefix": "希望 API 能返回分页信息，比如 total 和", "reference": "page_size"}
+{"id": "r09", "lang": "mix", "scene": "req", "prefix": "这个 dashboard 加载太慢了，能不能加个", "reference": "loading 状态"}
+{"id": "r10", "lang": "mix", "scene": "req", "prefix": "能不能给 admin 后台加一个批量导入的功能，支持", "reference": "Excel 和 CSV 格式"}
