@@ -1,0 +1,10 @@
+{
+  "about": {
+    "basedOnHandy": {
+      "title": "Handy",
+      "description": "SPEXT's desktop app is built on Handy",
+      "details": "SPEXT is a fork of Handy by CJ Pais and contributors (MIT License). It is not an official Handy release and is not affiliated with or endorsed by the Handy project.",
+      "button": "View Handy"
+    }
+  }
+}

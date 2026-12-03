@@ -1,0 +1,103 @@
+# 上游 Handy
+
+SPEXT v2 的桌面端 Fork 自 [Handy](https://github.com/cjpais/Handy)（作者 CJ Pais，MIT 许可，Tauri 2：Rust 后端 + React/TS 前端）。仓库根目录就是 Handy 的代码，保留了上游完整提交历史，用普通的 `git merge` 跟进上游（规划 [PLAN.md](PLAN.md) 5.2 节）。
+
+| 项 | 值 |
+|----|----|
+| 上游仓库 | `https://github.com/cjpais/Handy.git`，远端名 `upstream` |
+| 当前基于 | **v0.10.2**（`a822741f`，2026-11-24 发布） |
+| 引入方式 | PR #9，`git merge --allow-unrelated-histories v0.10.2`，合并提交 |
+| 改名和切断发布通道 | PR #10 |
+
+## 规矩
+
+1. **自己的逻辑写在新文件和新目录里，改上游文件只加调用点。** SPEXT 的代码放在 `src/spext/`、`src-tauri/src/spext.rs`，以后还有 `crates/spext-core/`、`ios/`、`server/`。上游文件里只出现 `import ... from "@/spext/..."`、`crate::spext::...` 这样的引用。
+2. **只改用户看得见的名字和标识符。** Rust crate 名（`handy`、`handy_app_lib`）、模块名、内部变量、`HANDY_*` 环境变量、`handy-recorder` / `handy-keys` 等依赖、`@handy-computer/models` 包都不改。
+3. **上游的翻译文件不动。** 界面里的 Handy 在运行时由 `src/spext/branding.ts` 换成 SPEXT；SPEXT 自己的文字放在 `src/spext/locales/`，以 `spext.*` 键名并入。
+4. **合并上游的 PR 必须用合并提交**（`gh pr merge --merge`），不能 squash，否则上游历史丢失，下次合并会把所有上游提交当成新冲突。
+5. 通用的缺陷修复可以提回上游，但由人来提；不要让 AI 去 Handy 的仓库开 issue / PR / 评论（Handy 明确拒绝 AI 自动提交的 PR）。
+
+## 合并上游新版本
+
+```bash
+# 只在第一次需要；tagOpt 防止上游标签混进我们的标签列表
+git remote add upstream https://github.com/cjpais/Handy.git
+git config remote.upstream.tagOpt --no-tags
+
+# 确认 gh 的默认仓库是我们自己的（加了 upstream 远端后 gh 可能默认指向 Handy）
+gh repo set-default aaronpeng2020/spext
+
+# 取上游的发布标签，放进本地的 handy/ 命名空间（我们自己 v1 的标签也叫 v1.0.x，
+# 上游以后发 v1.0.x 时会撞名）。这些标签只留在本地，不推给 origin。
+gh release list -R cjpais/Handy --limit 5        # 看最新正式版
+git fetch upstream 'refs/tags/v*:refs/tags/handy/v*'
+
+git switch main && git pull
+git switch -c merge-handy-vX.Y.Z
+git merge handy/vX.Y.Z                            # 解决冲突，见下面的清单
+# 构建和测试（见 CLAUDE.md），重点看下面「合并后检查」
+git push -u origin merge-handy-vX.Y.Z
+gh pr create -R aaronpeng2020/spext --base main --title "chore: 合并上游 Handy vX.Y.Z"
+gh pr merge <PR号> -R aaronpeng2020/spext --merge  # 必须 --merge
+
+git merge-base main handy/vX.Y.Z                  # 应该输出 vX.Y.Z 的提交号
+```
+
+**不要 `git push --tags`。** 上游的标签只留在本地。（引入 v0.10.2 时上游标签是按原名 `v0.x` 取到本地的，同样不要推。）
+
+### 合并后检查
+
+- `.github/workflows/`：上游新加的工作流会直接生效。凡是需要密钥、会签名、打包或发布的，删掉（我们已删掉的见下表，冲突时保持删除）。
+- `src-tauri/tauri.conf.json`：确认 `plugins.updater.endpoints` 仍是空的、`pubkey` 仍是空串、`createUpdaterArtifacts` 仍是 `false`，`identifier` 仍是 `ai.spext.app`。
+- 全文搜 `cjpais/Handy`、`handy.computer`，看有没有新的「连回 Handy」的地方（更新、统计、反馈、捐赠入口）。
+- 新增的用户可见字符串里如果写死了 `Handy`（不走 i18n），改成引用 `APP_NAME`。
+
+## 我们改了上游哪些文件
+
+### 改名（用户可见的名字和标识符）
+
+| 文件 | 改动 | 原因 |
+|------|------|------|
+| `src-tauri/tauri.conf.json` | `productName` → `SPEXT`，`identifier` → `ai.spext.app` | 产品名、Bundle ID；应用数据目录随 identifier 变成 `~/Library/Application Support/ai.spext.app`，不会和装着的 Handy 混在一起 |
+| `src-tauri/src/lib.rs` | 加 `pub mod spext;`；主窗口标题用 `spext::APP_NAME` | 窗口标题 |
+| `src-tauri/src/tray.rs` | 托盘版本行 / 提示用 `APP_NAME` | 托盘 |
+| `src-tauri/src/cli.rs` | `--help` 简介用 `spext::CLI_ABOUT` | 命令行帮助 |
+| `src-tauri/src/llm_client.rs` | `Referer`、`User-Agent`、`X-Title` 改为 SPEXT 和本仓库地址 | 这些头会出现在 OpenRouter 等服务商的用量面板里，不能冒充 Handy |
+| `index.html` | `<title>` → SPEXT | 窗口标题 |
+| `src/i18n/index.ts` | 载入翻译时调用 `brandTranslation()` | 全部 29 种语言里的 Handy 换成 SPEXT，且不改翻译文件 |
+| `src/components/Sidebar.tsx` | 侧栏顶部的 Handy 字标换成 `SpextWordmark`（文字） | 产品名 |
+| `src/components/settings/about/AboutSettings.tsx` | 去掉 Handy 的捐赠按钮；「源代码」指向本仓库；致谢里加「基于 Handy」一项 | 关于页 |
+
+### 切断上游的发布通道
+
+| 文件 | 改动 | 原因 |
+|------|------|------|
+| `src-tauri/tauri.conf.json` | `plugins.updater.endpoints` 清空、`pubkey` 置空、`createUpdaterArtifacts: false` | 原来指向 Handy 的 GitHub Releases 和 Handy 的签名公钥。即使有代码绕过开关去检查，也没有地址可查，也没有公钥能验过任何更新包。`createUpdaterArtifacts` 关掉后本地构建不需要更新签名私钥 |
+| `src-tauri/src/settings.rs` | `update_checks_forced_disabled()` 加上 `crate::spext::updater_disabled()` | 走上游给 Nix 包用的「强制关闭更新」路径：前端不发起检查、托盘里去掉「检查更新」、设置里的开关锁定 |
+| `src-tauri/tauri.conf.json` | 删掉 Windows 的 `signCommand` | 那是 Handy 作者的 Azure 代码签名账号，我们的构建跑不了也不该用 |
+| `src/components/update-checker/portableInstaller.ts` | 便携版的「去下载页」地址改成本仓库的 Releases | 原来指向 Handy 的 Releases（更新关闭后走不到，防万一） |
+| `.github/workflows/` | 删掉 `release.yml`、`build.yml`、`build-test.yml`、`main-build.yml`、`pr-test-build.yml`、`nix-check.yml`；新增 `spext-ci.yml` | 前几个是打包、签名、公证、发布，需要 Handy 的密钥，推到 main 就会触发失败的构建；`nix-check` 需要 Cachix 密钥。`spext-ci.yml` 在 macOS 和 Windows 上跑类型检查、lint、`cargo check`、`cargo test`，不需要密钥 |
+| `.github/FUNDING.yml`、`ISSUE_TEMPLATE/`、`PULL_REQUEST_TEMPLATE.md` | 删除 | 赞助按钮、issue 模板里的链接都指向 Handy 作者和 Handy 的 Discussions；PR 模板是 Handy 的功能冻结说明 |
+| `.prettierignore` | 加 `docs/`、`eval/`、`prototypes/` | 上游的 `format:check` 会检查整个仓库，我们的文档和评测结果不按它的格式 |
+| `.gitignore`、`README.md`、`CLAUDE.md`、`LICENSE` | 合并时的冲突处理，见 PR #9 | |
+
+上游保留不动的 `test.yml`（Linux 上的 `cargo test`）、`code-quality.yml`（翻译、模型目录、ESLint、Prettier）、`playwright.yml`（前端端到端测试）都不需要密钥，继续跑。
+
+### 还连回 Handy、但保留的
+
+| 位置 | 用途 | 保留理由 |
+|------|------|----------|
+| `src-tauri/src/catalog/`、`managers/model.rs`：`huggingface.co/handy-computer/*`、`blob.handy.computer` | 模型下载及其镜像 | 模型文件本身，规划里明确保留；M1 换默认模型时再看要不要加自己的镜像 |
+| `src/components/onboarding/LinuxGuide.tsx`、`SecureInputWarning.tsx`：`handy.computer/docs/...` | 遇到 Linux 配置、macOS 安全输入问题时打开的帮助文档 | 内容对 SPEXT 同样适用，我们还没有自己的文档站；M7 官网上线后换 |
+| `src/content/release-notes/*.md` | 「更新后的新功能」弹窗内容，里面有 Handy 的 issue 链接 | 只有版本号变化后才弹；更新已关闭，暂不处理。M7 换成我们自己的发布说明 |
+| `src-tauri/icons/`、`src/components/icons/Handy*.tsx`（手套吉祥物、手形图标） | 应用图标、托盘图标、引导页插图 | 按工作包要求先不换。**注意：Handy 的 README 写明其名称、Logo、图标不在开源授权范围内，Fork 必须用自己的品牌。对外发布任何构建前必须换掉** |
+| `CONTRIBUTING.md`、`CONTRIBUTING_TRANSLATIONS.md`、`BUILD.md`、`AGENTS.md`、`flake.nix` | 上游的贡献指南、构建说明、Nix 打包 | 上游文件，原样保留减少冲突；`AGENTS.md` 中针对 Handy 仓库的 GitHub 流程不适用（CLAUDE.md 里已说明） |
+| 便携版标记文件内容 `Handy Portable Mode`、Linux 安装路径 `/usr/lib/Handy`、`handy_keys` 键盘实现名 | 内部标识 | 不是给用户看的名字，改了反而和上游的安装器、迁移逻辑对不上 |
+
+没有发现统计上报、崩溃上报之类的遥测代码。除了上面几项，应用只会连接用户自己配置的 LLM 服务商。
+
+## 已知的小问题
+
+- **Bundle ID 以 `.app` 结尾**：按工作包要求用了 `ai.spext.app`，Tauri 构建时会警告「以 `.app` 结尾，和 macOS 应用包的扩展名冲突，不推荐」。目前只是警告，构建和启动都正常。Bundle ID 决定应用数据目录和系统权限记录，**正式发布后再改就要做数据迁移、用户要重新授权**，所以要换（比如 `ai.spext.desktop`）最好在 M7 首次发布前定下来。
+- **可执行文件名还是 `handy`**：`SPEXT.app/Contents/MacOS/handy`，来自 Cargo 包名。Dock、菜单栏、权限弹窗里显示的是 `CFBundleName`（SPEXT），但活动监视器里进程名是 `handy`。可以用 `tauri.conf.json` 的 `mainBinaryName` 改，不用动 crate 名；要连同 Windows 安装器、命令行用法一起验证，留到 M7。
+- **Windows 上跑 `cargo test`**：transcribe-cpp 在 Windows 上是动态库，`build.rs` 把 DLL 放在 `src-tauri/transcribe-libs/`，测试程序要把这个目录加进 `PATH` 才能启动（`spext-ci.yml` 里已处理）。Windows 构建还要 Vulkan SDK 和 SPIRV-Headers，做法同上游的 `build.yml`（已删，可在上游历史里查）。

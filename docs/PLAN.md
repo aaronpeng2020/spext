@@ -1,6 +1,6 @@
 # SPEXT v2 规划
 
-> 状态：阶段 0 已完成（2026-12-03），结论见 [phase0/README.md](phase0/README.md)；M1 进行中。文中标了「待验证」的地方以阶段 0 的文档为准。
+> 状态：阶段 0 已完成（2026-12-03），结论见 [phase0/README.md](phase0/README.md)。M1 进行中：第一个工作包已完成（2026-12-03），仓库根目录已是 Handy v0.10.2 的 Fork，改名为 SPEXT、关闭了指向 Handy 的自动更新、macOS 上能构建，详见 [upstream.md](upstream.md)。文中标了「待验证」的地方以阶段 0 的文档为准。
 
 ## 1. 目标
 
