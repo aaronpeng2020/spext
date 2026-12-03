@@ -119,6 +119,8 @@ Handy 的定位是「只做一件事」，同步和翻译这类功能上游不�
 
 各模型的准确率数字大多是厂商自报，互相之间没有同一套测试的对比，**必须自测**。
 
+> 阶段 0 实测（2026-12-03，ASCEND 中英混说 200 条，Mac M5 Max）：Qwen3-ASR 1.7B 最准（MER 6.9%），0.6B 次之（9.1%），SenseVoice Small 最快但英文弱（12.4%），Whisper large-v3-turbo 最差（15.5%）。建议默认改为 Qwen3-ASR，SenseVoice 降为低配兜底，待个人录音确认。详见 [phase0/asr-eval.md](phase0/asr-eval.md)。
+
 ### 4.2 线上识别模型候选
 
 做一层识别服务商抽象，本地和线上实现同一接口，用户可选。候选（延迟和价格均未实测）：火山引擎豆包流式识别、阿里云百炼 Fun-ASR / Paraformer 实时、Soniox、Groq Whisper、OpenAI gpt-4o-transcribe。线上模型主要用在两处：低配电脑，以及 iPhone 上本地模型不够用的情况。

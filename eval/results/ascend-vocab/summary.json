@@ -1,0 +1,91 @@
+{
+  "set": "ascend-vocab",
+  "n": 200,
+  "audio_s": 871.4,
+  "results": [
+    {
+      "tag": "qwen3-asr-0.6b__zh",
+      "model": "qwen3-asr-0.6b",
+      "lang": "zh",
+      "status": "ok",
+      "n": 200,
+      "n_errors": 0,
+      "mer_raw": 0.10423348300192431,
+      "mer": 0.09951060358890701,
+      "mer_ci95": [
+        0.08075772681954138,
+        0.11881500157579578
+      ],
+      "ser": 0.565,
+      "en_word_recall": 0.7488479262672811,
+      "n_truncated": 0,
+      "n_hallucinated": 0,
+      "keyword_hit": null,
+      "mer_by_category": {},
+      "latency_ms_median": 72.0,
+      "latency_ms_p90": 111.92,
+      "latency_ms_first": 77.3,
+      "rtf": 0.017777747175822006,
+      "load_ms": 70.8,
+      "peak_footprint_mb": 447.5,
+      "max_rss_mb": 390.7,
+      "process_wall_s": 15.86
+    },
+    {
+      "tag": "fun-asr-nano__zh",
+      "model": "fun-asr-nano",
+      "lang": "zh",
+      "status": "ok",
+      "n": 200,
+      "n_errors": 0,
+      "mer_raw": 0.11674150096215523,
+      "mer": 0.11256117455138662,
+      "mer_ci95": [
+        0.09025383892196803,
+        0.1409929980903883
+      ],
+      "ser": 0.62,
+      "en_word_recall": 0.7258064516129032,
+      "n_truncated": 2,
+      "n_hallucinated": 0,
+      "keyword_hit": null,
+      "mer_by_category": {},
+      "latency_ms_median": 69.5,
+      "latency_ms_p90": 103.71000000000001,
+      "latency_ms_first": 81.9,
+      "rtf": 0.01707898976823609,
+      "load_ms": 75.5,
+      "peak_footprint_mb": 459.1,
+      "max_rss_mb": 400.9,
+      "process_wall_s": 16.26
+    },
+    {
+      "tag": "qwen3-asr-1.7b__zh",
+      "model": "qwen3-asr-1.7b",
+      "lang": "zh",
+      "status": "ok",
+      "n": 200,
+      "n_errors": 0,
+      "mer_raw": 0.08017960230917255,
+      "mer": 0.07471451876019576,
+      "mer_ci95": [
+        0.06015267175572519,
+        0.0909371146732429
+      ],
+      "ser": 0.52,
+      "en_word_recall": 0.8502304147465438,
+      "n_truncated": 0,
+      "n_hallucinated": 0,
+      "keyword_hit": null,
+      "mer_by_category": {},
+      "latency_ms_median": 118.9,
+      "latency_ms_p90": 187.80999999999997,
+      "latency_ms_first": 119.0,
+      "rtf": 0.03013275128413457,
+      "load_ms": 93.8,
+      "peak_footprint_mb": 451.3,
+      "max_rss_mb": 394.4,
+      "process_wall_s": 27.01
+    }
+  ]
+}

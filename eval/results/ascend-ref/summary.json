@@ -1,0 +1,35 @@
+{
+  "set": "ascend-ref",
+  "n": 200,
+  "audio_s": 871.4,
+  "results": [
+    {
+      "tag": "sensevoice-funasr__auto",
+      "model": "sensevoice-funasr",
+      "lang": "auto",
+      "status": "ok",
+      "n": 200,
+      "n_errors": 0,
+      "mer_raw": 0.12989095574085952,
+      "mer": 0.1236541598694943,
+      "mer_ci95": [
+        0.10953011250827267,
+        0.1397365884998394
+      ],
+      "ser": 0.775,
+      "en_word_recall": 0.5967741935483871,
+      "n_truncated": 1,
+      "n_hallucinated": 0,
+      "keyword_hit": null,
+      "mer_by_category": {},
+      "latency_ms_median": 474.0424156188965,
+      "latency_ms_p90": 524.5161771774292,
+      "latency_ms_first": 578.3870220184326,
+      "rtf": 0.11020436621750439,
+      "load_ms": 320216.1798477173,
+      "peak_footprint_mb": null,
+      "max_rss_mb": null,
+      "process_wall_s": null
+    }
+  ]
+}

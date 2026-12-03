@@ -1,0 +1,201 @@
+id	duration	ref	hyp	S	D	I	ref_len(去口头禅)
+ascend_00009	4.03	no我专业是那个i s m information systems management	那我专业是那个ISM Information Systems Management。	1	0	0	11
+ascend_00066	1.59	哦这么technical	哦，这么technical的。	0	0	1	3
+ascend_00081	1.84	所以我上学期也学了python	所以我上学期也学了Python。	0	0	0	10
+ascend_00132	2.77	大多数night就是一直在床上睡觉	大多数那一周是在床上睡觉。	2	2	1	13
+ascend_00138	3.05	嗯所以你现在还是比较focus在找工作这件事上	嗯，所以你现在还是比较focus在找工作这件事。	0	1	0	18
+ascend_00150	2.76	想过但是因为最近project有点多	想过，但是因为这阵子 project 有点多。	2	0	1	12
+ascend_00151	2.04	六月一号两门final吗	六月一号不是两门 final 吗？	0	0	2	8
+ascend_00190	2.89	那你有没有什么favourite foods	那你有没有什么 favorite food？	2	0	0	9
+ascend_00207	2.74	ok所以我come from福建	OK，所以我 come from福建。	0	0	0	8
+ascend_00211	7.9	那个玩basketball的然后我有时候有时候会邀我的friends啊一起打在就是after class的时候	那个玩 basketball 的，然后我就说，我会邀我的 friends 啦一起打，在就是 after class 的时候。	3	3	1	30
+ascend_00215	3.86	对我平时然后都喜欢跟Tony一起玩	对我平时然后都喜欢跟Tony一起玩。	0	0	0	14
+ascend_00226	2.28	对所以我们以后可以一起去play basketball	对，所以我每天可以继续play basketball。	4	2	0	14
+ascend_00227	4.22	然后刚忘了讲你你是念什么major的	然后刚刚忘了讲你你是练什么 major 的。	1	0	1	14
+ascend_00229	3.99	但是我现在换major了换成computer engineering	但是我现在换 major 了，换成 computer engineering。	0	0	0	12
+ascend_00232	4.56	在念呃computer engineering对那u g的时候我是在台湾	在念啊，company engineering。对，那UG的时候，我是在台湾。	1	0	0	15
+ascend_00238	4.8	就是你们你们的department大不大	就是你们你们的 department 大不大？	0	0	0	11
+ascend_00243	3.73	然后总共的professor大概有呃一百多位	啊，走过的professor大概有一百多位。	2	2	0	13
+ascend_00246	2.84	呃大概一千位的students	呃，大概一千位的 students。	0	0	0	7
+ascend_00249	4.82	对我们我们professor大概也有七八十位	对我们，我们professor大概也有七八十位。	0	0	0	14
+ascend_00251	4.62	对然后我们U G的时候我们每我们会有分那个	对，然后我们UG的时候，我们每我们会有分那个。	0	0	0	19
+ascend_00254	2.44	就是就是我们的senior	就是就是我们的 senior。	0	0	0	8
+ascend_00255	5.78	来来到我们的tutor然后会带就是一开始的时候会带我们融入集体	来来当我们的 tutor，然后会带，就是一开始的时候会带我们融入集体。	1	0	0	27
+ascend_00258	2.42	对带我们认识new friends之类的	对，带我们认识 new friends 之类的。	0	0	0	11
+ascend_00259	3.92	那你现在住在Hong Kong大概住了多久	那你现在住在丰矿，大概住了多久？	2	0	0	14
+ascend_00266	2.44	呃food的啊或者是	呃，food啊，或者是。	0	1	0	5
+ascend_00267	2.32	啊lifestyle啊之类的	呃， lifestyle 啊之类的。	0	0	0	4
+ascend_00272	4.66	是这里的住宿还有食物这些都比较expensive	是这里的住宿还有食物这些，都比较expensive。	0	0	0	16
+ascend_00276	4.8	我我自己是之前的这边exchange就是我在这边当exchange students	我我自己是之前在这边exchange，就是我来这边当exchange student。	3	0	0	20
+ascend_00278	2.68	一个one semester在这边念书	一个一个 semester 在这边念书。	1	0	1	9
+ascend_00281	2.18	然后再回来做graduate students	然后再回来做graduate students。	0	0	0	8
+ascend_00292	2.98	就吃的方面还算是normal	就吃的方面还算是normal。	0	0	0	9
+ascend_00297	3.17	所以我们现在开始talk about our research topics	所以我们现在开始 talk about our research topics.	0	0	0	13
+ascend_00299	6.78	所以我我现在主要在做啊就是dialogue system相关就对话系统的研究	所以我我现在主要在做啊，就是对话系统相关，就是对话系统的研究。	2	0	3	24
+ascend_00305	1.89	这chitchat就像是说	就切切，就像是说。	2	0	1	6
+ascend_00311	5.88	然后呃或者是去book一个电影的票啊或者是	然后啊，或者是去book一个电影的票啊，或者是。	0	0	0	16
+ascend_00317	3.64	来hong kong的时候是做那个	来虹控的时候是做那个。	2	0	0	10
+ascend_00321	3.88	呃senior to support我去去	呃，Senior， to support我去去。	0	0	0	6
+ascend_00325	2.61	一开始的学习过程还是挺tough	一开始的学习过程还是挺 tough 的。	0	0	1	12
+ascend_00327	3.04	后来也做了一段时间sentiment analysis	后来也做了一段时间 sentiment analysis。	0	0	0	11
+ascend_00329	3.46	对我也做过一些generation task	对，我也做过一些 generation task。	0	0	0	9
+ascend_00331	2.44	一些文章评论的generation	一些文章評論的 generation。	0	0	0	8
+ascend_00335	3.9	就是他的任务就是说嗯给你一个article	就是它的任务就是说，给你一个article。	1	0	0	14
+ascend_00337	5.16	就是user去回去respond一些就是interesting的	就是用户去会去respond一些，就是interesting的。	2	0	1	13
+ascend_00345	3.74	大陆继续念啊不去呃US	大陆继续念啊，不去啊。US	0	0	0	8
+ascend_00346	3.26	去念研究所那为什么选择来Hong Kong	去念研究所，那为什么要选择来红考？	2	0	1	14
+ascend_00348	1.92	的的那种我culture	的的，那种文化。	2	0	0	6
+ascend_00358	2.58	听起来蛮make sense我当初来	听起来蛮 makes sense。我当初来。	1	0	0	10
+ascend_00359	8.2	就当初在做exchange student的时候就在apply to这个program的时候其实我是可以选择我要往哪个方向	就当初在做 external student 的时候，就是我在 apply to 这个 program 的时候，其实我是可以选择我要往哪个方向。	1	0	2	35
+ascend_00362	7.82	对再说apply for the fourth year i will我觉得我去exchange是在第四年的时候但是我apply是在third years的时候apply	对，他说“apply for the fourth year”，I我就我去Excel是在第四年的时候，但是我apply是在third years时候apply。	3	3	0	36
+ascend_00363	5.34	对然后那时候apply的时候很很忙就是you know too too many	对，然后那时候扑来时候，那时候很很忙，就是你 know too too many。	3	0	3	20
+ascend_00365	3.22	activities所以当时呢就很	activities，所以当时候就很。	1	0	0	8
+ascend_00368	2.96	from our department如果我们要去申请	From a department,如果我们要去申请。	1	0	0	11
+ascend_00373	2.58	找个地方which is speak in english	找个地方，我去说英语。	5	0	0	9
+ascend_00377	2.52	like所有的教授什么都会说中文	那个所有的教授什么都是说中文。	2	0	1	13
+ascend_00383	7.2	也也是英语方向为主然后整个亚洲这样看起来不是Hong Kong就是Singapore	也也是英语方向为主，然后整个亚洲这样看下来，不是Hong Kong就是Singapore。	1	0	0	27
+ascend_00388	4.64	not what I expected in the beginning but just对最后就回到这里	它不是我预期的。在一开始，但就是对，最后就回到这里。	9	0	5	17
+ascend_00391	7.32	就是你在申请就是不认识American University或者就是Hong Kong的Singapore的	就是你在申请，就是不认识American University或者就是Hong Kong的Singapore的。	0	0	0	22
+ascend_00392	3.68	就是你已经想好你要念哪个major了吗	就是你已经想好你要念哪个 major 了吗？	0	0	0	15
+ascend_00394	3.841	我是说就是postgraduate的major	我是说，就是postgraduate的美姐。	1	0	1	8
+ascend_00396	4.1	就是你申请那些university你不是要applied就是	就是你申请那些 university，你不是要 apply，就是。	1	0	0	15
+ascend_00400	5.72	就你要申请去交换你并不需要去说哦我要去哪一个department交换是直接选school	就你要申请去交换，你并不需要去说哦，我要去哪一个 department 交换，是直接选 school。	0	0	0	29
+ascend_00401	2.66	我要去这个university做交换	我要去这个 university 做交换。	0	0	0	9
+ascend_00403	3.84	还是company engineering去做这个这个地方是是要决定的	还是 complementary 去做，这个这个地方是是要决定的。	1	1	0	18
+ascend_00406	3.16	我们的department其实hardware跟software其实是各半	那么我们的 deployment 其实 hardware 跟 software 其就是各半。	2	0	2	14
+ascend_00409	3.78	graduate school就是往software software related的方向去走	个就是说，就是往，software software related的方向去走。	2	0	2	13
+ascend_00412	2.42	我原本是想要做robotics相关的事情	我又不是想要做 robotics 相关的事情。	2	0	0	13
+ascend_00414	4.26	但是我的supervisor就跟我说也不是supervisor就是我的呃	那时候我的superboy一直就跟我说，也不是superboy，那时候我的呃。	6	0	4	17
+ascend_00417	4.34	感觉还不错robotics就是robotics mix with language application	感觉还不错。Robotics就是 Robotics mix with language application。	0	0	0	13
+ascend_00423	6.44	对我的我undergraduate的时候学的major也是	对我的，我 undergraduate 的时候学的 major 也是。	0	0	0	13
+ascend_00425	6.44	然后在打算申请graduate school的时候我考虑过挺多major的	然后在打算申请graduate school的时候，我考虑过挺多major的。	0	0	0	20
+ascend_00427	4.82	那个往material的方向走或者往那个integrities	那个往 Material 的方向走，或者往那个 Integratees。	1	0	0	14
+ascend_00429	3.34	或者就是往往那个software方向走	或者就是往那个Software方向走。	0	1	0	12
+ascend_00430	2.98	对就是当时考虑过挺多major的	对，就是当时考虑过挺多major的。	0	0	0	12
+ascend_00433	7.04	当时其实有一个就是做communication的professor想找我进组	当时其实有一个，就是做 communication 的 professor，想找我进组。	0	0	0	18
+ascend_00434	4.82	然后但是我当时读了很多相关的paper	然后，但是我当时读了很多相关的paper。	0	0	0	15
+ascend_00438	2.08	还是做software的方向	还是做software的方向。	0	0	0	7
+ascend_00441	3.04	那不如我们就跳到下一个topic topic吧	那不如我们就跳到下一个topic topic吧。	0	0	0	14
+ascend_00485	2.94	那你现在会不会去gym打那个壁球	那你现在会不会去 Gym，打那个壁球？	0	0	0	14
+ascend_00494	6.62	所以你平时就现在大部分时间还是tennis就打网球	所以你平时就现在大部分时间还是，tennis，就，打网球。	0	0	0	20
+ascend_00554	5.27	嗯所以你平时会看Olympic games吗过去的几届	嗯，所以你平时会看奥林匹克 games 吗？过去的季节。	3	0	3	15
+ascend_00615	2.79	是因为比较灵活吗flexible	是因为比较灵活嘛，flexible。	0	1	0	9
+ascend_00616	6.56	嗯但是像running啊或者是举重这种东西就比较不可能男男生就肯定会比女生	嗯，但是像Running啊，或者是举重这种东西，就比较不可能。男男生肯定会比女。	0	2	0	29
+ascend_00623	2.73	一个是basketball一个是badminton	一个是 basketball，一个是badminton。	0	0	0	8
+ascend_00624	3.14	首先为什么basketball呢因为就是	首先，为什么 basketball 呢？因为就是。	0	0	0	11
+ascend_00634	6.71	其实呢badminton有一个就是badminton因为basketball的话主要是	其实呢，Ben Minton有一个，就是Ben Minton，因为 basketball 的话，主要是。	2	0	2	18
+ascend_00636	2.31	就是male friends一起玩	就是mail friends一起玩。	1	0	0	7
+ascend_00639	3.68	你可以邀一些你的就是female friends	你可以邀一些你的就是 female friends。	0	0	0	12
+ascend_00644	5.49	因为你不可能邀你的female friends去说走我们去play basketball	因为你不可能邀你的 female friends 去走走，我们去 play basketball。	1	0	0	19
+ascend_00646	2.28	我觉得是tennis	我觉得是 tennis。	0	0	0	5
+ascend_00657	4.06	就是特别不好掌控那个就是你bracket的balance	就是特别不好掌控，那个就是你 bracket balance。	0	1	0	16
+ascend_00667	4.56	不喜欢那些极限运动就是too risky	不喜欢那些极限运动，就是 too risky。	0	0	0	13
+ascend_00670	3.0	就是sport可以就是	就是，spore可以就是。	1	0	0	7
+ascend_00672	5.94	对就是那些一些basketball或者soccer对	对，就是那些一些，basketball或者，soccer，对。	0	0	0	12
+ascend_00676	6.64	对我呢这是我也是觉得take那个	对，我呢，就是我也是觉得挺那个。	2	0	0	13
+ascend_00677	3.02	badminton是一个比较好学的就是说	benchmark是一个比较好学的，就是说。	1	0	0	12
+ascend_00681	3.98	比较容易学的是swim	比较容易学的是 swimming。	1	0	0	8
+ascend_00682	5.16	对不知道可能我有这个talent因为我就是	对，不知道，可能我有这个 talent，因为我就是。	0	0	0	16
+ascend_00687	3.12	就是我可以就是swim properly	就是我可以，就是 swing properly。	1	0	0	9
+ascend_00691	3.56	我在生活在沿海的地方就near sea	我在生活在沿海的地方，就 near sea。	0	0	0	13
+ascend_00695	7.39	呃是因为我比较喜欢篮球所以我喜欢的运动员有Michael Jordan啊	啊，是因为我比较喜欢篮球，所以我喜欢的运动也有Michael Jordan啊。	1	0	0	22
+ascend_00698	5.44	um那个第一是Michael Jordan	那个第一是 Michael Jordan。	0	0	0	7
+ascend_00705	2.84	另一个呢比较欣赏的就是Corey	另一个呢，比较欣赏的就是 Claude。	1	0	0	12
+ascend_00706	2.89	因为他的得分方式非常efficient	因为它的得分方式非常 efficient。	1	0	0	11
+ascend_00712	6.0	但我觉得three pointer是一个非常efficient的一个方式去得分	但我觉得 Three Pointer 是一个非常 efficient 的一个方式去得分。	0	0	0	20
+ascend_00715	6.82	说到得分后卫我最喜欢的得分后卫是McGrady Tracy McGrady	说到得分后卫，我最喜欢的得分后卫是 McGrady，Tracy McGrady。	0	0	0	19
+ascend_00718	6.46	他当时也在那个Houston Rockets跟team up with McGrady	他当时也在那个 Houston Rocket，跟 Team Up With Magrady。	2	0	0	14
+ascend_00722	5.52	然后McGrady他本身打球就是也是特别帅的那一种	然后 McGrady，他本身打球就是也是特别帅的那一种。	0	0	0	19
+ascend_00724	11.2	而且他的先锋他的lay up他的那个crossover都非常的非常的标准非常的那个具有威胁性	而且它的三丰，它的lay up，它的那个cross over，都非常的非常的标准，非常的那个具有威胁性。	6	0	1	34
+ascend_00748	3.18	对他们来说可以强化他们的memory呀什么的	对他们来说，可以强化他们的 memory 啊什么的。	0	0	0	16
+ascend_00750	6.87	作业还是能让我们有对学到的一些concepts能有一进一步的运用	作业还是能让我们有对学到的一些 concepts，能有一些进一步的运用。	0	0	1	25
+ascend_00773	8.04	那我呃嗯Why you choose Hong Kong instead of other other foreign countries like US or Australia	那嗯，Why you choose Hong Kong instead of all other foreign countries like US or Australia?	1	1	0	17
+ascend_00799	3.77	嗯就是我表哥他之前也来这里念的master	嗯，就是我表哥他之前也来这里念的master。	0	0	0	15
+ascend_00806	1.84	招人的时候会觉得one year	招人的时候会觉得，万一。	2	0	0	10
+ascend_00812	3.86	yeah我现在觉得哦我觉得compare to um	 yeah，而且还觉得哦，我觉得 compared to 诶。	4	0	0	11
+ascend_00837	2.893	你不是本来就深圳人吗不会说cantonese吗	你不是本来就深圳人吗？不会说看腾讯吗？	1	0	2	15
+ascend_00841	2.36	那你平时怎么跟local交流啊	那你平时怎么跟local交流啊？	0	0	0	10
+ascend_00876	3.84	学生没有那种就是self awareness	学生没有那种，就是 self awareness。	0	0	0	10
+ascend_00885	4.4	初中从小学我不知道你们是初中跟小学有没有uniforms	初中从小学，我不知道你们是初中跟小学没有有 Uniforce。	1	1	1	21
+ascend_00891	2.66	个人的personalities还有那个	个人的 personalities，还有那个。	0	0	0	8
+ascend_00915	1.76	然后一直在考虑budget的问题	然后一直在考虑bug解的问题。	1	0	1	11
+ascend_00918	2.0	因为G P A不是一个硬性条件吗	因为GPU不是一个硬性条件嘛。	1	1	0	12
+ascend_00919	3.34	那我们每天就每每次期末都先刷G P A	然后每天就每每次题目都先刷GPU。	5	1	0	15
+ascend_00921	7.94	大四上学期好像是反正好像是六月份的时候才开始准备IELTS	大四上学期好像是，反正好像是六月份的时候才开始准备iOS。	1	0	0	25
+ascend_00930	6.22	嗯你觉得那你为什么会呃你就是觉得国外更open minded然后有更多	呃，你觉得？那你为什么会，呃，你就是觉得国外更open minded，然后有更多。	0	0	0	24
+ascend_00933	1.9	那to be honest你觉得	那 to be honest，你觉得。	0	0	0	7
+ascend_00938	3.85	是吗你是觉得这边的我是说这边Hong Kong的schedule很紧	是吗？你是觉得这边的，我是说这边风控的感受很近。	4	0	1	20
+ascend_00939	3.2	但是你们不觉得平时也有很多due要赶吗	但是你们，你不觉得平时也有很多 deal 要干嘛？	2	1	1	17
+ascend_00947	6.8	就是会有很多呃比如说跟alumnus聚会啊一起吃饭然后用就是	就是会有很多呃，比如说跟 Roomi Nice 聚会啊，一起吃饭，然后要么就。	2	1	2	22
+ascend_00949	8.9	嗯那种活动或者是你去参加lunch talk就会请一些比如说fin tech有你感兴趣的一些fin tech然后又是ai呀	会有那种活动，或者是你去参加 launch talk，就会请一些，比如说 fintech，就是你感兴趣的 fintech，然后或者是 AI 啊。	6	3	3	38
+ascend_00955	6.46	对因为就是很经常就是我们早上上面有个lecture刚上完然后中午去听一个lunch talk	对，因为就是很经常，就是我们早上上午有一个 lecture 刚上完，然后中午去听一个 lunch talk。	1	0	1	32
+ascend_00960	3.76	哦那是诶你们刚开学不会拍那个portrait吗	哦，那是，哎，你们刚开学不会拍那个 portrait 吗？	0	0	0	14
+ascend_00963	3.21	正装或者拍portrait拍个人的还有几	正装，然后去拍 portrait，拍个人的，还有几。	2	0	1	13
+ascend_00966	1.74	interview或是一些	IntelliJ或者是一些。	1	0	1	5
+ascend_00968	10.89	那种关于呃着装啊还有关于那些关于interview skills的东西所以you need to have um to dress formal	那种关于，呃，着装啊，还有关于那些 interview skills 的东西，所以 you need to have uh to dress formal.	0	2	0	28
+ascend_00971	1.7	AI最近这么火	AI最近这么火。	0	0	0	6
+ascend_00973	2.76	能就是帮人类做很多work	能就是帮人类做很多 work。	0	0	0	10
+ascend_00978	3.32	我认为现在的AI比如说在	我认为现在的AI，比如说在。	0	0	0	11
+ascend_00980	2.66	我们还是不能够trust AI	我们还是不能够 trust AI。	0	0	0	9
+ascend_00985	4.84	去全部赌在A去全部押在AI身上	去全部堵在 A，去全部压在 AI 身上。	2	0	0	14
+ascend_00986	3.99	因为如果你让AI去drive a car	因为如果你让 AI 去 drive 个 car。	1	0	0	11
+ascend_00993	4.14	会关系到一个passenger的一个性性命	会关系到一个 passenger 的一个性命。嗯。	0	1	0	13
+ascend_00995	4.4	我要问题就是有没有一个choice就是说可以停车	我要问，就是有没有一个 choice，就是说可以停车。	0	1	0	19
+ascend_01002	3.93	对我觉得首先呢我觉得AI呢是	对，我觉得首先呢，我觉得AI呢是。	0	0	0	13
+ascend_01003	3.37	很大程度上是属于那种data driver	很大程度上是属于那种 data driver。	0	0	0	12
+ascend_01006	6.4	第二个呢就是你因为根据你的scenario的不同它可能会make different uh	第二个呢，就是你，因为根据你的 scenario 的不同，它可能会 make difference。	1	0	0	23
+ascend_01011	9.2	对因为就是machine它不会思考我们很难去它是像像一个black box	对，因为就是，machine它不会思考，我们很难去，它是像像一个black box。	0	0	0	24
+ascend_01014	3.47	另一个呢就是responsibility的问题	另一个呢，就是 responsibility 的问题。	0	0	0	10
+ascend_01015	5.14	因为mistake是even human make mistake	因为 mistake 是 even human make mistake。	0	0	0	8
+ascend_01019	7.74	因为他们如果要sell这个technology他们就要take the responsibility take the risk	因为他们如果要 sell 这个 technology，他们就要 take the responsibility，take the risk。	0	0	0	21
+ascend_01022	7.86	但是在零点零点一percent的几率就是就是需要这个降落伞公司来承担	但是这零点零点一 percent 的几率，就是就是需要这个降落伞公司来承担。	1	0	0	28
+ascend_01028	3.63	当你的公司跟你的customer	当你的公司跟你的 customer。	0	0	0	9
+ascend_01029	5.6	说明好在在你sell你的product的时候你就跟他说明好比如说	说明好，在在你sell你的product的时候，你就跟他说明好，比如说。	0	0	0	23
+ascend_01031	3.83	就是说你有五percent的概率会会有accident happen	就是说，你有五 percent 的概率会会有 accident happen。	0	0	0	15
+ascend_01032	4.83	如果你customer在知道这个会有五percent的accident	如果你 customer 在知道这个会有五 percent 的 exit，ent	1	0	1	15
+ascend_01034	10.12	我觉得那这样的话就是应该customer他就是他负这个就是说如果真的accident happen的话就应该是customer他负这个责任	我觉得那这样的话，就是应该 customer 他就是，他负这，就是说如果真的 accident happen 的话，就应该是 customer 他负这个责任。	0	1	0	42
+ascend_01036	7.84	我没有mention就是any drawback就是我就告诉你我这个这个function它能work他work properly	我没有 mention，就是 any drawback，就是我就告诉你，我这个这个 function，它能 work，它 work properly。	1	0	0	27
+ascend_01037	5.76	然后如果这样的话accident happen的话我觉得就是company要take要负这个责任	然后如果这样的话，exit的 happen 的话，我觉得就是 company 要要负这个责任。	1	1	1	26
+ascend_01041	5.54	那这个又是另一回事那就是第三方那个take this responsibility	那这个又是另一回事，那就是第三方那个 take this responsibility。	0	0	0	20
+ascend_01044	6.72	对我同意就是self driving car它是一个非常high standard的那个technique	对我同意，就是 self-driving car，它是一个非常 high standard 的那个 technique。	0	0	0	21
+ascend_01046	1.86	使用这个function的时候	使用这个 function 的时候。	0	0	0	8
+ascend_01047	7.9	第二个呢它的测试也很很复杂就是说你在测试的时候你只能simulate这个scenario	第二个呢，它的测试也很很复杂，就是说你在测试的时候，你只能 simulate 这个 scenario。	0	0	0	30
+ascend_01049	8.77	对然后所以说你的你当你测试的时候你说我我这个百分之九十九percent	对，然后所以说你的你，当你测试的时候，你说我我这个百分之九十九 percent。	0	0	0	29
+ascend_01050	6.6	是不会不会有这样意外发生的但是你换到了真实的 scenario又是另一回事	是不会不会有这样意外发生的，但是你碰到真实的 scenario 又是另一回事。	1	1	0	29
+ascend_01052	9.04	ai可以就是很大很大程度上改善我们的生活比如说什么一些translation啊还有一些就是	AI可以就是很大很大程度上改善我们的生活，比如说什么一些，translation啊，还有一些就是。	0	0	0	33
+ascend_01055	11.34	好那我们现在开始我们第二个topic就是你认为你就是你认为children应不应该有自己的smart phone	好，那我们现在开始我们第二个 topic，就是你认为，就是你认为，children 应不应该有自己的 smartphone。	1	2	0	36
+ascend_01057	6.88	其实首先呢现在就是在他们那个generation就是most of people have smart phone	就是首先呢，现在就是在他们那个 generation，就是 most people have smartphone。	3	2	0	23
+ascend_01058	8.32	对因为就是有有的甚至就是老师布置作业就是他可以创建一个group	对，因为就是有有的甚至就是老师布置作业，就是他会创建一个 group。	1	1	0	28
+ascend_01062	10.18	对但是它也有它的drawback就是说啊就是有手机可以玩一些很多很多游戏之类的会影响学习	对，但是它也有它的drawback，就是说，就是有手机可以玩一些很多很多游戏之类的，会影响学习。	0	0	0	36
+ascend_01068	7.44	当然我小时候我也没有smartphone但是呢我是小时候比较早接触过那个电脑	当然，我小时候我也没有 smartphone，但是呢，我是小时候比较早接触那个电脑。	0	1	0	29
+ascend_01106	1.66	三件套Mac吗	三件套，Mac吗？	0	0	0	5
+ascend_01120	1.85	对我们有syntax的课	对我们有 Fintag 的课。	1	0	0	7
+ascend_01124	1.56	都得学R语言	然后也学啊语言。	2	1	1	6
+ascend_01129	2.33	就是说给一些data set然后你	比如说给一些data set，然后你。	2	0	0	11
+ascend_01130	2.25	做一些优化啊cleaning啊	做一些优化，cleaning啊。	0	0	0	6
+ascend_01132	4.8	做optimization然后再去做预测主要还是做预测	做多 optimization，然后再去做预测，主要还是做预测。	0	0	1	16
+ascend_01133	2.12	也不是也不完全是ai	也不是，也不完全是AI。	0	0	0	9
+ascend_01140	6.65	整个过程是怎么去做怎么去洗数据怎么去最后去建模到做prediction但是	整个过程是怎么去做的？怎么去洗数据？怎么去最后去建模到做prediction？但是。	0	0	1	28
+ascend_01141	1.98	呃language那个	呃，language 那个。	0	0	0	3
+ascend_01145	2.0	哦stock吗对有	哦，Stock吗？对，有。	0	0	0	4
+ascend_01147	5.78	还有就是比如说会呃我们上次就我上次做的一个project是	还有就是，比如说会呃，我们上次就我上次做的一个project是。	0	0	0	22
+ascend_01153	4.45	问题就是B基本上都是一些business related的project	问题就是，基基本上都是一些business related的project。	1	0	0	16
+ascend_01157	2.94	哦那个是那个是wind好像是做	哦，那个是那个是Wind，好像是做。	0	0	0	11
+ascend_01180	2.44	是不是像ocr那种语音识别	是不是像O C啊那种语音识别？	1	0	0	11
+ascend_01182	4.01	那图像识别其实上学上个semester我们	那图像识别其实上学上个 semester 我们。	0	0	0	14
+ascend_01191	1.64	都是很entry level的东西	都是很entry-level的东西。	0	0	0	8
+ascend_01199	3.28	我当时学privacy的时候也是觉得	我当时学 privacy 的时候，也是觉得。	0	0	0	12
+ascend_01200	3.92	block chain是一个非常复杂的技术因为我当时在网上搜了很久	blockchain是一个非常复杂的技术，因为我当时在网上搜了很久。	1	1	0	24
+ascend_01210	3.02	你们之前有聊过一个ai robot	我们之前有聊过一个AI robot。	1	0	0	11
+ascend_01213	3.06	然后它可能会record your personal life	然后它可能会 record 有 personal 的。	2	0	0	10
+ascend_01249	3.46	很多其实很多用户在下download一个	很多其实很多用户在，down load一个。	2	0	0	13
+ascend_01250	1.84	app的时候他们不会去	app的时候，他们不会去。	0	0	0	9
+ascend_01254	2.76	香港他们很注重privacy的问题	香港他们很注重 privacy 的问题。	0	0	0	11
+ascend_01255	5.26	他们之所以不用Alipay的原因就是因为啊他们觉得Alipay很轻易的就能	他们之所以不用阿里配的原因，就是因为啊，他们觉得阿里配很轻易的就能。	2	0	4	26
+ascend_01264	5.56	去使用这个app就直接捅一捅一下就下去所以不会很仔细地看这些东西	去使用这个 app，就直接同意同意下一步下一步，所以就不会去很仔细的看这些东西。	7	0	4	30
+ascend_01278	5.02	可以用mobile payments但是大多数一些奢侈品品牌或者是一些mall里面	可能有 mobile payments，但是大多数一些奢侈品品牌或者是一些mall里面。	2	0	0	25
+ascend_01282	3.7	他们还考虑到安全问题因为alipay你去	他们还考虑到安全问题，因为阿里配你去。	1	0	2	15
+ascend_01283	2.66	sign in的话只需要你的一个	sign的话，只需要你的一个。	0	1	0	11
+ascend_01290	2.5	verification code输进去之后就可以了	把特征 code 输入进去，走就可以了。	2	1	3	11
+ascend_01299	2.14	其实也是之前做了一个project的	其实也是之前做了一个 PR，甲跟。	2	0	1	12
+ascend_01312	3.94	你就说说为什么你是除了说刚才很fancy的那种	你就说说为什么你是除了说刚才很 fancy 那种。	0	1	0	19
