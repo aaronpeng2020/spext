@@ -997,10 +997,18 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         drop(listener);
+        // 整个请求的超时放得很长，确认是连接这一步就失败，而不是等满超时
+        let mut p = plan(&format!("http://{addr}/v1"), "");
+        p.provider.timeout_secs = 60;
         let started = Instant::now();
-        let (_, result) = request(&plan(&format!("http://{addr}/v1"), ""), &speech()).await;
+        let (_, result) = request(&p, &speech()).await;
         assert_eq!(result.unwrap_err().reason(), "connect");
-        assert!(started.elapsed() < Duration::from_secs(2));
+        // macOS / Linux 立刻被拒；Windows 对被拒的连接会重试，约 2 秒
+        assert!(
+            started.elapsed() < CONNECT_TIMEOUT + Duration::from_secs(1),
+            "{:?}",
+            started.elapsed()
+        );
     }
 
     #[tokio::test]
