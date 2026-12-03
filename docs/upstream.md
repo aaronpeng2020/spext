@@ -217,6 +217,27 @@ SPEXT 的代码在 `src-tauri/src/spext/{modes,hotkeys,llm,history}.rs`、`src/s
 - 上游改了引导的步骤（`STEP_ORDER`），`correction` 放在选识别模型之后。
 - 上游自己加了内置 LLM（Handy 有 Apple Intelligence 和 OpenAI 兼容服务商，目前没有内置），要评估两套怎么合。
 
+### 个人词库（M2 工作包 1）
+
+逻辑在 `crates/spext-core/src/lexicon/`（存储、拼音、分词、候选、直接替换、热词挑选、从历史统计、导入导出）、`src-tauri/src/spext/lexicon.rs`（打开 `spext.db`、命令、流水线里的调用）、`src/spext/lexicon/`（词库页、致谢）。数据在单独的 `spext.db`，Handy 的 `history.db` 只读不写。设计见 [m2.md](m2.md)。上游文件里只有下面这些调用点：
+
+| 文件 | 改动 | 原因 |
+|------|------|------|
+| `src-tauri/src/managers/transcription.rs` | `run_setup` 里 `vocabulary_for_model(...)` 外面包一层 `spext::lexicon::vocabulary(info.supports_vocabulary, ..., settings)` | 识别时在 Handy 的自定义词之后追加词库挑的热词 |
+| `src-tauri/src/lib.rs` | `initialize_core_logic` 里 `spext::lexicon::init(app_handle)`；命令列表加 `spext::lexicon::*`（12 个） | 打开词库、统计积压的历史；词库页 |
+| `src/components/Sidebar.tsx` | 加「词库」页（图标和组件都从 `@/spext/lexicon/LexiconSettings` 引入） | 设置界面 |
+| `src/components/settings/about/AboutSettings.tsx` | 致谢里加 `<LexiconAcknowledgment />` | jieba 词典、pinyin-data（都是 MIT） |
+| `src/bindings.ts` | 重新生成（调试版 `handy --list-models`） | tauri-specta 生成 |
+| `src-tauri/Cargo.lock` | spext-core 新依赖（`rusqlite` 和 Handy 同版本、`pinyin`、`jieba-rs`） | |
+
+规则层的直接替换、提示词里的候选、保存历史后的增量统计都接在 SPEXT 自己的文件里（`spext/correction.rs` 的 `apply_rules` 和 `process`、`spext/history.rs` 的 `record`），没有新的上游调用点。
+
+合并上游时重点看：
+- 上游改了 `run_setup` / `vocabulary_for_model`（比如热词改成别的结构，或不再把自定义词全部传给模型），`spext::lexicon::vocabulary` 跟着改。
+- 上游改了 `echoes_vocabulary`（模型把词表念出来时丢掉结果）的判断，看词库热词的条数是否还合适（m2.md「热词实测」）。
+- 上游改了 `transcription_history` 表（`id`、`transcription_text`、`post_processed_text` 三列），`spext::lexicon::read_history_since` 跟着改。
+- 上游改了 `custom_words` 的存法，`spext::lexicon` 里并入索引的那段跟着改。
+
 ### 切断上游的发布通道
 
 | 文件 | 改动 | 原因 |

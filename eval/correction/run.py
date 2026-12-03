@@ -44,7 +44,18 @@ CATS = [
     ("homophone", "同音错字"),
     ("clean", "本来就没问题"),
     ("instruction", "问题或指令"),
+    ("hp_pos", "同音·应改"),
+    ("hp_neg", "同音·不该改"),
 ]
+
+
+def fixture_for(case, base):
+    """用例的个人词库：公共底子 + 用例自己的词、改正对、历史（M2）。"""
+    lex = {"terms": [], "corrections": []}
+    for src in (base.get("lexicon", {}), case.get("lexicon", {})):
+        lex["terms"] += src.get("terms", [])
+        lex["corrections"] += src.get("corrections", [])
+    return {"lexicon": lex, "history": base.get("history", []) + case.get("history", [])}
 
 
 def norm(s: str) -> str:
@@ -156,9 +167,19 @@ def main():
     ap.add_argument("--only", default="", help="只跑这些 id（逗号分隔）")
     ap.add_argument("--note", default="", help="写进 summary 的说明（模型文件、服务参数）")
     ap.add_argument("--repeat", type=int, default=1, help="整套跑几轮（服务端默认温度不为 0 时结果有波动）")
+    ap.add_argument("--cases", default="cases.jsonl", help="用例文件（eval/correction/ 下），逗号分隔可以合并几份")
+    ap.add_argument("--lexicon", choices=["off", "hints", "rules"], default="off",
+                    help="个人词库（M2）：off = M1 现状；hints = 同音候选进提示词；rules = 候选 + 直接替换")
+    ap.add_argument("--lexicon-base", default="", help="所有用例共用的词库底子（JSON：lexicon、history），例如 lexicon_base.json")
     args = ap.parse_args()
 
-    cases = [json.loads(l) for l in (HERE / "cases.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+    cases = [
+        json.loads(l)
+        for name in args.cases.split(",")
+        for l in (HERE / name).read_text(encoding="utf-8").splitlines()
+        if l.strip()
+    ]
+    args.base = json.loads((HERE / args.lexicon_base).read_text(encoding="utf-8")) if args.lexicon_base else {}
     if args.only:
         keep = set(args.only.split(","))
         cases = [c for c in cases if c["id"] in keep]
@@ -194,7 +215,7 @@ def main():
 def run_once(args, cases, core, send, rules):
     rows = []
     for c in cases:
-        prep = core.call(op="prepare", text=c["input"], rules=rules)
+        prep = core.call(op="prepare", text=c["input"], rules=rules, lexicon_mode=args.lexicon, fixture=fixture_for(c, args.base))
         raw, err, ms = None, None, 0.0
         if send:
             t0 = time.perf_counter()
@@ -216,7 +237,7 @@ def run_once(args, cases, core, send, rules):
             fin_b = fin
         ok, viol = score(c, fin["text"])
         ok_b, viol_b = score(c, fin_b["text"])
-        rows.append(dict(case=c, rule_text=prep["rule_text"], raw=raw, err=err, ms=ms, fin=fin, ok=ok, viol=viol, fin_b=fin_b, ok_b=ok_b, viol_b=viol_b))
+        rows.append(dict(case=c, rule_text=prep["rule_text"], raw=raw, err=err, ms=ms, fin=fin, ok=ok, viol=viol, fin_b=fin_b, ok_b=ok_b, viol_b=viol_b, hints=prep.get("hints", []), replaced=prep.get("replaced", [])))
         mark = "✓" if ok else "✗"
         print(f"{c['id']} {mark} {ms:6.0f}ms {fin['status']:<10} {fin['text'][:40]}" + (f"  [{fin['reason']}]" if fin.get("reason") else ""), flush=True)
     return rows
@@ -239,7 +260,10 @@ def run_app(args, cases, core):
         SPEXT_LLM_EVAL_GPU="0" if args.app_cpu else "1",
         SPEXT_EVAL_CASES=str(tmp_cases),
         SPEXT_EVAL_OUT=str(tmp_out),
+        SPEXT_EVAL_LEXICON=args.lexicon,
     )
+    if args.lexicon_base:
+        env["SPEXT_EVAL_LEXICON_BASE"] = str(HERE / args.lexicon_base)
     cmd = ["cargo", "test", "--lib", "--manifest-path", str(ROOT / "src-tauri" / "Cargo.toml")]
     if not args.app_debug:
         cmd.append("--release")
@@ -261,7 +285,7 @@ def run_app(args, cases, core):
             fin_b = fin
         ok, viol = score(c, fin["text"])
         ok_b, viol_b = score(c, fin_b["text"])
-        rows.append(dict(case=c, rule_text=r["rule_text"], raw=None, err="（应用路径，没有单独的模型原输出）", ms=float(r["ms"]), fin=fin, ok=ok, viol=viol, fin_b=fin_b, ok_b=ok_b, viol_b=viol_b))
+        rows.append(dict(case=c, rule_text=r["rule_text"], raw=None, err="（应用路径，没有单独的模型原输出）", ms=float(r["ms"]), fin=fin, ok=ok, viol=viol, fin_b=fin_b, ok_b=ok_b, viol_b=viol_b, hints=r.get("hints", []), replaced=[]))
     tmp_out.unlink()
     return rows
 
@@ -278,7 +302,12 @@ def write_report(args, reps):
     lines.append(f"- 后端：{args.backend}" + (f"，`{args.endpoint}`，模型 `{args.model}`" if args.backend == "openai" else "") + (f"，应用内置 LLM，模型 `{args.app_model}`" + ("（纯 CPU）" if args.app_cpu else "") if args.backend == "app" else ""))
     if args.note:
         lines.append(f"- {args.note}")
-    lines.append(f"- 用例：{n} 条（eval/correction/cases.jsonl），时间预算 {args.budget} 秒" + (f"，跑了 {k} 轮，表里是每轮平均" if k > 1 else ""))
+    lines.append(f"- 用例：{n} 条（eval/correction/{args.cases}），时间预算 {args.budget} 秒" + (f"，跑了 {k} 轮，表里是每轮平均" if k > 1 else ""))
+    lex_desc = {"off": "不用（M1 现状）", "hints": "同音候选进提示词", "rules": "同音候选进提示词 + 直接替换"}[args.lexicon]
+    lines.append(f"- 个人词库：{lex_desc}" + (f"，公共底子 `{args.lexicon_base}`" if args.lexicon != "off" and args.lexicon_base else ""))
+    if args.lexicon != "off":
+        with_hints = sum(bool(r.get("hints")) for r in rows)
+        lines.append(f"- 带了候选提示的用例：{with_hints}/{n}")
     lines.append(f"- 运行时间：{time.strftime('%Y-%m-%d %H:%M')}")
     lines.append("")
     lines.append("| 类别 | 条数 | 通过（不限时） | 通过（预算内） | 违规（预算内） | 退回（不限时） |")
@@ -322,8 +351,8 @@ def write_report(args, reps):
             continue
         lines.append(f"### {name}")
         lines.append("")
-        lines.append("| id | 识别原文 | 期望 | 最终输出 | 状态 | 违规 |")
-        lines.append("|---|---|---|---|---|---|")
+        lines.append("| id | 识别原文 | 期望 | 最终输出 | 状态 | 违规 | 候选 |")
+        lines.append("|---|---|---|---|---|---|---|")
         for r in bad:
             c = r["case"]
             st = r["fin"]["status"] + (f"：{r['fin']['reason']}" if r["fin"].get("reason") else "")
@@ -331,17 +360,18 @@ def write_report(args, reps):
             if r["fin"]["status"] == "fallback" and r["raw"]:
                 shown += f"<br>（模型原输出：{r['raw'][:80]}）"
             cell = lambda s: s.replace("|", "\\|").replace("\n", "⏎")
-            lines.append(f"| {c['id']} | {cell(c['input'])} | {cell(c['expected'][0])} | {cell(shown)} | {st} | {'；'.join(r['viol'])} |")
+            hint_cell = "、".join(r.get("hints", []))
+            lines.append(f"| {c['id']} | {cell(c['input'])} | {cell(c['expected'][0])} | {cell(shown)} | {st} | {'；'.join(r['viol'])} | {cell(hint_cell)} |")
         lines.append("")
     (out / "summary.md").write_text("\n".join(lines), encoding="utf-8")
     with open(out / "cases.tsv", "w", encoding="utf-8") as f:
-        f.write("id\tcat\tok\tok_budget\tms\tstatus\treason\tinput\trule_text\traw\tfinal\n")
+        f.write("id\tcat\tok\tok_budget\tms\tstatus\treason\tinput\trule_text\traw\tfinal\thints\n")
         for r in rows:
             c = r["case"]
             esc = lambda s: (s or "").replace("\t", " ").replace("\n", "⏎")
             f.write(
                 f"{c['id']}\t{c['cat']}\t{int(r['ok'])}\t{int(r['ok_b'])}\t{r['ms']:.0f}\t{r['fin']['status']}\t{r['fin'].get('reason') or ''}\t"
-                f"{esc(c['input'])}\t{esc(r['rule_text'])}\t{esc(r['raw'] if r['raw'] is not None else r['err'])}\t{esc(r['fin']['text'])}\n"
+                f"{esc(c['input'])}\t{esc(r['rule_text'])}\t{esc(r['raw'] if r['raw'] is not None else r['err'])}\t{esc(r['fin']['text'])}\t{esc('、'.join(r.get('hints', [])))}\n"
             )
     print(f"\n写入 {out/'summary.md'}")
     print("\n".join(lines[:20]))

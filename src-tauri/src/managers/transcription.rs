@@ -1377,7 +1377,12 @@ fn run_setup(info: &LoadedInfo, settings: &AppSettings, language: LanguageDecisi
         task: run_plan.task,
         language: run_plan.language,
         target_language: run_plan.target_language,
-        vocabulary: vocabulary_for_model(info.supports_vocabulary, &settings.custom_words),
+        // SPEXT: custom words, then picks from the personal lexicon
+        vocabulary: crate::spext::lexicon::vocabulary(
+            info.supports_vocabulary,
+            vocabulary_for_model(info.supports_vocabulary, &settings.custom_words),
+            settings,
+        ),
         ..Default::default()
     };
 

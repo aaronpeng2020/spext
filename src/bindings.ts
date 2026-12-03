@@ -1244,6 +1244,114 @@ async useLocalLlmModel(modelId: string) : Promise<Result<null, string>> {
  */
 async getHistoryAsr(fileName: string) : Promise<AsrRecord | null> {
     return await TAURI_INVOKE("get_history_asr", { fileName });
+},
+async getLexicon() : Promise<Result<LexiconView, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_lexicon") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async addLexiconTerm(term: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("add_lexicon_term", { term }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async updateLexiconTerm(id: string, term: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("update_lexicon_term", { id, term }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async deleteLexiconTerm(id: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("delete_lexicon_term", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async addLexiconPair(wrong: string, right: string, confirmed: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("add_lexicon_pair", { wrong, right, confirmed }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async updateLexiconPair(id: string, wrong: string, right: string, confirmed: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("update_lexicon_pair", { id, wrong, right, confirmed }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async deleteLexiconPair(id: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("delete_lexicon_pair", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async setLexiconSettings(settings: LexiconSettings) : Promise<Result<LexiconSettings, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_lexicon_settings", { settings }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * 「立即整理」：统计还没统计的历史，把够格的词加进词库。
+ */
+async rebuildLexiconFromHistory() : Promise<Result<LexiconRebuildResult, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("rebuild_lexicon_from_history") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * 清掉所有从历史统计来的词和统计结果。
+ */
+async clearHistoryLexicon() : Promise<Result<number, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clear_history_lexicon") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * 导出到用户选的文件。`format` 是 `json` 或 `text`。
+ */
+async exportLexicon(path: string, format: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("export_lexicon", { path, format }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * 从用户选的文件导入（JSON 或一行一个的文本，自动判断）。
+ */
+async importLexicon(path: string) : Promise<Result<LexiconImportResult, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("import_lexicon", { path }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -1587,6 +1695,43 @@ export type LanguageStatus =
  * Auto can't work here; `language` is used instead.
  */
 { kind: "auto_unavailable"; language: string; reason: AutoUnavailableReason }
+export type LexiconImportResult = { terms: number; corrections: number; skipped: number }
+export type LexiconPair = { id: string; wrong: string; right: string; pinyin: string; 
+/**
+ * `manual` / `import` / `learned`
+ */
+source: string; confirmed: boolean; count: number; examples: string[]; 
+/**
+ * 满足直接替换的条件
+ */
+auto_replace: boolean }
+export type LexiconRebuildResult = { scanned: number; added: number }
+/**
+ * 词库的设置（存在 Handy 设置文件的独立键 `spext_lexicon` 下）。
+ */
+export type LexiconSettings = { 
+/**
+ * 从历史输入里自动统计常用词
+ */
+learn_from_history: boolean; 
+/**
+ * 识别时把词库里的词当热词传给模型（只对支持热词的模型）
+ */
+hotwords: boolean; 
+/**
+ * 满足条件的改正对在规则层直接替换
+ */
+auto_replace: boolean }
+export type LexiconTerm = { id: string; term: string; pinyin: string; 
+/**
+ * `manual` / `history` / `correction` / `import`
+ */
+source: string; uses: number; last_used_at: number | null; created_at: number }
+export type LexiconView = { terms: LexiconTerm[]; pairs: LexiconPair[]; 
+/**
+ * Handy「自定义词」里的词数（它们也参与匹配，在高级设置里管理）
+ */
+custom_words: number; settings: LexiconSettings }
 export type LocalLlmModel = { id: string; name: string; size_bytes: number; memory_mb: number; license: string; repo: string; downloaded: boolean; 
 /**
  * 和识别模型一起放得下。

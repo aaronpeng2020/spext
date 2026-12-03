@@ -248,5 +248,96 @@
       "description": "本机内置校正模型的推理引擎和模型",
       "details": "本机内置的校正用 llama.cpp（ggml-org 和贡献者，MIT 许可）运行 Qwen3.5 模型（阿里巴巴通义千问团队，Apache-2.0 许可）。模型文件是 unsloth 量化的 GGUF（Apache-2.0）。"
     }
+  },
+  "lexicon": {
+    "sidebar": "词库",
+    "title": "个人词库",
+    "description": "你常用的词和专有名词。识别时当热词传给支持的模型；校正时，读音相同或相近、上下文又说得通的，会提示 LLM 换成词库里的词。设置「模型」里的「自定义词」也会一起用。",
+    "add": "添加",
+    "save": "保存",
+    "cancel": "取消",
+    "delete": "删除",
+    "source": {
+      "manual": "手动添加",
+      "history": "从历史统计",
+      "correction": "改正对",
+      "import": "导入"
+    },
+    "pairSource": {
+      "manual": "手动添加",
+      "import": "导入",
+      "learned": "自动学到"
+    },
+    "history": {
+      "title": "从历史输入自动建词库",
+      "description": "统计你说过的话里反复出现的词、英文和产品名，自动加进词库。只在本机统计，不上传。",
+      "rebuild": "立即整理",
+      "rebuildDescription": "从现在保留的历史记录重新统计一遍。「清除统计的词」只删掉从历史统计出来的词，手动加的不动。",
+      "rebuildButton": "立即整理",
+      "clearButton": "清除统计的词",
+      "rebuilt": "看了 {{scanned}} 条历史，新加了 {{added}} 个词",
+      "cleared": "删掉了 {{count}} 个从历史统计的词"
+    },
+    "hotwords": {
+      "title": "识别时用词库当热词",
+      "description": "把最常用、最容易识别错的一些词传给支持热词的识别模型（目前是本机的 Qwen3-ASR），提高专有名词的识别率。"
+    },
+    "autoReplace": {
+      "title": "改正对直接替换",
+      "description": "改正次数够多（3 次以上）或标了「总是替换」的改正对，在规则层直接替换，不等 LLM。错词是常用词的不会直接替换，只提示 LLM。"
+    },
+    "io": {
+      "title": "导入和导出",
+      "description": "JSON 包含词条、改正对和计数；文本每行一个词，改正对写成「错词 -> 对词」。导入时已有的词会跳过。",
+      "import": "导入…",
+      "exportJson": "导出 JSON…",
+      "exportText": "导出文本…",
+      "imported": "导入了 {{terms}} 个词、{{corrections}} 个改正对，跳过 {{skipped}} 条",
+      "exported": "已导出"
+    },
+    "pairs": {
+      "title": "改正对",
+      "description": "「A 常被识别成 B」：识别结果里出现 B 时，提示 LLM 换成 A；够条件的直接替换。",
+      "wrong": "被识别成",
+      "right": "应该是",
+      "wrongPlaceholder": "被识别成（如 会画）",
+      "rightPlaceholder": "应该是（如 会话）",
+      "confirmed": "总是直接替换",
+      "confirmedShort": "总是替换",
+      "replace": "直接替换",
+      "hintOnly": "只提示",
+      "replaceHint": "在规则层直接替换",
+      "hintOnlyHint": "只作为候选提示 LLM，由它看上下文决定",
+      "count": "{{count}} 次",
+      "example": "例句：{{text}}",
+      "empty": "还没有改正对。"
+    },
+    "terms": {
+      "title": "词条（{{count}}）",
+      "add": "添加词条",
+      "addPlaceholder": "添加一个词，如 pgvector、会话",
+      "search": "搜索（可以用拼音）",
+      "edit": "编辑",
+      "uses": "用过 {{count}} 次",
+      "customWords": "另有 {{count}} 个「自定义词」（在「模型」设置里管理）也在使用。",
+      "more": "还有 {{count}} 个没显示，用搜索找。",
+      "empty": "词库还是空的。打开「从历史输入自动建词库」，或者手动添加。",
+      "noMatch": "没有匹配的词。"
+    },
+    "errors": {
+      "empty": "不能为空",
+      "too_long": "太长了（最多 64 个字）",
+      "duplicate": "已经有这个词了",
+      "same": "错词和对词一样",
+      "bad_json": "文件格式不对",
+      "encode": "导出失败",
+      "db": "词库读写失败",
+      "io": "文件读写失败"
+    },
+    "ack": {
+      "title": "jieba、pinyin",
+      "description": "个人词库的分词和拼音",
+      "details": "分词用 jieba-rs 和 jieba 的词典（都是 MIT 许可，词典裁掉了词频低于 5 的词）；拼音用 pinyin（Rust 库）和 pinyin-data 的读音数据（都是 MIT 许可）。"
+    }
   }
 }

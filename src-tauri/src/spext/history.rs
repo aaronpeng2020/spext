@@ -162,6 +162,8 @@ pub fn record(
     mode: Option<&ModeRef>,
     correction: Option<&CorrectionRecord>,
 ) {
+    // 个人词库：这条存进历史后在后台统计
+    super::lexicon::after_dictation();
     if mode.is_none() && correction.is_none() {
         return;
     }
