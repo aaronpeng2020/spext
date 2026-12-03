@@ -288,6 +288,21 @@ SPEXT 的代码在 `src-tauri/src/spext/{modes,hotkeys,llm,history}.rs`、`src/s
 - 上游改了 `AudioRecordingManager::is_recording`，`spext::assist::init` 里的录音判断跟着改。
 - 上游的 `handy-keys` 也建了一个会话级的主动过滤 tap（快捷键）。两个 tap 互不影响（我们的只在有灰字时吞接受键），上游改了快捷键的拦截方式时确认一下 Tab、⌥→ 没被它先吞。
 
+### 联想补全的 Windows 实现（M3 工作包 3）
+
+逻辑在新 crate `crates/spext-assist-win/`（UIA 读输入框、分层窗口灰字、低级键盘 / 鼠标钩子、`SendInput` 写入；不依赖 Tauri，非 Windows 平台编译成空的）。`src-tauri/src/spext/assist.rs`（我们的文件）里加了 Windows 的工厂。上游文件里的改动：
+
+| 文件 | 改动 | 原因 |
+|------|------|------|
+| `src-tauri/Cargo.toml`、`Cargo.lock` | `[target.'cfg(windows)'.dependencies]` 加路径依赖 `spext-assist-win`（它用的 `windows` 0.61.3 和上游同一个版本，只多开了几个特性） | Windows 实现 |
+| `src/bindings.ts` | `AssistState` 加 `experimental`、`platform` | tauri-specta 生成的格式（这次手加，见 m3.md） |
+| `.github/workflows/spext-ci.yml` | 新 job `assist (windows-latest)`：单元测试、clippy、记事本上的桌面测试（必过），中文输入法测试、实验、兼容表（不拦合并） | 这个文件本来就是我们的 |
+
+合并上游时重点看：
+- 上游升级 `windows` crate 的版本时，`crates/spext-assist-win/Cargo.toml` 跟着升（两边同一个版本才不多编一份），API 有变化要改代码。
+- 上游的 `handy-keys` 在 Windows 上也装低级键盘钩子（快捷键）。后装的钩子先被调用；我们的只在有灰字时吞接受键，上游改了快捷键的拦截方式时确认 Tab、Alt+→ 没被它先吞。
+- Handy 用 enigo 粘贴识别结果，enigo 合成的按键 `dwExtraInfo` 是 100（enigo 0.6 的 `EVENT_MARKER`），我们的钩子按它认出「本进程合成的」放行。上游升级 enigo 时确认这个值没变。
+
 ### 切断上游的发布通道
 
 | 文件 | 改动 | 原因 |

@@ -487,7 +487,9 @@
     },
     "assist": {
       "group": "在别的应用里",
-      "unsupported": "在别的应用里显示联想目前只支持 macOS。下面的「试一试」照样能用。",
+      "unsupported": "在别的应用里显示联想目前只支持 macOS 和 Windows。下面的「试一试」照样能用。",
+      "experimental": "Windows 版是实验性的：只在自动化测试的虚拟机（记事本、WinForms、WPF、Edge、Chrome）上验证过，还没在真人日常用的电脑上跑过。遇到 Tab 没反应、字重复之类的情况，先关掉上面的总开关。",
+      "windowsElevated": "以管理员身份运行的窗口里不工作：普通权限的 SPEXT 读不到、也写不进这些窗口，Tab 照常交给它们。Windows 没有单独的授权步骤。",
       "status": {
         "title": "状态",
         "description": "联想现在有没有在别的应用里工作。",
@@ -510,13 +512,21 @@
         "cmd_right": "⌘ →",
         "off": "不用"
       },
+      "keysWin": {
+        "tab": "Tab",
+        "right_arrow": "→",
+        "alt_right": "Alt + →",
+        "cmd_right": "Ctrl + →",
+        "off": "不用"
+      },
       "accept": {
         "label": "整段接受",
         "description": "有灰字时按这个键把它写进去；没有灰字时这个键照常用。常用的应用里 Tab 有别的用处的话，可以换成 →。"
       },
       "word": {
         "label": "按词接受",
-        "description": "只写进联想的下一个词，剩下的继续灰着。⌥ → 平时是跳一个词，没有灰字时照常是。"
+        "description": "只写进联想的下一个词，剩下的继续灰着。⌥ → 平时是跳一个词，没有灰字时照常是。",
+        "descriptionWin": "只写进联想的下一个词，剩下的继续灰着。Alt + → 在大多数应用里平时没有用处，没有灰字时照常交给应用。字在松开 Alt 之后才写进去（避免触发菜单栏）。"
       },
       "pause": {
         "label": "停顿多久出联想",
@@ -529,7 +539,9 @@
       "blocked": {
         "label": "不联想的应用",
         "description": "每行一个应用标识（bundle id），例如 com.tinyspeck.slackmacgap。下面的诊断会显示最近打字的应用的标识。密码管理器、SPEXT 自己、密码框始终不联想。",
-        "placeholder": "com.example.app"
+        "placeholder": "com.example.app",
+        "descriptionWin": "每行一个程序名（exe），例如 slack.exe。下面的诊断会显示最近打字的程序名。密码管理器、SPEXT 自己、密码框始终不联想。",
+        "placeholderWin": "example.exe"
       },
       "record": {
         "label": "记录接受的联想",
@@ -611,7 +623,8 @@
         "selection": "选中了文字",
         "composing": "输入法正在组字",
         "no_caret": "不知道光标在哪",
-        "read_failed": "读不到输入框"
+        "read_failed": "读不到输入框",
+        "elevated": "管理员权限的窗口（读不到也写不进）"
       }
     }
   }

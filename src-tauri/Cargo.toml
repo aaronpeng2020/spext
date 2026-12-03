@@ -132,6 +132,8 @@ windows = { version = "0.61.3", features = [
   "Win32_UI_WindowsAndMessaging",
 ] }
 winreg = "0.55"
+# SPEXT：联想补全的 Windows 实现（M3 工作包 3），见 crates/spext-assist-win
+spext-assist-win = { path = "../crates/spext-assist-win" }
 
 # Whisper backend per Windows arch. x86_64 ships the Vulkan GPU backend and
 # keeps the dynamic-backends posture (loadable per-ISA CPU modules + Vulkan),

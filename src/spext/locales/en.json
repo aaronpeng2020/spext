@@ -487,7 +487,9 @@
     },
     "assist": {
       "group": "In other apps",
-      "unsupported": "Showing suggestions in other apps is only available on macOS for now. You can still try autocomplete below.",
+      "unsupported": "Suggestions in other apps are available on macOS and Windows only. \"Try it\" below still works.",
+      "experimental": "The Windows version is experimental: it has only been verified on automated-test virtual machines (Notepad, WinForms, WPF, Edge, Chrome), not yet on everyday computers. If Tab stops working or text gets doubled, turn off the switch above first.",
+      "windowsElevated": "Does not work in windows running as administrator: a normal-privilege SPEXT can neither read nor type into them, and Tab goes to them as usual. Windows has no separate permission step.",
       "status": {
         "title": "Status",
         "description": "Whether autocomplete is running in other apps right now.",
@@ -510,13 +512,21 @@
         "cmd_right": "⌘ →",
         "off": "Off"
       },
+      "keysWin": {
+        "tab": "Tab",
+        "right_arrow": "→",
+        "alt_right": "Alt + →",
+        "cmd_right": "Ctrl + →",
+        "off": "Off"
+      },
       "accept": {
         "label": "Accept the whole suggestion",
         "description": "While gray text is showing, this key inserts it. At any other time the key works as usual. If Tab is used for something else in an app you use often, pick → instead."
       },
       "word": {
         "label": "Accept one word",
-        "description": "Inserts only the next word of the suggestion; the rest stays gray. ⌥ → normally jumps one word, and does so again as soon as no suggestion is showing."
+        "description": "Inserts only the next word of the suggestion; the rest stays gray. ⌥ → normally jumps one word, and does so again as soon as no suggestion is showing.",
+        "descriptionWin": "Types only the next word of the suggestion; the rest stays gray. Alt + → does nothing in most apps and goes to the app as usual when no suggestion is shown. The word is typed once you release Alt (so the menu bar is not triggered)."
       },
       "pause": {
         "label": "Pause before suggesting",
@@ -529,7 +539,9 @@
       "blocked": {
         "label": "Apps where autocomplete never runs",
         "description": "One app ID (bundle ID) per line, e.g. com.tinyspeck.slackmacgap. Diagnostics below show the ID of the app you last typed in. Password managers, SPEXT itself and password fields are always excluded.",
-        "placeholder": "com.example.app"
+        "placeholder": "com.example.app",
+        "descriptionWin": "One program name (exe) per line, e.g. slack.exe. Diagnostics below show the program you typed in last. Password managers, SPEXT itself and password fields never get suggestions.",
+        "placeholderWin": "example.exe"
       },
       "record": {
         "label": "Remember accepted suggestions",
@@ -611,7 +623,8 @@
         "selection": "Text is selected",
         "composing": "Input method is composing",
         "no_caret": "Cursor position unknown",
-        "read_failed": "Could not read the text field"
+        "read_failed": "Could not read the text field",
+        "elevated": "Window running as administrator (cannot read or type)"
       }
     }
   }

@@ -336,7 +336,11 @@ impl Worker {
             self.shared.set_status(Status::NoPermission);
             return;
         }
-        if self.tap_on || now < self.retry_tap_at {
+        if self.tap_on {
+            self.p.interceptor.maintain();
+            return;
+        }
+        if now < self.retry_tap_at {
             return;
         }
         let sink = KeySink {
@@ -479,7 +483,8 @@ impl Worker {
     fn insert(&mut self, text: &str, before: &str, app: &str) -> InsertReport {
         let t0 = Instant::now();
         let ime = self.p.reader.input_source();
-        let method = insert::choose(ime.cjk, app, &self.ctl.config().paste_apps);
+        let cfg = self.ctl.config();
+        let method = insert::choose(ime.cjk && cfg.paste_when_cjk, app, &cfg.paste_apps);
         let mut report = InsertReport {
             text: text.to_string(),
             method,
@@ -684,6 +689,17 @@ mod tests {
     }
 
     fn launch(w: &W, permitted: bool) -> Assist {
+        launch_with(
+            w,
+            permitted,
+            Config {
+                pause_ms: 60,
+                ..Config::default()
+            },
+        )
+    }
+
+    fn launch_with(w: &W, permitted: bool, cfg: Config) -> Assist {
         let p = Platform {
             reader: Box::new(Reader(w.clone())),
             ghost: Box::new(View(w.clone())),
@@ -695,10 +711,6 @@ mod tests {
             recording: Box::new(|| false),
             permitted: Box::new(move || permitted),
             own_pid: 1,
-        };
-        let cfg = Config {
-            pause_ms: 60,
-            ..Config::default()
         };
         start(p, h, cfg)
     }
@@ -763,6 +775,29 @@ mod tests {
         assert!(s.key_down(&KeyEvent::new(Key::Tab)));
         wait_for(&w, "accepted", |w| !w.accepted.is_empty());
         assert_eq!(w.lock().unwrap().methods, vec![InsertMethod::Paste]);
+        drop(a);
+    }
+
+    #[test]
+    fn chinese_ime_uses_keys_when_the_platform_says_so() {
+        // Windows：微软拼音不吞合成的 Unicode 按键（工作包 3 实测），不借剪贴板
+        let w = world("你好", Some("世界"));
+        w.lock().unwrap().cjk = true;
+        let a = launch_with(
+            &w,
+            true,
+            Config {
+                pause_ms: 60,
+                paste_when_cjk: false,
+                ..Config::default()
+            },
+        );
+        let s = sink(&w);
+        assert!(!s.key_down(&KeyEvent::new(Key::Space)));
+        wait_for(&w, "ghost", |w| !w.shows.is_empty());
+        assert!(s.key_down(&KeyEvent::new(Key::Tab)));
+        wait_for(&w, "accepted", |w| !w.accepted.is_empty());
+        assert_eq!(w.lock().unwrap().methods, vec![InsertMethod::Keys]);
         drop(a);
     }
 
