@@ -95,6 +95,12 @@ fn hint_line(c: &Candidate, transcript: &str) -> String {
             c.corrected, c.original, c.suggestion
         ));
     }
+    if c.rejected > 0 {
+        why.push(format!(
+            "也曾 {} 次把「{}」改回「{}」",
+            c.rejected, c.suggestion, c.original
+        ));
+    }
     if c.original_common {
         why.push(format!("「{}」本身是常用词", c.original));
     }
@@ -193,6 +199,7 @@ mod tests {
             original_uses: 0,
             corrected: 4,
             original_common: false,
+            rejected: 0,
             score: 0.0,
         }
     }

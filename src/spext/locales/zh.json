@@ -310,7 +310,13 @@
       "hintOnlyHint": "只作为候选提示 LLM，由它看上下文决定",
       "count": "{{count}} 次",
       "example": "例句：{{text}}",
-      "empty": "还没有改正对。"
+      "empty": "还没有改正对。",
+      "rejected": "否定 {{count}} 次",
+      "details": "怎么学到的",
+      "hideDetails": "收起",
+      "examples": "改对 {{count}} 次，最近的句子：",
+      "counterExamples": "{{count}} 次把「{{right}}」改回「{{wrong}}」，最近的句子：",
+      "disabled": "停用"
     },
     "terms": {
       "title": "词条（{{count}}）",
@@ -338,6 +344,89 @@
       "title": "jieba、pinyin",
       "description": "个人词库的分词和拼音",
       "details": "分词用 jieba-rs 和 jieba 的词典（都是 MIT 许可，词典裁掉了词频低于 5 的词）；拼音用 pinyin（Rust 库）和 pinyin-data 的读音数据（都是 MIT 许可）。"
+    },
+    "status": {
+      "replace": "直接替换",
+      "replaceHint": "在规则层直接替换",
+      "hint": "只提示",
+      "hintHint": "只作为候选提示 LLM，由它看上下文决定",
+      "contested": "看上下文",
+      "contestedHint": "你既改对过也改回过：句子更像以前改对的那些时才提示 LLM",
+      "blocked": "不再提示",
+      "blockedHint": "被否定的次数多于改对的次数，或者你停用了它：不再提示，也不替换"
+    },
+    "learn": {
+      "title": "从我的修改中学习",
+      "description": "你在历史里改了一条、用「修正上一句」改了、或用了「粘贴原文」，SPEXT 会找出同音词、近音词和英文术语的改动，记成改正对：改对 3 次以上直接替换；改回去的降为只提示，改回去多了就不再提示。换说法、整句重写不学。只在本机，不上传。"
+    },
+    "fixLast": {
+      "title": "修正上一句",
+      "description": "打开刚输入的那句话的小编辑框，改完按 Enter：能确定光标还在那句话后面时在原处替换，否则只把改后的文字放进剪贴板，不会删你的内容。改动会记进历史，并按上面的开关学习。"
+    }
+  },
+  "history": {
+    "search": "搜索原文、校正后、改后的文字",
+    "range": {
+      "all": "全部时间",
+      "today": "今天",
+      "week": "最近 7 天",
+      "month": "最近 30 天"
+    },
+    "allModes": "全部模式",
+    "editedOnly": "只看改过的",
+    "matches": "{{count}} 条",
+    "clearFilter": "清除筛选",
+    "noMatch": "没有匹配的记录。",
+    "edit": "编辑",
+    "save": "保存",
+    "cancel": "取消",
+    "editHint": "⌘/Ctrl+Enter 保存，Esc 取消",
+    "saveFailed": "保存失败",
+    "learned": "学到了：{{pairs}}",
+    "rejected": "记下了：不要把 {{pairs}}",
+    "rewrite": "改动太大，当作重写，不学",
+    "versions": "看各个版本",
+    "hideVersions": "收起",
+    "version": {
+      "raw": "识别原文",
+      "corrected": "校正后",
+      "history": "你改的",
+      "fixLast": "你改的",
+      "pasteOriginal": "粘贴原文"
+    },
+    "edited": {
+      "history": "已修改",
+      "fixLast": "修正过",
+      "pasteOriginal": "用了原文"
+    },
+    "restore": "恢复",
+    "restoreHint": "删掉你改的版本，撤回从这条学到的",
+    "audioGone": "录音已按保留期限删除",
+    "audioRetention": {
+      "title": "录音文件保留",
+      "description": "到期只删录音文件，文字历史留着（可搜索、可编辑）。加了星标的和转写的外部文件不删。",
+      "days_one": "{{count}} 天",
+      "days_other": "{{count}} 天",
+      "forever": "永久保留"
+    }
+  },
+  "fixLast": {
+    "title": "修正上一句",
+    "hintReplace": "Enter 在原处替换 · Shift+Enter 换行 · Esc 取消",
+    "hintCopy": "Enter 复制到剪贴板（{{reason}}）· Esc 取消",
+    "reason": {
+      "no_recent_paste": "最近没有输入，改的是最近一条历史",
+      "too_old": "离上次输入超过 2 分钟",
+      "auto_submit": "开了自动发送",
+      "no_keystrokes": "粘贴方式不是按键粘贴",
+      "unsupported": "这个系统上读不了输入框",
+      "unreadable": "读不到这个应用的输入框",
+      "other_app": "已经换了应用",
+      "text_changed": "光标前面不再是刚输入的文字"
+    },
+    "notice": {
+      "title": "改后的文字已复制",
+      "explanation": "没法确定能安全地在原处替换，已把改后的文字放进剪贴板，自己粘贴即可。改动已记进历史。"
     }
   }
 }

@@ -48,6 +48,8 @@ pub struct LexiconSettings {
     pub hotwords: bool,
     /// 满足条件的改正对在规则层直接替换
     pub auto_replace: bool,
+    /// 从用户的修改里学习（历史面板编辑、「修正上一句」、「粘贴原文」，工作包 2）。关掉后修改照样保存，只是不学
+    pub learn_from_edits: bool,
 }
 
 impl Default for LexiconSettings {
@@ -56,6 +58,7 @@ impl Default for LexiconSettings {
             learn_from_history: true,
             hotwords: true,
             auto_replace: true,
+            learn_from_edits: true,
         }
     }
 }
@@ -151,7 +154,7 @@ fn index_for(settings: &AppSettings) -> Option<Arc<LexiconIndex>> {
     Some(idx)
 }
 
-fn current_settings() -> LexiconSettings {
+pub(super) fn current_settings() -> LexiconSettings {
     state()
         .and_then(|s| s.settings.read().ok().map(|g| g.clone()))
         .unwrap_or_default()
@@ -304,9 +307,18 @@ pub struct LexiconPair {
     pub source: String,
     pub confirmed: bool,
     pub count: u32,
+    /// 被否定的次数（系统换了以后用户又改回去、或用了「粘贴原文」）
+    pub rejected: u32,
+    /// 用户停用了
+    pub disabled: bool,
+    /// 改对时的句子，新的在前
     pub examples: Vec<String>,
+    /// 被否定时的句子，新的在前
+    pub counter_examples: Vec<String>,
     /// 满足直接替换的条件
     pub auto_replace: bool,
+    /// `replace` 直接替换 / `hint` 只提示 / `contested` 有争议（像以前改对的句子时才提示）/ `blocked` 不再提示
+    pub status: String,
 }
 
 #[derive(Serialize, Debug, Clone, Type)]
@@ -341,7 +353,9 @@ fn err(e: lexicon::store::Error) -> String {
     }
 }
 
-fn with_store<T>(f: impl FnOnce(&Store) -> lexicon::store::Result<T>) -> Result<T, String> {
+pub(super) fn with_store<T>(
+    f: impl FnOnce(&Store) -> lexicon::store::Result<T>,
+) -> Result<T, String> {
     let state = state().ok_or("unavailable")?;
     let out = {
         let store = state.store.lock().map_err(|_| "db".to_string())?;
@@ -351,10 +365,27 @@ fn with_store<T>(f: impl FnOnce(&Store) -> lexicon::store::Result<T>) -> Result<
 }
 
 /// 改了词库：重建索引。
-fn changed() {
+pub(super) fn changed() {
     if let Some(s) = state() {
         rebuild(s);
     }
+}
+
+fn pair_status_code(p: &lexicon::store::PairRow) -> String {
+    let info = lexicon::PairInfo {
+        count: p.count,
+        rejected: p.rejected,
+        confirmed: p.confirmed,
+        disabled: p.disabled,
+        ..Default::default()
+    };
+    match lexicon::pair_status(&info) {
+        lexicon::PairStatus::Replace => "replace",
+        lexicon::PairStatus::Hint => "hint",
+        lexicon::PairStatus::Contested => "contested",
+        lexicon::PairStatus::Blocked => "blocked",
+    }
+    .to_string()
 }
 
 #[tauri::command]
@@ -380,6 +411,10 @@ pub fn get_lexicon(app: AppHandle) -> Result<LexiconView, String> {
             .into_iter()
             .map(|p| LexiconPair {
                 auto_replace: idx.is_promoted(&p.id),
+                status: pair_status_code(&p),
+                rejected: p.rejected.min(u32::MAX as u64) as u32,
+                disabled: p.disabled,
+                counter_examples: p.counter_examples.clone(),
                 id: p.id,
                 wrong: p.wrong,
                 right: p.right,
@@ -439,6 +474,15 @@ pub fn update_lexicon_pair(
     confirmed: bool,
 ) -> Result<(), String> {
     with_store(|s| s.update_pair(&id, &wrong, &right, confirmed))?;
+    changed();
+    Ok(())
+}
+
+/// 停用 / 启用一个改正对（学错了又不想删：删了以后再学到也不会加回来）。
+#[tauri::command]
+#[specta::specta]
+pub fn set_lexicon_pair_disabled(id: String, disabled: bool) -> Result<(), String> {
+    with_store(|s| s.set_pair_disabled(&id, disabled))?;
     changed();
     Ok(())
 }

@@ -55,6 +55,8 @@ pub enum NoticeCode {
     OnlineAsrFallback,
     /// SPEXT: online recognition failed and no local model can stand in.
     OnlineAsrFailed,
+    /// SPEXT: "fix last" couldn't replace the text in place; the edit is on the clipboard.
+    FixLastCopied,
 }
 
 impl NoticeCode {
@@ -71,9 +73,10 @@ impl NoticeCode {
             | Self::NoModelSelected
             | Self::FileTranscriptionFailed
             | Self::OnlineAsrFailed => NoticeLevel::Error,
-            Self::PostProcessFailed | Self::FilePostProcessFailed | Self::OnlineAsrFallback => {
-                NoticeLevel::Warning
-            }
+            Self::PostProcessFailed
+            | Self::FilePostProcessFailed
+            | Self::OnlineAsrFallback
+            | Self::FixLastCopied => NoticeLevel::Warning,
         }
     }
 
@@ -96,6 +99,7 @@ impl NoticeCode {
             Self::OnlineAsrFallback | Self::OnlineAsrFailed => {
                 crate::spext::asr::tray_title(self, strings)
             }
+            Self::FixLastCopied => crate::spext::fix::tray_title(strings),
         }
     }
 }

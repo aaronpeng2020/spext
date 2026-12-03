@@ -232,6 +232,7 @@ fn initialize_core_logic(app_handle: &AppHandle) {
     crate::spext::local_llm::init(app_handle);
     // SPEXT: the personal lexicon (spext.db)
     crate::spext::lexicon::init(app_handle);
+    crate::spext::retention::init(app_handle);
 
     // Note: Shortcuts are NOT initialized here.
     // The frontend is responsible for calling the `initialize_shortcuts` command
@@ -862,6 +863,15 @@ pub fn run(cli_args: CliArgs) {
             spext::lexicon::clear_history_lexicon,
             spext::lexicon::export_lexicon,
             spext::lexicon::import_lexicon,
+            spext::lexicon::set_lexicon_pair_disabled,
+            spext::entries::get_spext_history_page,
+            spext::entries::save_history_edit,
+            spext::entries::clear_history_edit,
+            spext::retention::get_history_retention,
+            spext::retention::set_audio_retention_days,
+            spext::fix::get_fix_last,
+            spext::fix::submit_fix_last,
+            spext::fix::cancel_fix_last,
         ])
         .events(collect_events![
             managers::history::HistoryUpdatePayload,

@@ -36,16 +36,17 @@ const ASR_SQL: &str = "CREATE TABLE IF NOT EXISTS spext_entry_asr (
     latency_ms INTEGER
 )";
 
-fn open_at(db_path: &Path) -> rusqlite::Result<Connection> {
+pub(super) fn open_at(db_path: &Path) -> rusqlite::Result<Connection> {
     let conn = Connection::open(db_path)?;
     conn.busy_timeout(std::time::Duration::from_secs(2))?;
     conn.execute(TABLE_SQL, [])?;
     conn.execute(CORRECTIONS_SQL, [])?;
     conn.execute(ASR_SQL, [])?;
+    conn.execute(super::entries::EDITS_SQL, [])?;
     Ok(conn)
 }
 
-fn open(app: &AppHandle) -> Option<Connection> {
+pub(super) fn open(app: &AppHandle) -> Option<Connection> {
     let db_path = crate::portable::app_data_dir(app).ok()?.join("history.db");
     open_at(&db_path)
         .map_err(|e| warn!("Failed to open the history database for modes: {e}"))
@@ -164,6 +165,10 @@ pub fn record(
 ) {
     // 个人词库：这条存进历史后在后台统计
     super::lexicon::after_dictation();
+    // 「修正上一句」：记下这条的录音文件名，粘贴成功后和粘贴的文本对上
+    super::fix::note_entry(file_name);
+    // 到期的录音文件（文字历史长期保留，录音按期限清理）
+    super::retention::after_save(app);
     if mode.is_none() && correction.is_none() {
         return;
     }

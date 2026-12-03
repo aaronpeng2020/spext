@@ -22,16 +22,22 @@ pub fn updater_disabled() -> bool {
 }
 
 pub mod asr;
+#[cfg(target_os = "macos")]
+pub mod ax;
 pub mod correction;
 pub mod defaults;
+pub mod entries;
+pub mod fix;
 pub mod history;
 pub mod hotkeys;
+pub mod learning;
 pub mod lexicon;
 pub mod llm;
 pub mod local_llm;
 pub mod mirror;
 pub mod modes;
 pub mod overlay;
+pub mod retention;
 pub mod undo;
 
 pub use defaults::apply_new_install_defaults;

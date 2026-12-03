@@ -1352,6 +1352,87 @@ async importLexicon(path: string) : Promise<Result<LexiconImportResult, string>>
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * 停用 / 启用一个改正对（学错了又不想删：删了以后再学到也不会加回来）。
+ */
+async setLexiconPairDisabled(id: string, disabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_lexicon_pair_disabled", { id, disabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * 历史页取一页（替换 Handy 的 `get_history_entries`，见 `HistorySettings.tsx`）。
+ */
+async getSpextHistoryPage(cursor: number | null, limit: number, filter: HistoryFilter) : Promise<Result<SpextHistoryPage, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_spext_history_page", { cursor, limit, filter }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * 历史面板里保存一条的修改。
+ */
+async saveHistoryEdit(id: number, text: string) : Promise<Result<Learned, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_history_edit", { id, text }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * 历史面板里「恢复」：删掉改后的版本，撤回从这条学到的。
+ */
+async clearHistoryEdit(id: number) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clear_history_edit", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async getHistoryRetention() : Promise<HistoryRetention> {
+    return await TAURI_INVOKE("get_history_retention");
+},
+/**
+ * 改录音的保留天数（0 = 永久），马上按新期限清理一次。
+ */
+async setAudioRetentionDays(days: number) : Promise<Result<HistoryRetention, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_audio_retention_days", { days }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * 编辑框打开时取要显示的内容（事件可能比页面先到）。
+ */
+async getFixLast() : Promise<FixLastView | null> {
+    return await TAURI_INVOKE("get_fix_last");
+},
+/**
+ * 确认：记进历史并学习，然后在原处替换或放进剪贴板。
+ */
+async submitFixLast(text: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("submit_fix_last", { text }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * 取消：关掉编辑框，什么都不做。
+ */
+async cancelFixLast() : Promise<void> {
+    await TAURI_INVOKE("cancel_fix_last");
 }
 }
 
@@ -1601,6 +1682,18 @@ export type CorrectionSettings = {
  */
 timeout_ms: number }
 export type CustomSounds = { start: boolean; stop: boolean }
+/**
+ * 编辑框里显示的。
+ */
+export type FixLastView = { text: string; 
+/**
+ * 确认后会在原处替换（否则只放剪贴板）
+ */
+can_replace: boolean; 
+/**
+ * 不能替换的原因（`NoReplace` 的代码）
+ */
+reason: string | null }
 export type GpuDeviceOption = { id: string; name: string; total_vram_mb: number }
 export type HistoryEntry = { id: number; file_name: string; timestamp: number; saved: boolean; title: string; transcription_text: string; post_processed_text: string | null; post_process_prompt: string | null; post_process_requested: boolean; 
 /**
@@ -1616,6 +1709,35 @@ language: string | null;
  * How that language was chosen; `None` before it was recorded.
  */
 language_source: LanguageSource | null }
+/**
+ * 历史面板的筛选。都不填就是全部。
+ */
+export type HistoryFilter = { 
+/**
+ * 在原文、输出、改后三份文本里找（不分大小写，子串）
+ */
+query: string | null; 
+/**
+ * 时间范围（秒，含 from、不含 to）
+ */
+from: number | null; to: number | null; 
+/**
+ * 只看某个模式输入的
+ */
+mode_id: string | null; 
+/**
+ * 只看改过的
+ */
+edited_only: boolean }
+export type HistoryRetention = { 
+/**
+ * 录音文件保留几天，0 = 永久
+ */
+audio_days: number; 
+/**
+ * 已经把 Handy 默认的「保留最新 5 条」改成长期保留了（只改一次）
+ */
+migrated: boolean }
 export type HistoryUpdatePayload = { action: "added"; entry: HistoryEntry } | { action: "updated"; entry: HistoryEntry } | { action: "deleted"; id: number } | { action: "toggled"; id: number }
 /**
  * Result of changing keyboard implementation
@@ -1695,16 +1817,52 @@ export type LanguageStatus =
  * Auto can't work here; `language` is used instead.
  */
 { kind: "auto_unavailable"; language: string; reason: AutoUnavailableReason }
+/**
+ * 这次学到了什么（界面上提示用）。
+ */
+export type Learned = { 
+/**
+ * 记了一次「错 → 对」的
+ */
+learned: ([string, string])[]; 
+/**
+ * 否定了一次「错 → 对」的
+ */
+rejected: ([string, string])[]; 
+/**
+ * 整体上是什么修改：`unchanged` / `punctuation_only` / `rewrite` / `edited`；没学（开关关着）为空
+ */
+outcome: string | null }
 export type LexiconImportResult = { terms: number; corrections: number; skipped: number }
 export type LexiconPair = { id: string; wrong: string; right: string; pinyin: string; 
 /**
  * `manual` / `import` / `learned`
  */
-source: string; confirmed: boolean; count: number; examples: string[]; 
+source: string; confirmed: boolean; count: number; 
+/**
+ * 被否定的次数（系统换了以后用户又改回去、或用了「粘贴原文」）
+ */
+rejected: number; 
+/**
+ * 用户停用了
+ */
+disabled: boolean; 
+/**
+ * 改对时的句子，新的在前
+ */
+examples: string[]; 
+/**
+ * 被否定时的句子，新的在前
+ */
+counter_examples: string[]; 
 /**
  * 满足直接替换的条件
  */
-auto_replace: boolean }
+auto_replace: boolean; 
+/**
+ * `replace` 直接替换 / `hint` 只提示 / `contested` 有争议（像以前改对的句子时才提示）/ `blocked` 不再提示
+ */
+status: string }
 export type LexiconRebuildResult = { scanned: number; added: number }
 /**
  * 词库的设置（存在 Handy 设置文件的独立键 `spext_lexicon` 下）。
@@ -1721,7 +1879,11 @@ hotwords: boolean;
 /**
  * 满足条件的改正对在规则层直接替换
  */
-auto_replace: boolean }
+auto_replace: boolean; 
+/**
+ * 从用户的修改里学习（历史面板编辑、「修正上一句」、「粘贴原文」，工作包 2）。关掉后修改照样保存，只是不学
+ */
+learn_from_edits: boolean }
 export type LexiconTerm = { id: string; term: string; pinyin: string; 
 /**
  * `manual` / `history` / `correction` / `import`
@@ -1840,7 +2002,11 @@ export type NoticeCode = "TranscriptionFailed" | "PasteFailed" | "PasteBlockedEl
 /**
  * SPEXT: online recognition failed and no local model can stand in.
  */
-"OnlineAsrFailed"
+"OnlineAsrFailed" | 
+/**
+ * SPEXT: "fix last" couldn't replace the text in place; the edit is on the clipboard.
+ */
+"FixLastCopied"
 export type NoticeLevel = 
 /**
  * Nothing came out, or Handy can't do its job.
@@ -1971,6 +2137,27 @@ export type ShortcutActivation =
 "hold_or_toggle"
 export type ShortcutBinding = { id: string; name: string; description: string; default_binding: string; current_binding: string }
 export type SoundTheme = "marimba" | "pop" | "custom"
+/**
+ * 一条历史在 SPEXT 这边的信息。
+ */
+export type SpextEntryExtra = { file_name: string; 
+/**
+ * 用户改后的文本（没改过为空）
+ */
+edited_text: string | null; 
+/**
+ * `history` / `fix_last` / `paste_original`
+ */
+edit_source: string | null; 
+/**
+ * 录音文件还在（录音按期限清理后为 false：不显示播放器，不能重新转写）
+ */
+audio: boolean }
+export type SpextHistoryPage = { entries: HistoryEntry[]; extras: SpextEntryExtra[]; has_more: boolean; 
+/**
+ * 有筛选时匹配的总条数（没有筛选时为空，不数）
+ */
+total: number | null }
 /**
  * Phase of the streaming overlay card, emitted to drive its UI state.
  */

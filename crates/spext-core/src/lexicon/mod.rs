@@ -5,16 +5,18 @@
 //! - [`index`]：内存里的索引：同音 / 近音候选、规则层的直接替换、热词挑选、一句话里用到了哪些词。
 //! - [`harvest`]：从历史输入里统计反复出现的词和短语，整理进词库。
 //! - [`io`]：导入导出（文本或 JSON）。
+//! - [`learn`]：从用户的修改里学习（M2 工作包 2）：对齐、分类、判断改的是哪一层、更新改正对。
 //! - [`pinyin`]、[`dict`]：读音和通用词典（jieba 词典裁过的部分）。
 
 pub mod dict;
 pub mod harvest;
 pub mod index;
 pub mod io;
+pub mod learn;
 pub mod pinyin;
 pub mod store;
 
-pub use index::{Candidate, LexiconIndex, Relation, Replacement};
+pub use index::{pair_status, Candidate, LexiconIndex, PairStatus, Relation, Replacement};
 pub use store::Store;
 
 use serde::{Deserialize, Serialize};
@@ -62,12 +64,13 @@ impl Source {
 }
 
 /// 改正对从哪来。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PairSource {
+    #[default]
     Manual,
     Import,
-    /// 从用户的修改中学到的（下一个工作包）
+    /// 从用户的修改中学到的（工作包 2）
     Learned,
 }
 
@@ -104,7 +107,7 @@ pub struct TermInfo {
 }
 
 /// 建索引用的一个改正对。
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct PairInfo {
     pub id: String,
     pub wrong: String,
@@ -113,6 +116,14 @@ pub struct PairInfo {
     pub count: u64,
     pub confirmed: bool,
     pub source: PairSource,
+    /// 被否定的次数（各设备之和）：系统换成 `right` 后用户又改回 `wrong`，或用了「粘贴原文」
+    pub rejected: u64,
+    /// 用户停用了：不提示、不替换，同一对的同音候选也不给
+    pub disabled: bool,
+    /// 改对时的句子（最近几条）
+    pub examples: Vec<String>,
+    /// 被否定时的句子（最近几条）
+    pub counter_examples: Vec<String>,
 }
 
 /// 建索引的材料。

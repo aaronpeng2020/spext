@@ -23,6 +23,8 @@ export default defineConfig(async () => ({
       input: {
         main: resolve(__dirname, "index.html"),
         overlay: resolve(__dirname, "src/overlay/index.html"),
+        // SPEXT: the "fix last" editor (src-tauri/src/spext/fix.rs)
+        spext_fix: resolve(__dirname, "src/spext/fix/index.html"),
       },
     },
   },
