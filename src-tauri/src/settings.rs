@@ -1163,7 +1163,8 @@ pub fn get_settings(app: &AppHandle) -> AppSettings {
 
         settings
     } else {
-        let default_settings = get_default_settings();
+        let mut default_settings = get_default_settings();
+        crate::spext::apply_new_install_defaults(&mut default_settings);
         store.set("settings", serde_json::to_value(&default_settings).unwrap());
         default_settings
     };

@@ -2005,6 +2005,24 @@ impl ModelManager {
             model_id, repo_id, revision, filename
         );
 
+        // SPEXT：设置了模型下载镜像就先走镜像，失败再走原来的流程（见 spext/mirror.rs）。
+        if let Some(mirror) = crate::spext::mirror::mirror_file(
+            &self.app_handle,
+            &repo_id,
+            &revision,
+            filename,
+            &transfer.mirrors,
+        ) {
+            info!("Downloading {} through mirror {}", model_id, mirror.url);
+            match self
+                .download_from_mirror(&transfer.progress, filename, &mirror, cancel_token.clone())
+                .await
+            {
+                Ok(done) => return Ok(done),
+                Err(e) => warn!("Mirror download failed for {}: {:?}", model_id, e),
+            }
+        }
+
         // hf-hub has no working internal retry (its retry knobs are hardcoded
         // to zero), so a single transient fault — dropped connection, a 429
         // from the resolve endpoint, a CDN blip — would otherwise fail the

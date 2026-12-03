@@ -11,9 +11,9 @@ SPEXT v2 的桌面端 Fork 自 [Handy](https://github.com/cjpais/Handy)（作者
 
 ## 规矩
 
-1. **自己的逻辑写在新文件和新目录里，改上游文件只加调用点。** SPEXT 的代码放在 `src/spext/`、`src-tauri/src/spext.rs`，以后还有 `crates/spext-core/`、`ios/`、`server/`。上游文件里只出现 `import ... from "@/spext/..."`、`crate::spext::...` 这样的引用。
+1. **自己的逻辑写在新文件和新目录里，改上游文件只加调用点。** SPEXT 的代码放在 `src/spext/`、`src-tauri/src/spext/`，以后还有 `crates/spext-core/`、`ios/`、`server/`。上游文件里只出现 `import ... from "@/spext/..."`、`crate::spext::...` 这样的引用。
 2. **只改用户看得见的名字和标识符。** Rust crate 名（`handy`、`handy_app_lib`）、模块名、内部变量、`HANDY_*` 环境变量、`handy-recorder` / `handy-keys` 等依赖、`@handy-computer/models` 包都不改。
-3. **上游的翻译文件不动。** 界面里的 Handy 在运行时由 `src/spext/branding.ts` 换成 SPEXT；SPEXT 自己的文字放在 `src/spext/locales/`，以 `spext.*` 键名并入。
+3. **上游的翻译文件不动。** 界面里的 Handy 在运行时由 `src/spext/branding.ts` 换成 SPEXT；SPEXT 自己的文字放在 `src/spext/locales/`，以 `spext.*` 键名并入；要修正上游的译文，写在 `src/spext/locales/overrides/<语言>.json`（键路径和上游一致），载入时覆盖上去。合并上游后跑 `bun run test:spext`，它会检查覆盖的键在上游还存在。
 4. **合并上游的 PR 必须用合并提交**（`gh pr merge --merge`），不能 squash，否则上游历史丢失，下次合并会把所有上游提交当成新冲突。
 5. 通用的缺陷修复可以提回上游，但由人来提；不要让 AI 去 Handy 的仓库开 issue / PR / 评论（Handy 明确拒绝 AI 自动提交的 PR）。
 
@@ -68,6 +68,29 @@ git merge-base main handy/vX.Y.Z                  # 应该输出 vX.Y.Z 的提�
 | `src/components/Sidebar.tsx` | 侧栏顶部的 Handy 字标换成 `SpextWordmark`（文字） | 产品名 |
 | `src/components/settings/about/AboutSettings.tsx` | 去掉 Handy 的捐赠按钮；「源代码」指向本仓库；致谢里加「基于 Handy」一项 | 关于页 |
 
+### 面向中英混说用户的默认体验（M1 工作包 2）
+
+| 文件 | 改动 | 原因 |
+|------|------|------|
+| `src-tauri/src/lib.rs` | 命令列表加 `spext::mirror::get_model_mirror`、`set_model_mirror` | 模型下载镜像的设置项 |
+| `src-tauri/src/settings.rs` | `get_settings` 里新建设置文件（全新安装）时调用 `spext::apply_new_install_defaults` | 新安装默认识别语言中文、输出简体；已有设置文件的不经过这里 |
+| `src-tauri/src/managers/model.rs` | `fetch_hf_file` 开头插一段：设置了镜像就先用上游的 `download_from_mirror` 从镜像下载，失败再走原流程 | 中国大陆访问不了 huggingface.co |
+| `src/hooks/useModelCatalog.ts` | 推荐结果套一层 `spextPicks`（依赖里加 `tier`、`offered`） | 说中文时按机器推荐 Qwen3-ASR 1.7B / 0.6B，引导和模型页共用 |
+| `src/components/onboarding/onboardingStore.ts` | 默认语言套一层 `spextSuggestedLanguages` | 引导第一屏默认勾选普通话 |
+| `src/components/onboarding/OnboardingFlow.tsx` | 保存语言时同时写 `selected_language = spextLanguageIntent(...)` | 只说中英时强制中文，否则回到「自动」 |
+| `src/components/onboarding/DownloadStatus.tsx` | 下载失败时显示 `ModelMirrorHint`（改从 hf-mirror.com 下载的开关） | 新用户在引导里下载失败时还进不了设置页 |
+| `src/components/settings/advanced/AdvancedSettings.tsx` | 「应用」分组加 `ModelMirrorSetting` | 模型下载来源设置项 |
+| `src/bindings.ts` | 重新生成（多了两个命令） | tauri-specta 生成 |
+| `package.json` | 加 `test:spext` 脚本 | SPEXT 前端逻辑的断言 |
+| `.github/workflows/spext-ci.yml` | 跑 `test:keyboard`、`test:spext` | 同上（这个文件本来就是我们的） |
+
+`src-tauri/src/spext.rs` 改成了目录 `src-tauri/src/spext/`（`mod.rs`、`defaults.rs`、`mirror.rs`），`lib.rs` 里的 `pub mod spext;` 不变。
+
+合并上游时重点看：
+- `@handy-computer/models` 升级后中文的推荐变了没有（`bun run test:spext` 会断言中文推荐仍是 Qwen3-ASR）。
+- `HANDY_RANKING`（`src-tauri/src/catalog/mod.rs`）没改：它只影响 `--list-models` 里的 `[recommended]` 标记和列表排序，引导和模型页的推荐不用它。
+- 上游的 `fetch_hf_file` 结构变了的话，镜像那段插入要跟着挪。
+
 ### 切断上游的发布通道
 
 | 文件 | 改动 | 原因 |
@@ -87,7 +110,7 @@ git merge-base main handy/vX.Y.Z                  # 应该输出 vX.Y.Z 的提�
 
 | 位置 | 用途 | 保留理由 |
 |------|------|----------|
-| `src-tauri/src/catalog/`、`managers/model.rs`：`huggingface.co/handy-computer/*`、`blob.handy.computer` | 模型下载及其镜像 | 模型文件本身，规划里明确保留；M1 换默认模型时再看要不要加自己的镜像 |
+| `src-tauri/src/catalog/`、`managers/model.rs`：`huggingface.co/handy-computer/*`、`blob.handy.computer` | 模型下载及其镜像 | 模型文件本身，规划里明确保留。M1 加了用户可选的下载镜像（默认仍是官方地址），见上面的表 |
 | `src/components/onboarding/LinuxGuide.tsx`、`SecureInputWarning.tsx`：`handy.computer/docs/...` | 遇到 Linux 配置、macOS 安全输入问题时打开的帮助文档 | 内容对 SPEXT 同样适用，我们还没有自己的文档站；M7 官网上线后换 |
 | `src/content/release-notes/*.md` | 「更新后的新功能」弹窗内容，里面有 Handy 的 issue 链接 | 只有版本号变化后才弹；更新已关闭，暂不处理。M7 换成我们自己的发布说明 |
 | `src-tauri/icons/`、`src/components/icons/Handy*.tsx`（手套吉祥物、手形图标） | 应用图标、托盘图标、引导页插图 | 按工作包要求先不换。**注意：Handy 的 README 写明其名称、Logo、图标不在开源授权范围内，Fork 必须用自己的品牌。对外发布任何构建前必须换掉** |

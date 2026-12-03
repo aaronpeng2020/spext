@@ -1,0 +1,32 @@
+{
+  "settings": {
+    "advanced": {
+      "overlay": {
+        "position": {
+          "description": "录音和转录时，悬浮窗显示在屏幕上的位置。"
+        }
+      },
+      "autostart": {
+        "label": "登录时启动"
+      }
+    },
+    "about": {
+      "acknowledgments": {
+        "ggml": {
+          "description": "用于设备端机器学习推理的高性能张量库",
+          "details": "Handy 的本地语音转文字基于 transcribe.cpp 和 ggml 构建。感谢 Georgi Gerganov 和贡献者们的出色工作。"
+        }
+      }
+    },
+    "debug": {
+      "keyboardDiagnostic": {
+        "secureInputLabel": "安全输入",
+        "verdictBlocked": "「安全输入」正在拦截按键事件——问题解决前，含普通按键的快捷键都无法使用。",
+        "verdictSuspicious": "收到了修饰键事件，但没有收到按键事件——虽然「安全输入」显示为关闭，仍有程序在拦截按键。请在 GitHub 上反馈此问题。"
+      }
+    }
+  },
+  "secureInput": {
+    "recorderBlocked": "当前无法录制快捷键——macOS 的「安全输入」正在拦截按键事件。请先处理「安全输入」的警告。"
+  }
+}
