@@ -24,6 +24,21 @@ export const FixLast: React.FC = () => {
     };
   }, []);
 
+  // 点到别处（窗口失去焦点）：当作取消，面板不抢前台，用户可能已经回去打字了
+  useEffect(() => {
+    if (!view) return;
+    const onBlur = () => {
+      setTimeout(() => {
+        if (!document.hasFocus()) {
+          setView(null);
+          void commands.cancelFixLast();
+        }
+      }, 150);
+    };
+    window.addEventListener("blur", onBlur);
+    return () => window.removeEventListener("blur", onBlur);
+  }, [view]);
+
   // 每次打开：光标放到最后
   useEffect(() => {
     const el = ref.current;
@@ -57,10 +72,6 @@ export const FixLast: React.FC = () => {
               e.preventDefault();
               cancel();
             }
-          }}
-          onBlur={() => {
-            // 点到别处：当作取消（面板不抢前台，用户可能已经回去打字了）
-            if (view) cancel();
           }}
           aria-label={t("spext.fixLast.title")}
           className="flex-1 w-full resize-none text-sm p-2 bg-transparent border border-line rounded-md focus:outline-none focus:border-logo-primary"
