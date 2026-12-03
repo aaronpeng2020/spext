@@ -82,12 +82,14 @@ impl Drop for Rig {
         if let Some(a) = self.assist.take() {
             a.stop();
         }
+        testkit::release_modifiers();
     }
 }
 
 impl Rig {
     fn start(rules: &[(&str, &str, &[&str])]) -> Rig {
         spext_assist_win::per_monitor_dpi_process();
+        testkit::release_modifiers();
         let notepad = Launched::spawn(&mut Command::new("notepad.exe")).expect("launch notepad");
         let mut main = 0;
         assert!(

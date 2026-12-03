@@ -2,9 +2,14 @@
 //!
 //! 所有合成的按键都带 [`keymap::MARK`]，我们的钩子认得出、放行、不当成用户在打字。
 //!
-//! 修饰键：按词接受键是 Alt+→ 时，用户松开 →（被我们吞了）时 Alt 还按着。这时直接发 Unicode 字符会变成
-//! `WM_SYSCHAR`（菜单助记符），而且 Alt 按下又松开、中间没有别的键，应用会激活菜单栏。所以写之前先发一个
-//! 「遮罩键」（没分配的 0xE8，和 AutoHotkey 的做法一样）、再把 Alt / Ctrl 抬起，写完按回去、再发一次遮罩键。
+//! 修饰键：按词接受键是 Alt+→ 时，worker 开始写的时候用户多半还按着 Alt。这时直接发 Unicode 字符会变成
+//! `WM_SYSCHAR`（菜单助记符），所以先发一个「遮罩键」（没分配的 0xE8，和 AutoHotkey 的做法一样：Alt 按下和松开
+//! 之间有别的键，应用就不激活菜单栏），再把 Alt 抬起，然后写字。Ctrl 按着也先抬起。
+//!
+//! **写完不把 Alt / Ctrl 按回去。** 按回去要赌「用户还没松手」：用户恰好在我们检查和注入之间松开时，按回去的
+//! Alt 会一直卡在按下状态，之后打的字全进了菜单（CI 上踩过）。不按回去的代价只是：一直按着 Alt 连按 →，
+//! 第二次起系统认为 Alt 已经松开，→ 当普通的 → 放行（在行尾什么都不做），要松开 Alt 再按。用户之后松开
+//! Alt 时系统收到一个多余的抬起，不会激活菜单。
 
 use crate::keymap::{self, Stroke, MARK, VK_BACK, VK_CONTROL, VK_MENU, VK_RETURN};
 use spext_core::autocomplete::assist::{Binding, InsertMethod, TextWriter};
@@ -82,26 +87,17 @@ fn held(vk: u32) -> bool {
     unsafe { (GetAsyncKeyState(vk as i32) as u16 & 0x8000) != 0 }
 }
 
-/// 把 `payload` 包起来：用户按着的 Alt / Ctrl 先抬起、写完再按回去（见模块说明）。
+/// 把 `payload` 包起来：用户按着的 Alt 先用遮罩键打断再抬起、Ctrl 抬起；写完不按回去（见模块说明）。
 fn wrapped(payload: Vec<INPUT>) -> Vec<INPUT> {
-    let alt = held(VK_MENU);
-    let ctrl = held(VK_CONTROL);
-    let mut out = Vec::with_capacity(payload.len() + 10);
-    if alt {
+    let mut out = Vec::with_capacity(payload.len() + 6);
+    if held(VK_MENU) {
         tap(&mut out, VK_MASK);
         out.push(vk_input(VK_MENU, true));
     }
-    if ctrl {
+    if held(VK_CONTROL) {
         out.push(vk_input(VK_CONTROL, true));
     }
     out.extend(payload);
-    if ctrl {
-        out.push(vk_input(VK_CONTROL, false));
-    }
-    if alt {
-        out.push(vk_input(VK_MENU, false));
-        tap(&mut out, VK_MASK);
-    }
     out
 }
 
@@ -298,7 +294,7 @@ impl WinWriter {
         keys.push(vk_input(VK_CONTROL, false));
         tap(&mut keys, 0x56); // V
         keys.push(vk_input(VK_CONTROL, true));
-        // Ctrl 已经按着时 wrapped 会先抬起它，这里自己再按一次，效果一样
+        // Ctrl 已经按着时 wrapped 会先抬起它，这里自己按下、抬起
         let r = send(&wrapped(keys));
         std::thread::sleep(Duration::from_millis(PASTE_RESTORE_MS));
         // 这期间用户自己复制过（序号变了）就不碰

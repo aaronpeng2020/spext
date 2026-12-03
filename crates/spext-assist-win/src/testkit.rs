@@ -266,6 +266,40 @@ pub fn chord(modifier: u16, vk: u16) {
     ]);
 }
 
+/// 像人一样按组合键：按住 `modifier`，按一下 `vk`，过 `hold_ms` 再松开 `modifier`
+/// （一整批同时发出去时，worker 来不及在用户松开之前看到修饰键，和真人不一样）。
+pub fn chord_hold(modifier: u16, vk: u16, hold_ms: u64) {
+    send(&[
+        key_input(modifier, false),
+        key_input(vk, false),
+        key_input(vk, true),
+    ]);
+    std::thread::sleep(Duration::from_millis(hold_ms));
+    send(&[key_input(modifier, true)]);
+}
+
+/// 这个键现在（在系统看来）是不是按着的。
+pub fn modifier_down(vk: u16) -> bool {
+    unsafe {
+        windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(i32::from(vk)) as u16 & 0x8000
+            != 0
+    }
+}
+
+/// 把可能卡住的修饰键都抬起来（测试开始和结束时）。
+pub fn release_modifiers() {
+    let ups: Vec<INPUT> = [
+        0x10u16, 0x11, 0x12, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C,
+    ]
+    .iter()
+    .filter(|vk| modifier_down(**vk))
+    .map(|vk| key_input(*vk, true))
+    .collect();
+    if !ups.is_empty() {
+        send(&ups);
+    }
+}
+
 pub fn key_down(vk: u16) {
     send(&[key_input(vk, false)]);
 }
