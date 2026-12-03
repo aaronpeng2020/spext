@@ -214,6 +214,10 @@ mod win {
         if !testkit::bring_to_front(hwnd) {
             row.note = "拉不到前台".into();
         }
+        // runner 上装了中文输入法以后，新窗口可能默认就是微软拼音：先切到英文布局再打字，否则字母进了组字
+        if let Some(us) = testkit::layout_for(0x0409) {
+            testkit::switch_layout(hwnd, us);
+        }
         std::thread::sleep(Duration::from_millis(300));
         testkit::type_ascii(TYPED, 15);
         std::thread::sleep(Duration::from_millis(400));
@@ -221,8 +225,30 @@ mod win {
         if let Some(app) = reader.focused_app() {
             row.exe = app.id;
         }
-        // 第一次读（Chromium 的辅助功能树按需开，第一次可能不完整）再读五次取中位数
+        // 第一次读（Chromium 的辅助功能树按需开，第一次可能超时或不完整）；之后最多等 5 秒，直到读出文字框，
+        // 再读五次取中位数
         let (first, first_ms) = read(&mut reader);
+        let started = Instant::now();
+        let mut ready = first.as_ref().is_ok_and(|f| f.kind == FieldKind::Text);
+        while !ready && started.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(250));
+            ready = read(&mut reader).0.is_ok_and(|f| f.kind == FieldKind::Text);
+        }
+        let first_desc = match &first {
+            Ok(f) if f.kind == FieldKind::Text => "文字框".to_string(),
+            Ok(_) => "不是输入框".to_string(),
+            Err(c) => c.clone(),
+        };
+        if !first.as_ref().is_ok_and(|f| f.kind == FieldKind::Text) {
+            row.note = if ready {
+                format!(
+                    "第一次读：{first_desc}；{:.1} 秒后读到文字框",
+                    started.elapsed().as_secs_f64()
+                )
+            } else {
+                format!("第一次读：{first_desc}；等 5 秒仍然读不到文字框")
+            };
+        }
         let mut times = Vec::new();
         let mut last = first.clone();
         for _ in 0..5 {
@@ -275,10 +301,13 @@ mod win {
                 if let Some(zh) = testkit::layout_for(0x0804) {
                     testkit::switch_layout(testkit::foreground_window(), zh);
                     let src = reader.input_source();
-                    let _ = w.insert("中文", InsertMethod::Keys);
+                    // 带一个半角空格：微软拼音中文模式下合成的 Unicode 空格会不会被吃掉
+                    let _ = w.insert("中文 ok", InsertMethod::Keys);
                     std::thread::sleep(Duration::from_millis(400));
                     row.zh_write = match reader.read_field(1500) {
-                        Ok(f) if f.before.ends_with("spext中文") => format!("✅ cjk={}", src.cjk),
+                        Ok(f) if f.before.ends_with("spext中文 ok") => {
+                            format!("✅ cjk={}", src.cjk)
+                        }
                         Ok(f) => format!("❌ {:?} cjk={}", tail(&f.before), src.cjk),
                         Err(s) => format!("❌ {}", s.code()),
                     };
