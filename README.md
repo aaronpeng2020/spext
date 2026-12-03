@@ -4,6 +4,10 @@
 >
 > 官网：<https://www.spext.ai/>
 
+## v2 规划
+
+新版是一个覆盖 Windows、macOS、iOS 的开源语音输入工具，主打中英混说识别、结合个人历史的自动校正、翻译和多端同步。详见 [docs/PLAN.md](docs/PLAN.md)。
+
 ## 旧版本（v1，已停止维护）
 
 旧版是一个基于 OpenAI Whisper API 的 Windows 语音输入工具（C# / WPF / .NET Core 3.1），已于 2026-12 归档，不再维护。
