@@ -16,7 +16,13 @@ import {
   TUNING,
   type WaveMotion,
 } from "./waveModel";
-import { FALLBACK_NOTICE, motionFor, showsWave, wavePhase } from "./wavePhase";
+import {
+  FALLBACK_NOTICE,
+  motionFor,
+  showsWave,
+  TRANSLATION_FALLBACK_NOTICE,
+  wavePhase,
+} from "./wavePhase";
 import { withWaveOption } from "./styleOption";
 
 const FRAME = 1000 / 60;
@@ -221,6 +227,14 @@ const simulate = (name: string, dt = FRAME) => {
   assert.equal(wavePhase({ ...base, state: "processing", done: true }), "done");
   assert.equal(
     wavePhase({ ...base, state: "notice", noticeCode: FALLBACK_NOTICE }),
+    "fallback",
+  );
+  assert.equal(
+    wavePhase({
+      ...base,
+      state: "notice",
+      noticeCode: TRANSLATION_FALLBACK_NOTICE,
+    }),
     "fallback",
   );
   assert.equal(

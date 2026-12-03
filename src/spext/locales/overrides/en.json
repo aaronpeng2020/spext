@@ -5,6 +5,9 @@
         "style": {
           "description": "Choose the recording overlay style. Wave shows a waveform that follows your voice and marks transcribing, correcting and typed; Minimal shows the original level bars; Live shows the transcript as you speak (streaming models only); None hides the overlay. None is recommended on Linux."
         }
+      },
+      "translateToEnglish": {
+        "description": "Automatically translate speech from other languages to English during transcription (only some Whisper models). To speak Chinese and type English, or translate to other languages, use a translation mode on the Modes page."
       }
     },
     "debug": {

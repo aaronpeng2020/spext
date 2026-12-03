@@ -57,6 +57,9 @@ pub fn apply_new_install_defaults(settings: &mut AppSettings) {
     }
     settings.post_process_selected_prompt_id = Some(CORRECT_PROMPT_ID.to_string());
 
+    // 「说中文出英文」翻译模式的快捷键（模式由 `modes::modes_from_settings` 按这个 binding 生成）
+    crate::spext::translate::add_new_install_binding(settings);
+
     crate::spext::overlay::apply_new_install_default(settings);
     crate::spext::retention::apply_new_install_default(settings);
 
@@ -167,8 +170,25 @@ mod tests {
             .collect();
         assert_eq!(
             names,
-            vec![(DICTATE_ID, "听写"), (CORRECT_ID, "听写并校正")]
+            vec![
+                (DICTATE_ID, "听写"),
+                (CORRECT_ID, "听写并校正"),
+                (crate::spext::translate::DEFAULT_MODE_ID, "说中文出英文"),
+            ]
         );
+        let translate = modes::session_in(
+            &all,
+            &settings,
+            crate::spext::translate::DEFAULT_MODE_ID,
+            false,
+        );
+        assert!(translate.post_process);
+        assert_eq!(translate.prompt_id.as_deref(), Some("spext_translate:en"));
+        assert!(modes::binding_active_in(
+            &all,
+            &settings,
+            crate::spext::translate::DEFAULT_MODE_ID
+        ));
         assert!(all.iter().all(|m| m.enabled));
         assert!(modes::binding_active_in(&all, &settings, DICTATE_ID));
         assert!(modes::binding_active_in(&all, &settings, CORRECT_ID));
@@ -192,11 +212,19 @@ mod tests {
         use crate::shortcut::{handy_keys, tauri_impl};
         let mut settings = get_default_settings();
         apply_new_install_defaults(&mut settings);
-        let shortcuts: Vec<String> = ["transcribe", "transcribe_with_post_process", "cancel"]
+        let mut ids = vec!["transcribe", "transcribe_with_post_process", "cancel"];
+        // SPEXT 自己的快捷键：粘贴原文、修正上一句、语音翻译模式、文字翻译
+        ids.extend([
+            crate::spext::undo::BINDING_ID,
+            crate::spext::fix::BINDING_ID,
+            crate::spext::translate::DEFAULT_MODE_ID,
+            crate::spext::translate_text::BINDING_ID,
+        ]);
+        let shortcuts: Vec<String> = ids
             .iter()
             .map(|id| settings.bindings[*id].current_binding.clone())
             .collect();
-        for shortcut in &shortcuts[..2] {
+        for shortcut in shortcuts.iter().filter(|s| s.as_str() != shortcuts[2]) {
             assert_eq!(
                 tauri_impl::validate_shortcut(shortcut),
                 Ok(()),
@@ -219,10 +247,14 @@ mod tests {
             }
         }
         #[cfg(target_os = "macos")]
-        assert_eq!(shortcuts[..2], ["option+space", "option+shift+space"]);
+        {
+            assert_eq!(shortcuts[..2], ["option+space", "option+shift+space"]);
+            assert_eq!(shortcuts[5..], ["option+shift+t", "option+shift+s"]);
+        }
         #[cfg(target_os = "windows")]
         {
             assert_eq!(shortcuts[..2], ["ctrl+shift+space", "ctrl+alt+space"]);
+            assert_eq!(shortcuts[5..], ["ctrl+alt+shift+t", "ctrl+alt+shift+s"]);
             // 不抢中文输入法的 Ctrl+Space
             assert!(shortcuts
                 .iter()

@@ -303,6 +303,26 @@ SPEXT 的代码在 `src-tauri/src/spext/{modes,hotkeys,llm,history}.rs`、`src/s
 - 上游的 `handy-keys` 在 Windows 上也装低级键盘钩子（快捷键）。后装的钩子先被调用；我们的只在有灰字时吞接受键，上游改了快捷键的拦截方式时确认 Tab、Alt+→ 没被它先吞。
 - Handy 用 enigo 粘贴识别结果，enigo 合成的按键 `dwExtraInfo` 是 100（enigo 0.6 的 `EVENT_MARKER`），我们的钩子按它认出「本进程合成的」放行。上游升级 enigo 时确认这个值没变。
 
+### 翻译（M4）
+
+逻辑在 `crates/spext-core/src/translate/`（语言判断、提示词、翻译的输出检查、长文分段、文字翻译「读 → 翻译 → 再确认 → 替换」的流程）、
+`src-tauri/src/spext/translate.rs`、`translate_text.rs`、`translate_mac.rs`（我们的文件）和 `crates/spext-assist-win/src/selection.rs`。
+语音翻译借用模式的会话把虚拟提示词 id `spext_translate:<目标语言>` 带到 Handy 的 `process_transcription_output`，
+由已有的调用点 `spext::correction::process` 转给翻译，不改 Handy 的函数签名。上游文件里的改动：
+
+| 文件 | 改动 | 原因 |
+|------|------|------|
+| `src-tauri/src/actions.rs` | 粘贴后「后处理失败」的提示码改成 `spext::translate::fallback_notice(...)` 给的（翻译没成时是 `TranslationFailed`，其他情况仍是 `PostProcessFailed`） | 翻译失败要提示「翻译失败，已输入原文」，不是「未经后处理」 |
+| `src-tauri/src/notices.rs` | `NoticeCode` 加 `TranslationFailed`、`TranslateCopied`、`TranslateFailed`，级别和托盘标题（标题在 `spext::translate_text::tray_title`） | 走 Handy 统一的提示通道（AGENTS.md 的 Error notices） |
+| `src/lib/notices.ts` | 三个新提示码的文字（键在 `src/spext/locales/`） | 同上 |
+| `src-tauri/src/lib.rs` | 注册 `get_translate_settings`、`set_translate_settings`、`get_history_translation` | 设置页、历史页用 |
+| `src/bindings.ts` | 重新生成 | tauri-specta |
+| `src/spext/locales/overrides/*.json` | Handy「翻译为英语」开关的说明里加一句「要说中文出英文用『模式』页的翻译模式」 | 上游的开关保留不动（只有部分 Whisper 模型支持，Qwen3-ASR 下本来就不显示），只指个路 |
+
+合并上游时重点看：
+- `process_transcription_output` 的签名或 `ProcessedTranscription` 的字段变了，确认 `spext::correction::process` 还在后处理最前面调用。
+- 上游如果给 `NoticeCode` 加了码，和我们的三个码一起保持 `level()`、`tray_title()` 的 match 完整。
+
 ### 切断上游的发布通道
 
 | 文件 | 改动 | 原因 |

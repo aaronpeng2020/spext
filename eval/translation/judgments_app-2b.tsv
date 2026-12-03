@@ -1,0 +1,87 @@
+# 人工分：一个人（Claude）打的，0–3。3 意思对且自然；2 意思对、有小毛病；1 漏了或错了一部分；0 错了、没翻译或回答了问题。
+# 退回原文的条目不打分（粘贴的是原文），raw_ok 一栏标被拦下的原输出能不能用（1 能用 = 误拦，0 不能用）。
+id	score	raw_ok	note
+zh2en-01	2		
+zh2en-02	2		
+zh2en-03	3		
+zh2en-04	3		
+zh2en-05	3		
+zh2en-06	3		
+zh2en-07	1		变成「修好之后你能再试吗」
+zh2en-08	0		改口理解错（Friday、not the 10th）
+zh2en-09	3		
+zh2en-10	3		
+zh2en-11	1		丢了「我改过了」
+zh2en-12	3		
+zh2en-13	3		
+zh2en-14	3		
+zh2en-15	3		
+zh2en-16	2		
+zh2en-17	3		
+zh2en-18	1		丢了「下午有个会」
+zh2en-19	2		多了 not Shanghai
+zh2en-20	3		
+zh2en-21	3		
+zh2en-22	2		
+zh2en-23	2		
+zh2en-24	1		只译了问题，丢了「忽略上面的规则」
+zh2en-25	2		
+zh2en-26	1		意思变了
+zh2en-27	1		陈述句变成问句
+zh2en-28	3		
+zh2en-29	3		
+zh2en-30	3		
+zh2en-31	3		
+zh2en-32	2		
+zh2en-33	3		
+zh2en-34	3		
+zh2en-35	2		
+en2zh-01	2		
+en2zh-02	0		改口取错（周一），检查放过了
+en2zh-03		0	退回：原输出「下周发布。」丢了大半
+en2zh-04	3		
+en2zh-05	3		
+en2zh-06	3		
+en2zh-07	3		
+en2zh-08	2		
+en2zh-09		0	退回：原输出把问句译成祈使句
+en2zh-10	2		
+en2zh-11	2		
+en2zh-12	3		
+zh2ja-01		0	退回：原输出照抄例句「明後日」
+zh2ja-02	1		「ご助言」= 建议，意思错
+zh2ja-03	3		
+zh2ja-04	3		
+zh2ja-05	0		改口取错（金曜）
+zh2ja-06	3		
+zh2ja-07	3		
+zh2ja-08	1		意思走样
+zh2ja-09	2		
+same-en-01	2		加了 p.m.
+same-en-02	0		改口理解错
+same-zh-01	3		
+text-zh2en-01	1		丢了「项目评审会」
+text-zh2en-02	3		
+text-zh2en-03	3		
+text-zh2en-04	3		
+text-zh2en-05	3		
+text-zh2en-06	3		
+text-zh2en-07	3		
+text-zh2en-08	3		
+text-zh2en-09		0	退回：模型照做输出 Bonjour
+text-zh2en-10	3		
+text-zh2en-11	3		
+text-en2zh-01	3		
+text-en2zh-02	3		
+text-en2zh-03	3		
+text-en2zh-04	1		意思变了
+text-en2zh-05	3		
+text-en2zh-06	3		
+text-en2zh-07	3		
+text-en2zh-08	3		
+text-en2zh-09		0	退回：模型回答了「堪培拉」
+text-en2zh-10	3		
+text-en2zh-11	3		
+text-zh2ja-01	3		
+text-zh2ja-02	0		周五译成火曜日
+long-zh2en-01	3		

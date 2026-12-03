@@ -373,3 +373,13 @@ pub fn read_focused(max_before: usize) -> Result<crate::uia::Raw, String> {
 }
 
 pub use crate::uia::Raw;
+
+/// 剪贴板里的文字（文字翻译的测试核对剪贴板用）。
+pub fn clipboard_text() -> Option<String> {
+    crate::writer::read_text()
+}
+
+/// 往剪贴板放一段文字（测试准备「用户原来的剪贴板」用）。
+pub fn set_clipboard_text(text: &str) -> bool {
+    crate::writer::put_text(text).is_ok()
+}

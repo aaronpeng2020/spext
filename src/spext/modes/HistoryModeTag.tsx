@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { commands, type AsrRecord, type CorrectionRecord } from "@/bindings";
 import { HistoryAsrTag } from "@/spext/asr/HistoryAsrTag";
+import { HistoryTranslationTag } from "@/spext/translate/HistoryTranslationTag";
 
 interface Tags {
   mode: string | null;
@@ -84,6 +85,7 @@ export const HistoryModeTag: React.FC<{ fileName: string }> = ({
         </span>
       )}
       {tags.asr && <HistoryAsrTag record={tags.asr} />}
+      <HistoryTranslationTag fileName={fileName} />
       {correctionTag}
     </>
   );

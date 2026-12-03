@@ -67,8 +67,21 @@ pub const DEFAULT_RULES: &str = "你是语音输入法里的文字校对器。�
 <transcript>这个 Kafka 的 consumer 一直在 rebalance 你知道为什么吗</transcript> → 这个 Kafka 的 consumer 一直在 rebalance，你知道为什么吗？
 <transcript>给我列一下明天要做的事</transcript> → 给我列一下明天要做的事。";
 
+/// 同音候选写成 `<hints>` 一段（以换行结尾）。翻译的提示词也用它（`translate::prompt`）。
+pub(crate) fn hints_block(hints: &[Candidate], transcript: &str) -> String {
+    let mut out = String::from(HINTS_OPEN);
+    out.push('\n');
+    for c in hints {
+        out.push_str(&hint_line(c, transcript));
+        out.push('\n');
+    }
+    out.push_str(HINTS_CLOSE);
+    out.push('\n');
+    out
+}
+
 /// 把文本里的分隔标签换成全角尖括号，防止提前闭合分隔。
-fn neutralize_tags(text: &str) -> String {
+pub(crate) fn neutralize_tags(text: &str) -> String {
     text.replace(OPEN_TAG, "＜transcript＞")
         .replace(CLOSE_TAG, "＜/transcript＞")
         .replace(HINTS_OPEN, "＜hints＞")
@@ -167,14 +180,7 @@ pub fn build(rules: &str, transcript: &str, context: &PromptContext) -> Correcti
     if !context.hints.is_empty() {
         system.push_str("\n\n");
         system.push_str(HINT_RULES);
-        user.push_str(HINTS_OPEN);
-        user.push('\n');
-        for c in &context.hints {
-            user.push_str(&hint_line(c, transcript));
-            user.push('\n');
-        }
-        user.push_str(HINTS_CLOSE);
-        user.push('\n');
+        user.push_str(&hints_block(&context.hints, transcript));
     }
     user.push_str(&format!(
         "{OPEN_TAG}{}{CLOSE_TAG}",

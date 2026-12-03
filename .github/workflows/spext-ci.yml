@@ -198,6 +198,11 @@ jobs:
         timeout-minutes: 10
         run: cargo test --locked --test desktop -- --ignored --test-threads=1 --nocapture --skip zh_ime
 
+      # 文字翻译（M4）：UIA 读选区、翻译期间选区变了不动内容、整框模式、模拟复制并还原剪贴板（固定的假译文）
+      - name: Desktop tests (translate selection in notepad)
+        timeout-minutes: 10
+        run: cargo test --locked --test translate_desktop -- --ignored --test-threads=1 --nocapture
+
       # 给中文输入法的测试加一个简体中文（微软拼音）；装不上不影响别的步骤
       - name: Add zh-CN keyboard
         continue-on-error: true

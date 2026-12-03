@@ -64,6 +64,8 @@ enum Job {
         max_before: usize,
         reply: Sender<Result<Raw, Fail>>,
     },
+    /// 别的读写（文字翻译的选区，见 `selection`）：在 UIA 线程上跑一个闭包
+    Call(Box<dyn FnOnce(Option<&IUIAutomation>) + Send>),
 }
 
 struct Worker {
@@ -115,6 +117,58 @@ impl Uia {
             });
         }
         self.worker.as_ref()
+    }
+
+    /// 在 UIA 线程上跑 `f`，最多等 `timeout`。线程忙、超时、没有 UIA 时失败。
+    pub fn call<R: Send + 'static>(
+        &mut self,
+        timeout: Duration,
+        f: impl FnOnce(&IUIAutomation) -> Option<R> + Send + 'static,
+    ) -> Result<R, Fail> {
+        let now = self.now_ms();
+        if !self.check_busy(now) {
+            return Err(Fail::Failed);
+        }
+        let w = self.spawn().ok_or(Fail::Failed)?;
+        let (rtx, rrx) = channel();
+        w.busy_since.store(now, Ordering::SeqCst);
+        let job = Job::Call(Box::new(move |uia| {
+            let r = uia.and_then(|u| {
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(u)))
+                    .ok()
+                    .flatten()
+            });
+            let _ = rtx.send(r);
+        }));
+        if w.tx.send(job).is_err() {
+            self.worker = None;
+            return Err(Fail::Failed);
+        }
+        match rrx.recv_timeout(timeout) {
+            Ok(Some(r)) => Ok(r),
+            Ok(None) | Err(RecvTimeoutError::Timeout) => Err(Fail::Failed),
+            Err(RecvTimeoutError::Disconnected) => {
+                self.worker = None;
+                Err(Fail::Failed)
+            }
+        }
+    }
+
+    /// 线程可用（空闲，或卡太久被放弃了）返回 true。
+    fn check_busy(&mut self, now: u64) -> bool {
+        if let Some(w) = &self.worker {
+            let since = w.busy_since.load(Ordering::SeqCst);
+            if since != 0 {
+                if now.saturating_sub(since) > ABANDON_AFTER_MS {
+                    log::warn!("spext-uia: a UI Automation call has been stuck for over 5 s; abandoning that thread");
+                    self.worker = None;
+                    self.abandoned += 1;
+                } else {
+                    return false;
+                }
+            }
+        }
+        true
     }
 
     /// 读焦点输入框。线程忙（上一个请求还卡着）时立刻失败。
@@ -175,6 +229,10 @@ fn thread_main(rx: Receiver<Job>, busy: Arc<AtomicU64>) {
                 busy.store(0, Ordering::SeqCst);
                 let _ = reply.send(r);
             }
+            Job::Call(f) => {
+                f(uia.as_ref());
+                busy.store(0, Ordering::SeqCst);
+            }
         }
     }
     drop(uia);
@@ -218,7 +276,7 @@ fn rects(sa: *mut SAFEARRAY) -> Vec<Rect> {
         .collect()
 }
 
-fn runtime_id_hash(el: &IUIAutomationElement) -> u64 {
+pub(crate) fn runtime_id_hash(el: &IUIAutomationElement) -> u64 {
     let mut h = DefaultHasher::new();
     unsafe {
         if let Ok(sa) = el.GetRuntimeId() {
@@ -255,7 +313,7 @@ fn control_name(ct: UIA_CONTROLTYPE_ID) -> &'static str {
     }
 }
 
-fn text(r: &IUIAutomationTextRange) -> String {
+pub(crate) fn text(r: &IUIAutomationTextRange) -> String {
     unsafe { r.GetText(-1).map(|s| s.to_string()).unwrap_or_default() }
 }
 

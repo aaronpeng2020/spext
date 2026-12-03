@@ -71,6 +71,19 @@ const NOTICE_DISPLAY: Record<NoticeCode, NoticeDisplay> = {
     title: "spext.fixLast.notice.title",
     explanation: (t) => t("spext.fixLast.notice.explanation"),
   },
+  // SPEXT: translation (M4)
+  TranslationFailed: {
+    title: "spext.translate.notice.voiceFailedTitle",
+    explanation: (t) => t("spext.translate.notice.voiceFailed"),
+  },
+  TranslateCopied: {
+    title: "spext.translate.notice.copiedTitle",
+    explanation: (t) => t("spext.translate.notice.copied"),
+  },
+  TranslateFailed: {
+    title: "spext.translate.notice.failedTitle",
+    explanation: (t) => t("spext.translate.notice.failed"),
+  },
 };
 
 export const noticeDisplay = (code: NoticeCode) => NOTICE_DISPLAY[code];

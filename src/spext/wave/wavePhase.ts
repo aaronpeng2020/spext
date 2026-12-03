@@ -31,6 +31,8 @@ export interface WavePhaseInput {
 
 /** 校正（后处理）没成功、按原样粘贴时 Handy 发的提示。 */
 export const FALLBACK_NOTICE = "PostProcessFailed";
+/** 翻译没成功、粘贴了原文（M4）：和校正退回一样显示成「退回」。 */
+export const TRANSLATION_FALLBACK_NOTICE = "TranslationFailed";
 
 export const wavePhase = ({
   state,
@@ -39,7 +41,10 @@ export const wavePhase = ({
   noticeCode,
 }: WavePhaseInput): WavePhase => {
   if (noticeCode && (state === "notice" || state === "live_notice")) {
-    return noticeCode === FALLBACK_NOTICE ? "fallback" : "notice";
+    return noticeCode === FALLBACK_NOTICE ||
+      noticeCode === TRANSLATION_FALLBACK_NOTICE
+      ? "fallback"
+      : "notice";
   }
   if (done) return "done";
   switch (state) {

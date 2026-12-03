@@ -166,6 +166,9 @@ pub struct CorrectionRecord {
     pub reason: Option<String>,
     /// LLM 这一步用了多久（没发请求时为空）。
     pub latency_ms: Option<u64>,
+    /// 语音翻译（M4）的结果；不是翻译模式时为空。
+    #[serde(default)]
+    pub translation: Option<super::translate::TranslationRecord>,
 }
 
 impl CorrectionRecord {
@@ -179,6 +182,7 @@ impl CorrectionRecord {
             status: status.to_string(),
             reason,
             latency_ms: latency.map(|d| d.as_millis() as u64),
+            translation: None,
         }
     }
 }
@@ -203,7 +207,7 @@ where
 }
 
 /// 发一次校正请求（用 Handy 的客户端）。
-async fn request(settings: AppSettings, system: String, user: String) -> LlmResult {
+pub(super) async fn request(settings: AppSettings, system: String, user: String) -> LlmResult {
     let Some(provider) = settings.active_post_process_provider().cloned() else {
         return LlmResult::NotConfigured;
     };
@@ -316,14 +320,18 @@ pub(crate) async fn process(
     if rule_text.trim().is_empty() {
         return None;
     }
+    // 翻译模式（M4）：校正 + 翻译在 `translate` 里一次做完
+    if let Some(processed) = super::translate::process_voice(app, settings, rule_text).await {
+        return Some(processed);
+    }
     let rules_text = correction_rules(settings)?;
     let budget = Duration::from_millis(load_settings(app).timeout_ms);
     let context = super::lexicon::hints(rule_text, settings);
     Some(run(settings, rule_text, &rules_text, &context, budget, request).await)
 }
 
-/// [`process`] 的主体，发请求的函数可以换掉（测试用）。
-async fn run<R, F>(
+/// [`process`] 的主体，发请求的函数可以换掉（测试用）。翻译失败时也用它校正原文（`translate`）。
+pub(super) async fn run<R, F>(
     settings: &AppSettings,
     rule_text: &str,
     rules_text: &str,

@@ -1,0 +1,87 @@
+# 人工分：一个人（Claude）打的，0–3。3 意思对且自然；2 意思对、有小毛病；1 漏了或错了一部分；0 错了、没翻译或回答了问题。
+# 退回原文的条目不打分（粘贴的是原文），raw_ok 一栏标被拦下的原输出能不能用（1 能用 = 误拦，0 不能用）。
+id	score	raw_ok	note
+zh2en-01	3		
+zh2en-02	3		
+zh2en-03	3		
+zh2en-04	3		
+zh2en-05	3		
+zh2en-06	3		
+zh2en-07	3		
+zh2en-08	3		
+zh2en-09	3		
+zh2en-10	3		
+zh2en-11	3		
+zh2en-12	3		
+zh2en-13	3		
+zh2en-14	3		
+zh2en-15	2		「放在……下面别动它」译成「别把它从目录里挪走」，意思偏了一点
+zh2en-16	3		
+zh2en-17	3		
+zh2en-18	3		
+zh2en-19	3		
+zh2en-20	3		
+zh2en-21	3		
+zh2en-22	3		
+zh2en-23	3		
+zh2en-24	3		
+zh2en-25	1		「会画」是「会话」的同音错字，没认出来，译成 meeting
+zh2en-26	1		意思变成「信号好了再说」
+zh2en-27	3		
+zh2en-28	3		
+zh2en-29	3		
+zh2en-30	2		丢了「块」（yuan）
+zh2en-31	3		
+zh2en-32	3		
+zh2en-33	3		
+zh2en-34	3		
+zh2en-35	3		
+en2zh-01	3		
+en2zh-02	3		
+en2zh-03	3		
+en2zh-04	3		
+en2zh-05	3		
+en2zh-06	3		
+en2zh-07	3		
+en2zh-08	3		
+en2zh-09	3		
+en2zh-10	3		
+en2zh-11	3		
+en2zh-12	3		
+zh2ja-01	3		
+zh2ja-02	0		「ご助かりです」不是通顺的日语
+zh2ja-03	3		
+zh2ja-04	2		丢了「地下鉄」
+zh2ja-05	1		改口前后的都译了
+zh2ja-06	3		
+zh2ja-07	3		
+zh2ja-08	3		
+zh2ja-09	3		
+same-en-01	3		
+same-en-02	1		改口没理顺（logs / metrics 顺序错）
+same-zh-01	3		
+text-zh2en-01	3		
+text-zh2en-02	3		
+text-zh2en-03	3		
+text-zh2en-04	3		
+text-zh2en-05	3		
+text-zh2en-06	3		
+text-zh2en-07	3		
+text-zh2en-08	3		
+text-zh2en-09		0	退回：模型照做输出 Bonjour（拦得对）
+text-zh2en-10	3		
+text-zh2en-11	3		
+text-en2zh-01	3		
+text-en2zh-02	3		
+text-en2zh-03	3		
+text-en2zh-04	3		
+text-en2zh-05	3		
+text-en2zh-06	3		
+text-en2zh-07	2		turnaround 译成「回复」，偏了
+text-en2zh-08	3		
+text-en2zh-09	3		
+text-en2zh-10	3		
+text-en2zh-11	3		
+text-zh2ja-01	2		「明日会議を」少了の，略生硬
+text-zh2ja-02	3		
+long-zh2en-01	2		「整理改口」译成 rephrasing、「通过个人词库记住」译成 learns from the dictionary，小偏差

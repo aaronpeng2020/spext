@@ -74,7 +74,7 @@ const kCGEventSourceUserData: u32 = 42;
 const kCGEventFlagMaskShift: u64 = 0x0002_0000;
 const kCGEventFlagMaskControl: u64 = 0x0004_0000;
 const kCGEventFlagMaskAlternate: u64 = 0x0008_0000;
-const kCGEventFlagMaskCommand: u64 = 0x0010_0000;
+pub(super) const kCGEventFlagMaskCommand: u64 = 0x0010_0000;
 const MODIFIER_FLAGS: u64 = kCGEventFlagMaskShift
     | kCGEventFlagMaskControl
     | kCGEventFlagMaskAlternate
@@ -176,7 +176,7 @@ fn async_main(f: impl FnOnce() + Send + 'static) {
 
 /// 在主线程上执行并等结果，最多等 `timeout`（主线程忙时放弃，返回 `None`；不用 dispatch_sync，
 /// 免得主线程正在等我们的线程时互相等死）。
-fn on_main<R: Send + 'static>(
+pub(super) fn on_main<R: Send + 'static>(
     timeout: Duration,
     f: impl FnOnce() -> R + Send + 'static,
 ) -> Option<R> {
@@ -801,7 +801,7 @@ fn post_key(code: u16, down: bool, flags: Option<u64>, text: Option<&[u16]>) -> 
     Ok(())
 }
 
-fn tap_key(code: u16, flags: u64) -> Result<(), String> {
+pub(super) fn tap_key(code: u16, flags: u64) -> Result<(), String> {
     post_key(code, true, Some(flags), None)?;
     post_key(code, false, Some(flags), None)
 }
@@ -834,33 +834,67 @@ fn insert_keys(text: &str) -> Result<(), String> {
 }
 
 /// 剪贴板原来的内容（每一项的每种类型的数据）。
-type Saved = Vec<Vec<(String, Vec<u8>)>>;
+pub(super) type Saved = Vec<Vec<(String, Vec<u8>)>>;
 
 const CONCEALED_TYPES: [&str; 2] = [
     "org.nspasteboard.TransientType",
     "org.nspasteboard.ConcealedType",
 ];
 
+fn items_of(pb: &NSPasteboard) -> Saved {
+    pb.pasteboardItems()
+        .map(|items| {
+            items
+                .iter()
+                .map(|item| {
+                    item.types()
+                        .iter()
+                        .filter_map(|t| item.dataForType(&t).map(|d| (t.to_string(), d.to_vec())))
+                        .collect()
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// 剪贴板现在的内容和 changeCount（文字翻译模拟 ⌘C 前存下，读完还原）。
+pub(super) fn snapshot_clipboard() -> Option<(Saved, isize)> {
+    on_main(Duration::from_millis(500), || {
+        let pb = NSPasteboard::generalPasteboard();
+        (items_of(&pb), pb.changeCount())
+    })
+}
+
+/// 剪贴板里的文字和 changeCount。
+pub(super) fn clipboard_text() -> Option<(Option<String>, isize)> {
+    on_main(Duration::from_millis(500), || {
+        let pb = NSPasteboard::generalPasteboard();
+        // SAFETY: NSPasteboardTypeString 是框架里的只读常量
+        let text = pb
+            .stringForType(unsafe { objc2_app_kit::NSPasteboardTypeString })
+            .map(|s| s.to_string());
+        (text, pb.changeCount())
+    })
+}
+
+/// 把文字放进剪贴板（给用户自己粘贴，不标成临时内容）。
+pub(super) fn set_clipboard_text(text: String) -> bool {
+    on_main(Duration::from_millis(500), move || {
+        let pb = NSPasteboard::generalPasteboard();
+        pb.clearContents();
+        // SAFETY: 同上
+        pb.setString_forType(&NSString::from_str(&text), unsafe {
+            objc2_app_kit::NSPasteboardTypeString
+        })
+    })
+    .unwrap_or(false)
+}
+
 /// 存下剪贴板、换成 `text`。返回 `(原来的内容, 换完后的 changeCount)`。
 fn swap_clipboard(text: String) -> Option<(Saved, isize)> {
     on_main(Duration::from_millis(500), move || {
         let pb = NSPasteboard::generalPasteboard();
-        let saved: Saved = pb
-            .pasteboardItems()
-            .map(|items| {
-                items
-                    .iter()
-                    .map(|item| {
-                        item.types()
-                            .iter()
-                            .filter_map(|t| {
-                                item.dataForType(&t).map(|d| (t.to_string(), d.to_vec()))
-                            })
-                            .collect()
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+        let saved = items_of(&pb);
         pb.clearContents();
         let ok = pb.setString_forType(
             &NSString::from_str(&text),
@@ -876,7 +910,7 @@ fn swap_clipboard(text: String) -> Option<(Saved, isize)> {
 }
 
 /// 还原剪贴板。用户在这期间自己复制过（changeCount 变了）就不动。
-fn restore_clipboard(saved: Saved, change_count: isize) {
+pub(super) fn restore_clipboard(saved: Saved, change_count: isize) {
     let _ = on_main(Duration::from_millis(500), move || {
         let pb = NSPasteboard::generalPasteboard();
         if pb.changeCount() != change_count {
@@ -900,7 +934,7 @@ fn restore_clipboard(saved: Saved, change_count: isize) {
     });
 }
 
-fn insert_paste(text: &str) -> Result<(), String> {
+pub(super) fn insert_paste(text: &str) -> Result<(), String> {
     let (saved, count) = swap_clipboard(text.to_string()).ok_or("clipboard unavailable")?;
     let r = tap_key(9, kCGEventFlagMaskCommand); // kVK_ANSI_V
                                                  // 应用处理 ⌘V 时才去读剪贴板：等一会儿再还原

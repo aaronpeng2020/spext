@@ -847,6 +847,33 @@ impl LexiconIndex {
         (out, applied)
     }
 
+    /// 这段文字里原样出现的、不含汉字的词条（产品名、英文术语），按词库的写法返回。翻译时要原样保留（M4）。
+    /// 不分大小写；英文按整词匹配（「AI」不算出现在「maintain」里）。
+    pub fn latin_terms_in(&self, text: &str) -> Vec<String> {
+        let lower = text.to_lowercase();
+        let mut out: Vec<String> = Vec::new();
+        for e in &self.entries {
+            let t = e.info.term.trim();
+            if e.han > 0 || t.chars().count() < 2 || !t.chars().any(|c| c.is_alphanumeric()) {
+                continue;
+            }
+            if out.iter().any(|o| o.eq_ignore_ascii_case(t)) {
+                continue;
+            }
+            let tl = t.to_lowercase();
+            let found = lower.match_indices(&tl).any(|(i, m)| {
+                let before = lower[..i].chars().next_back();
+                let after = lower[i + m.len()..].chars().next();
+                let edge = |c: Option<char>| c.is_none_or(|c| !c.is_ascii_alphanumeric());
+                edge(before) && edge(after)
+            });
+            if found {
+                out.push(t.to_string());
+            }
+        }
+        out
+    }
+
     /// 这句话里原样出现的词条（给使用次数 +1 用），返回词条 id（Handy 的自定义词没有 id，不返回）。
     pub fn present_terms(&self, text: &str) -> Vec<String> {
         let mut ids: Vec<String> = Vec::new();
@@ -1053,6 +1080,24 @@ mod tests {
         let idx = index(vec![term("会话", 3)], vec![]);
         assert!(idx.candidates("这个会话太长了", 5).is_empty());
         assert_eq!(idx.present_terms("这个会话太长了"), vec!["id-会话"]);
+    }
+
+    #[test]
+    fn finds_latin_terms_to_keep_when_translating() {
+        let idx = index(
+            vec![
+                term("SPEXT", 3),
+                term("Qwen3-ASR", 1),
+                term("AI", 1),
+                term("会话", 3),
+            ],
+            vec![],
+        );
+        assert_eq!(
+            idx.latin_terms_in("用 spext 跑 Qwen3-ASR 的会话，maintain"),
+            vec!["SPEXT", "Qwen3-ASR"]
+        );
+        assert_eq!(idx.latin_terms_in("AI 写的"), vec!["AI"]);
     }
 
     #[test]

@@ -946,6 +946,11 @@ impl ShortcutAction for TranscribeAction {
                                 let ah_clone = ah.clone();
                                 let paste_time = Instant::now();
                                 let post_process_failed = processed.post_process_failed;
+                                // SPEXT: a failed translation has its own notice
+                                let spext_fallback_notice =
+                                    crate::spext::translate::fallback_notice(
+                                        processed.spext_correction.as_ref(),
+                                    );
                                 let rm_for_paste = Arc::clone(&rm);
                                 // Taken before the paste thread exists, and so
                                 // before the next session can start.
@@ -993,7 +998,7 @@ impl ShortcutAction for TranscribeAction {
                                                     let notice = post_process_failed
                                                         .then(|| {
                                                             Notice::new(
-                                                                NoticeCode::PostProcessFailed,
+                                                                spext_fallback_notice,
                                                                 NoticeSource::Dictation,
                                                             )
                                                         })

@@ -42,6 +42,10 @@ pub mod mirror;
 pub mod modes;
 pub mod overlay;
 pub mod retention;
+pub mod translate;
+#[cfg(target_os = "macos")]
+pub mod translate_mac;
+pub mod translate_text;
 pub mod undo;
 
 pub use defaults::apply_new_install_defaults;

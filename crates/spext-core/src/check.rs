@@ -152,7 +152,7 @@ fn last_clause(s: &str) -> &str {
 }
 
 /// 像不像一个问句。
-fn is_question(s: &str) -> bool {
+pub(crate) fn is_question(s: &str) -> bool {
     let clause = last_clause(s).trim();
     let lower = clause.to_lowercase();
     clause.ends_with(QUESTION_TAILS)
@@ -168,7 +168,7 @@ fn still_asks(s: &str) -> bool {
         || ENGLISH_QUESTION_STARTS.iter().any(|w| lower.starts_with(w))
 }
 
-fn squeeze(s: &str) -> String {
+pub(crate) fn squeeze(s: &str) -> String {
     s.chars()
         .filter(|c| crate::text::is_content(*c))
         .collect::<String>()

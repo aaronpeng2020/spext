@@ -57,6 +57,12 @@ pub enum NoticeCode {
     OnlineAsrFailed,
     /// SPEXT: "fix last" couldn't replace the text in place; the edit is on the clipboard.
     FixLastCopied,
+    /// SPEXT: voice translation failed; the original was typed instead.
+    TranslationFailed,
+    /// SPEXT: text translation couldn't replace the selection; the translation is on the clipboard.
+    TranslateCopied,
+    /// SPEXT: text translation failed; nothing was changed.
+    TranslateFailed,
 }
 
 impl NoticeCode {
@@ -72,11 +78,14 @@ impl NoticeCode {
             | Self::ModelLoadFailed
             | Self::NoModelSelected
             | Self::FileTranscriptionFailed
-            | Self::OnlineAsrFailed => NoticeLevel::Error,
+            | Self::OnlineAsrFailed
+            | Self::TranslateFailed => NoticeLevel::Error,
             Self::PostProcessFailed
             | Self::FilePostProcessFailed
             | Self::OnlineAsrFallback
-            | Self::FixLastCopied => NoticeLevel::Warning,
+            | Self::FixLastCopied
+            | Self::TranslationFailed
+            | Self::TranslateCopied => NoticeLevel::Warning,
         }
     }
 
@@ -100,6 +109,9 @@ impl NoticeCode {
                 crate::spext::asr::tray_title(self, strings)
             }
             Self::FixLastCopied => crate::spext::fix::tray_title(strings),
+            Self::TranslationFailed | Self::TranslateCopied | Self::TranslateFailed => {
+                crate::spext::translate_text::tray_title(self, strings)
+            }
         }
     }
 }
