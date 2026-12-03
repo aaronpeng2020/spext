@@ -36,6 +36,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 const WM_REINSTALL: u32 = WM_APP + 0x51;
 /// 测试用：卸掉钩子但不告诉任何人（模拟系统静默摘掉）。
 const WM_DROP_SILENTLY: u32 = WM_APP + 0x52;
+/// 吞了一个按着 Alt 的键（Alt+→ 按词接受）：在钩子线程上补发遮罩键（见 `writer::mask_alt`）。
+const WM_MASK_ALT: u32 = WM_APP + 0x53;
 /// 钩子 1 秒以上没见到系统已经收到的输入，就认为它被摘掉了。
 const STALE_MS: u32 = 1000;
 
@@ -115,7 +117,17 @@ fn on_key(st: &mut State, msg: u32, k: &KBDLLHOOKSTRUCT) -> bool {
                 },
                 synthetic: false,
             };
-            st.sink.key_down(&ev)
+            let swallow = st.sink.key_down(&ev);
+            if swallow && m.alt {
+                // 被吞的键系统看不到：用户松开 Alt 时系统以为是单独敲了一下 Alt，会激活菜单栏（CI 上记事本
+                // 因此吃掉了写进去的第一个字）。回调里不做注入，发消息给本线程，回调返回后马上补一个遮罩键；
+                // 真人按住 Alt 的时间远比这长。
+                unsafe {
+                    let _ =
+                        PostThreadMessageW(GetCurrentThreadId(), WM_MASK_ALT, WPARAM(0), LPARAM(0));
+                }
+            }
+            swallow
         }
         WM_KEYUP | WM_SYSKEYUP => {
             st.down[idx] = false;
@@ -273,6 +285,7 @@ fn thread_main(
                     }
                 }
             }),
+            WM_MASK_ALT => crate::writer::mask_alt(),
             WM_DROP_SILENTLY => STATE.with(|s| {
                 if let Some(st) = s.borrow_mut().as_mut() {
                     unhook(st);

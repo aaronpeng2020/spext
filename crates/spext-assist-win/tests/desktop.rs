@@ -316,11 +316,17 @@ fn alt_right_accepts_one_word_without_opening_the_menu() {
         "ghost did not show: {}",
         rig.explain()
     );
-    testkit::chord(VK_MENU, VK_RIGHT);
+    // 像真人一样按住 Alt 一小会儿再松开（一整批同时发出去时，Alt 抬起排在我们补的遮罩键前面，真人做不到这么快）
+    testkit::chord_hold(VK_MENU, VK_RIGHT, 80);
     assert!(
         rig.wait_text("Good morning", 3_000),
         "word accept failed: {}",
         rig.explain()
+    );
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert!(
+        !testkit::modifier_down(VK_MENU),
+        "Alt is stuck down after accepting a word"
     );
     // 剩下的词接着显示
     assert!(
