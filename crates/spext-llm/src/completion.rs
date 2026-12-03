@@ -9,7 +9,7 @@
 //! 只用标准库和 serde_json，只连 `127.0.0.1`。
 
 use serde_json::Value;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -169,16 +169,22 @@ pub fn complete(
     let started = Instant::now();
     let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     let mut stream = TcpStream::connect_timeout(&addr, timeout).map_err(Error::Io)?;
-    stream.set_read_timeout(Some(timeout)).map_err(Error::Io)?;
+    // 读的时候每隔一小段醒一次看有没有被取消（Windows 上从别的线程 shutdown 打断不了阻塞的 read）
+    stream.set_read_timeout(Some(POLL)).map_err(Error::Io)?;
     stream.set_write_timeout(Some(timeout)).map_err(Error::Io)?;
     let _ = stream.set_nodelay(true);
     cancel.attach(&stream)?;
+    let polled = Polled {
+        stream: stream.try_clone().map_err(Error::Io)?,
+        cancel: cancel.clone(),
+        idle: timeout,
+    };
     let result = run(
         &mut stream,
         port,
         api_key,
         req,
-        cancel,
+        polled,
         started,
         &mut keep_going,
     );
@@ -195,21 +201,22 @@ fn run(
     port: u16,
     api_key: &str,
     req: &Request,
-    cancel: &Cancel,
+    polled: Polled,
     started: Instant,
     keep_going: &mut impl FnMut(&str) -> bool,
 ) -> Result<Output, Error> {
     let body = req.body();
-    let head = format!(
+    // 请求头和请求体一次写出
+    let msg = format!(
         "POST /completion HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\
          Authorization: Bearer {api_key}\r\nContent-Type: application/json\r\n\
-         Accept: text/event-stream\r\nContent-Length: {}\r\n\r\n",
+         Accept: text/event-stream\r\nContent-Length: {}\r\n\r\n{body}",
         body.len()
     );
-    stream.write_all(head.as_bytes()).map_err(Error::Io)?;
-    stream.write_all(body.as_bytes()).map_err(Error::Io)?;
+    stream.write_all(msg.as_bytes()).map_err(Error::Io)?;
 
-    let mut reader = BufReader::new(stream.try_clone().map_err(Error::Io)?);
+    let cancel = polled.cancel.clone();
+    let mut reader = BufReader::new(polled);
     let mut line = String::new();
     reader.read_line(&mut line).map_err(Error::Io)?;
     let status: u16 = line
@@ -313,6 +320,46 @@ fn parse_timings(v: &Value) -> Timings {
 }
 
 /// HTTP 正文：分块（chunked）或者读到连接关闭。
+/// 读的时候多久醒一次看有没有被取消。
+const POLL: Duration = Duration::from_millis(20);
+
+/// 可取消的读：socket 的读超时设成 [`POLL`]，超时了就看一眼取消标记，没取消就接着读；
+/// 连续 `idle` 没有数据才算超时。
+struct Polled {
+    stream: TcpStream,
+    cancel: Cancel,
+    idle: Duration,
+}
+
+impl Read for Polled {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let since = Instant::now();
+        loop {
+            match self.stream.read(buf) {
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    ) =>
+                {
+                    if self.cancel.is_cancelled() {
+                        // 不能用 Interrupted：BufReader::read_line 遇到它会自动重试
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::ConnectionAborted,
+                            "cancelled",
+                        ));
+                    }
+                    if since.elapsed() >= self.idle {
+                        return Err(e);
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                r => return r,
+            }
+        }
+    }
+}
+
 struct Body<R: BufRead> {
     reader: R,
     chunked: bool,
@@ -374,7 +421,6 @@ impl<R: BufRead> Body<R> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Read;
     use std::net::TcpListener;
 
     fn sse(events: &[&str]) -> String {
@@ -387,15 +433,46 @@ mod tests {
         format!("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n{body}")
     }
 
+    /// 读完整个请求（请求头 + Content-Length 那么长的请求体）。
+    fn read_request(s: &mut TcpStream) -> String {
+        let mut got = Vec::new();
+        let mut buf = [0u8; 4096];
+        loop {
+            let n = s.read(&mut buf).unwrap_or(0);
+            if n == 0 {
+                break;
+            }
+            got.extend_from_slice(&buf[..n]);
+            let text = String::from_utf8_lossy(&got);
+            if let Some(end) = text.find("\r\n\r\n") {
+                let len = text[..end]
+                    .lines()
+                    .find_map(|l| {
+                        l.to_ascii_lowercase()
+                            .strip_prefix("content-length:")
+                            .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                    })
+                    .unwrap_or(0);
+                if got.len() >= end + 4 + len {
+                    break;
+                }
+            }
+        }
+        String::from_utf8_lossy(&got).into_owned()
+    }
+
     fn serve(response: String) -> (u16, std::thread::JoinHandle<String>) {
         let l = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let port = l.local_addr().unwrap().port();
         let h = std::thread::spawn(move || {
             let (mut s, _) = l.accept().unwrap();
-            let mut buf = vec![0u8; 8192];
-            let n = s.read(&mut buf).unwrap();
+            let req = read_request(&mut s);
             let _ = s.write_all(response.as_bytes());
-            String::from_utf8_lossy(&buf[..n]).into_owned()
+            // 写完半关闭，再把对方剩下的读完：直接关掉时 Windows 会发 RST，客户端读不到已经发出的数据
+            let _ = s.shutdown(Shutdown::Write);
+            let mut rest = Vec::new();
+            let _ = s.read_to_end(&mut rest);
+            req
         });
         (port, h)
     }
