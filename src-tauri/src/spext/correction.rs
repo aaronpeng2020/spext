@@ -551,7 +551,6 @@ mod tests {
     #[ignore]
     fn e2e_local_llm_smoke() {
         use super::super::local_llm as local;
-        use spext_core::rules::{self, RuleOptions};
         let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
         let server = env("SPEXT_LLAMA_SERVER").expect("SPEXT_LLAMA_SERVER");
         let tiny = env("SPEXT_LLM_TEST_MODEL").expect("SPEXT_LLM_TEST_MODEL");
@@ -569,6 +568,17 @@ mod tests {
         .unwrap();
         local::accept_any_model_size_for_tests();
         local::install_for_eval(server.into(), dir.path().into(), false);
+        // 测试失败（panic）时也要停掉 llama-server，不然它会留在机器上（应用里由守护进程兜底）
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(smoke_steps));
+        local::stop_for_eval();
+        if let Err(e) = result {
+            std::panic::resume_unwind(e);
+        }
+    }
+
+    fn smoke_steps() {
+        use super::super::local_llm as local;
+        use spext_core::rules::{self, RuleOptions};
 
         let mut s = ready_settings();
         local::ensure_provider(&mut s);
@@ -741,12 +751,18 @@ mod tests {
         };
         // 冷启动：服务没在跑，第一句要先启动 llama-server、加载模型
         super::super::local_llm::stop_for_eval();
-        one("__cold__", "你好");
-        for line in cases.lines().filter(|l| !l.trim().is_empty()) {
-            let c: serde_json::Value = serde_json::from_str(line).unwrap();
-            one(c["id"].as_str().unwrap(), c["input"].as_str().unwrap());
-        }
+        // 出错（panic）时也要停掉 llama-server
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            one("__cold__", "你好");
+            for line in cases.lines().filter(|l| !l.trim().is_empty()) {
+                let c: serde_json::Value = serde_json::from_str(line).unwrap();
+                one(c["id"].as_str().unwrap(), c["input"].as_str().unwrap());
+            }
+        }));
         super::super::local_llm::stop_for_eval();
+        if let Err(e) = result {
+            std::panic::resume_unwind(e);
+        }
     }
 
     #[test]

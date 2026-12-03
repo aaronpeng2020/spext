@@ -72,10 +72,11 @@ jobs:
           Add-Content $env:GITHUB_ENV "CMAKE_PREFIX_PATH=$combined"
 
       # 随应用分发的 llama-server（工作包 7）：从源码编译，产物放 src-tauri/resources/spext-llm/。
-      # 按编译脚本缓存，脚本（llama.cpp 版本、编译参数）不变就不重新编译
-      - name: Cache llama-server
+      # 按编译脚本缓存，脚本（llama.cpp 版本、编译参数）不变就不重新编译（Windows 编一次 13 分钟）。
+      # 编完立刻存缓存，后面的步骤失败也不用重编
+      - name: Restore llama-server
         id: llama-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: src-tauri/resources/spext-llm
           key: llama-server-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/spext-llm/build-llama-server.*') }}
@@ -88,6 +89,13 @@ jobs:
         if: runner.os == 'Windows' && steps.llama-cache.outputs.cache-hit != 'true'
         shell: pwsh
         run: ./crates/spext-llm/build-llama-server.ps1
+
+      - name: Save llama-server
+        if: steps.llama-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: src-tauri/resources/spext-llm
+          key: ${{ steps.llama-cache.outputs.cache-primary-key }}
 
       - name: Show llama-server
         shell: bash
@@ -102,7 +110,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/spext-llm"
           curl -sSfL -o "$RUNNER_TEMP/spext-llm/stories260K.gguf" \
             https://huggingface.co/ggml-org/models/resolve/main/tinyllamas/stories260K.gguf
-          echo "270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d  $RUNNER_TEMP/spext-llm/stories260K.gguf" | shasum -a 256 -c -
+          sum=$(command -v sha256sum >/dev/null && echo sha256sum || echo "shasum -a 256")
+          echo "270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d  $RUNNER_TEMP/spext-llm/stories260K.gguf" | $sum -c -
           exe=llama-server; [ "$RUNNER_OS" = Windows ] && exe=llama-server.exe
           echo "SPEXT_LLAMA_SERVER=$GITHUB_WORKSPACE/src-tauri/resources/spext-llm/$exe" >> "$GITHUB_ENV"
           echo "SPEXT_LLM_TEST_MODEL=$RUNNER_TEMP/spext-llm/stories260K.gguf" >> "$GITHUB_ENV"
