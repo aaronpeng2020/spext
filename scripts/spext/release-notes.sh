@@ -29,7 +29,9 @@ notes=$(awk -v v="$version" '
   $0 ~ "^## \\[" v "\\]" { on = 1; next }
   on && /^## / { exit }
   on { print }
-' "$ROOT/CHANGELOG.md")
+' "$ROOT/CHANGELOG.md" |
+  # 发布说明不在仓库里渲染，CHANGELOG 的相对链接（docs/...、README.md）换成 GitHub 上的绝对地址
+  sed -E 's#\]\((docs/|[A-Z_]+\.md)#](https://github.com/aaronpeng2020/spext/blob/main/\1#g')
 if [[ -n ${notes//[[:space:]]/} ]]; then
   echo "$notes"
 else
@@ -75,7 +77,7 @@ if [[ -n $mac_unsigned ]]; then
 2. 打开「系统设置 → 隐私与安全性」，往下找到「已阻止打开 SPEXT」，点「仍要打开」，输入密码。
 3. 之后就能正常打开。也可以在终端里执行 `xattr -dr com.apple.quarantine /Applications/SPEXT.app`。
 
-未签名的版本每次更新后，系统可能要你重新授权麦克风、辅助功能，钥匙串里的 API Key 和同步密钥也可能要再允许一次访问（见 [常见问题](https://github.com/aaronpeng2020/spext/blob/main/docs/user-guide.md#常见问题)）。
+未签名的版本每次更新后，系统可能要你重新授权麦克风、辅助功能，钥匙串里的 API Key 和同步密钥也可能要再允许一次访问（见 [常见问题](https://github.com/aaronpeng2020/spext/blob/main/docs/user-guide.md#6-常见问题)）。
 
 EOF
 fi
