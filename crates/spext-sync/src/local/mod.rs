@@ -15,7 +15,7 @@ pub mod history;
 pub mod lexicon;
 
 use crate::hlc;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 use serde_json::Value;
 use std::path::Path;
 
@@ -346,7 +346,7 @@ pub fn uninstall(conn: &Connection) -> Result<()> {
     if !installed {
         return Ok(());
     }
-    let tx = conn.unchecked_transaction()?;
+    let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
     for name in sync_triggers(&tx)? {
         tx.execute_batch(&format!("DROP TRIGGER IF EXISTS \"{name}\";"))?;
     }
@@ -443,7 +443,9 @@ impl LocalDb {
         // 停止同步时触发器被删掉了（[`uninstall`]），再开时先建回来
         install(&self.conn, self.adapter.as_ref())?;
         let changed = self.space()? != space;
-        let tx = self.conn.transaction()?;
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
         Self::enroll_in(&tx, self.adapter.as_ref(), changed, now_ms, mode)?;
         tx.execute(
             "UPDATE spext_sync_ctl SET enabled = 1, space = ?1 WHERE id = 1",
@@ -456,7 +458,9 @@ impl LocalDb {
     /// 如果按 `mode` 对准 `space`，会有多少条要推送（只算，不改库：在事务里做一遍再回滚）。
     pub fn enroll_preview(&mut self, space: &str, now_ms: i64, mode: Enroll) -> Result<u64> {
         let changed = self.space()? != space;
-        let tx = self.conn.transaction()?;
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
         Self::enroll_in(&tx, self.adapter.as_ref(), changed, now_ms, mode)?;
         let n: i64 = tx.query_row("SELECT COUNT(*) FROM spext_sync_dirty", [], |r| r.get(0))?;
         tx.rollback()?;
@@ -642,8 +646,10 @@ impl LocalDb {
     }
 
     /// 在一个事务里做一批本地写（推送成功后批量记版本用；逐条自动提交时每条都要落盘一次）。
+    /// 写事务一律 `BEGIN IMMEDIATE`：先读后写的延迟事务在别的连接（应用自己、iOS 上的另一个进程）
+    /// 中间提交过时会直接 `SQLITE_BUSY`，不走 busy timeout。
     pub fn in_tx<T>(&self, f: impl FnOnce(&Self) -> Result<T>) -> Result<T> {
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
         let r = f(self)?;
         tx.commit()?;
         Ok(r)

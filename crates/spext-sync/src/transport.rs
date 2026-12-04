@@ -6,6 +6,7 @@ use base64::Engine as _;
 use serde::de::DeserializeOwned;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+#[cfg(feature = "ureq")]
 use std::time::Duration;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,15 +105,17 @@ pub fn check_server(url: &str, allow_insecure_http: bool) -> Result<ServerUrl, S
     })
 }
 
+#[cfg(feature = "ureq")]
 /// 用 ureq 发请求。只走 HTTPS（回环地址和显式打开的「不安全」开关例外），不跟重定向。
 pub struct UreqClient {
     agent: ureq::Agent,
     allow_insecure_http: bool,
 }
 
-/// 一次请求最多读多少字节的响应。
-const MAX_RESPONSE: u64 = 64 * 1024 * 1024;
+/// 一次请求最多读多少字节的响应（别的 [`RawClient`] 实现也照这个上限）。
+pub const MAX_RESPONSE: u64 = 64 * 1024 * 1024;
 
+#[cfg(feature = "ureq")]
 impl UreqClient {
     pub fn new(timeout: Duration) -> Self {
         let agent: ureq::Agent = ureq::Agent::config_builder()
@@ -136,12 +139,14 @@ impl UreqClient {
     }
 }
 
+#[cfg(feature = "ureq")]
 impl Default for UreqClient {
     fn default() -> Self {
         Self::new(Duration::from_secs(60))
     }
 }
 
+#[cfg(feature = "ureq")]
 impl RawClient for UreqClient {
     fn send(&self, base: &str, req: &RawRequest) -> Result<RawResponse, String> {
         let base = base.trim_end_matches('/');
@@ -425,7 +430,9 @@ impl Api {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "ureq")]
     use std::io::{Read, Write};
+    #[cfg(feature = "ureq")]
     use std::net::TcpListener;
 
     #[test]
@@ -489,6 +496,7 @@ mod tests {
         assert!(!st(302, "http_302").is_transient());
     }
 
+    #[cfg(feature = "ureq")]
     #[test]
     fn ureq_client_refuses_plain_http_to_other_hosts_without_connecting() {
         let c = UreqClient::new(Duration::from_secs(2));
@@ -504,6 +512,7 @@ mod tests {
     }
 
     /// 起一个只回一次固定响应的本机 HTTP 服务（127.0.0.1、随机端口），返回地址和「有没有人连过」。
+    #[cfg(feature = "ureq")]
     fn one_shot(response: &'static str) -> (String, std::thread::JoinHandle<bool>) {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         l.set_nonblocking(true).unwrap();
@@ -526,6 +535,7 @@ mod tests {
         (addr, h)
     }
 
+    #[cfg(feature = "ureq")]
     #[test]
     fn ureq_client_does_not_follow_redirects() {
         let (target, target_hit) = one_shot("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}");

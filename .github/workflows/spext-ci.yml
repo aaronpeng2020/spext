@@ -1,7 +1,8 @@
 # SPEXT 自己的检查：macOS 和 Windows 上的前端类型检查、lint、cargo check 和 Rust 测试
 # （桌面端 src-tauri、共享核心库 crates/spext-core、本机 LLM 进程管理 crates/spext-llm、
 # 多端同步 crates/spext-sync 和参考服务端 server/、Workers 版服务端 server/workers/），
-# 以及本机内置 LLM 的冒烟测试：从源码编译随应用分发的 llama-server，用很小的模型在 CPU 上跑通。
+# 以及本机内置 LLM 的冒烟测试：从源码编译随应用分发的 llama-server，用很小的模型在 CPU 上跑通；
+# iOS 的核心包（ios-core：Rust 绑定、两个 XCFramework、模拟器里的 Swift 测试、真机切片的链接检查）。
 # 不需要任何密钥，不签名、不打包、不发布。
 # 上游的 Linux 检查（test.yml、code-quality.yml、playwright.yml）原样保留。
 name: SPEXT CI
@@ -202,12 +203,70 @@ jobs:
         run: |
           cargo test --locked
           cargo clippy --locked --all-targets -- -D warnings
+          # iOS 用的构建（不带 ureq，HTTP 由 Swift 的 URLSession 发）
+          cargo test --locked --no-default-features
+          cargo clippy --locked --all-targets --no-default-features -- -D warnings
 
       - name: server tests and clippy
         working-directory: server
         run: |
           cargo test --locked
           cargo clippy --locked --all-targets -- -D warnings
+
+  # iOS 的核心包（M6 工作包 1，docs/m6.md）：crates/spext-ffi 的 Rust 测试（含多进程同时写、和桌面端的库经参考服务端互相同步），
+  # 编 SpextCoreFFI.xcframework（UniFFI）和 CTranscribe.xcframework（transcribe.cpp），在模拟器里跑 Swift 测试
+  # （模型测试没有模型时自己跳过），最后把真机切片链接进一个最小的应用 + 键盘扩展（不签名、不安装）。
+  ios-core:
+    name: ios-core (macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios, aarch64-apple-ios-sim
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            ./crates/spext-ffi -> target
+            ./server -> target
+          key: spext-ios
+
+      - name: Xcode and simulator runtimes
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+          cmake --version | head -1
+
+      - name: spext-ffi tests and clippy
+        working-directory: crates/spext-ffi
+        run: |
+          cargo test --locked
+          cargo clippy --locked --all-targets -- -D warnings
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/spext-ios/transcribe.cpp
+          key: transcribe-cpp-${{ hashFiles('ios/scripts/build-asr.sh') }}
+
+      - name: Build SpextCoreFFI.xcframework
+        run: bash ios/scripts/build-core.sh
+
+      - name: Build CTranscribe.xcframework
+        run: bash ios/scripts/build-asr.sh
+
+      - name: Swift tests in the simulator
+        env:
+          SPEXT_SKIP_BUILD: "1"
+          SPEXT_SIM_DELETE: "1"
+        run: bash ios/scripts/test-core.sh
+
+      - name: Link the device slices into an app and a keyboard extension
+        run: |
+          brew install xcodegen
+          bash ios/scripts/link-check.sh
 
   # 同步服务端的 Cloudflare Workers + D1 版（server/workers/）：类型检查、lint、格式、Worker 自己的测试
   # （vitest，跑在本地的 Workers 运行时里），再用 wrangler dev 的本地模式起 Worker（只听 127.0.0.1，D1 是本地 SQLite），

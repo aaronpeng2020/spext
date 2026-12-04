@@ -1,0 +1,47 @@
+[package]
+name = "spext-ffi"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "SPEXT 的 iOS 绑定（UniFFI）：把 spext-core、spext-sync 导出成 Swift（不依赖 Tauri；构建见 ios/scripts/build-core.sh）"
+publish = false
+
+[lib]
+name = "spext_ffi"
+# 测试和别的 crate 用 rlib；iOS 的动态库由构建脚本用 `cargo rustc --crate-type cdylib` 单独编，
+# 免得每次都多编一份用不上的静态库 / 动态库。
+crate-type = ["lib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+# 只有生成 Swift 绑定时要（构建脚本在本机编它）
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+spext-core = { path = "../spext-core" }
+# 关掉 ureq：iOS 的 HTTP 交给 Swift 的 URLSession（见 docs/m6.md「同步」）
+spext-sync = { path = "../spext-sync", default-features = false }
+# UniFFI（MPL-2.0）：生成 Swift 绑定
+uniffi = "0.33"
+# 和 spext-core、spext-sync 同一个版本的 SQLite
+rusqlite = { version = "0.37", features = ["bundled"] }
+uuid = { version = "1", features = ["v7"] }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
+# 测试里代替 Swift 的 URLSession 发 HTTP（只在测试里）
+ureq = "3"
+
+[profile.release]
+# 体积优先但不牺牲太多速度（词库索引、检索要在键盘里跑）
+opt-level = "s"
+lto = true
+codegen-units = 1
+# 保留 unwind：UniFFI 把 panic 变成 Swift 的错误，abort 会直接结束键盘进程
+panic = "unwind"
+strip = "symbols"

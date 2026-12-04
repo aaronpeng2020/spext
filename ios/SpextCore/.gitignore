@@ -1,0 +1,5 @@
+# 构建产物（ios/scripts/build-core.sh、build-asr.sh 生成），不入库
+/Frameworks/
+/Sources/SpextCore/Generated/
+/.build/
+/.swiftpm/

@@ -21,9 +21,17 @@ sha2 = "0.10"
 subtle = "2"
 getrandom = "0.2"
 base64 = "0.22"
-# HTTP：应用里 hf-hub 已经带了 ureq 3（默认特性），不增加体积
-ureq = "3"
+# HTTP：应用里 hf-hub 已经带了 ureq 3（默认特性），不增加体积。
+# 可选：iOS（crates/spext-ffi）把传输交给 Swift 的 URLSession，关掉它就不编 rustls / ring / webpki-roots
+ureq = { version = "3", optional = true }
+
+[features]
+default = ["ureq"]
 
 [dev-dependencies]
 spext-core = { path = "../spext-core" }
 tempfile = "3"
+
+[[test]]
+name = "conformance"
+required-features = ["ureq"]

@@ -1,0 +1,13 @@
+diff --git a/src/arch/qwen3_asr/model.cpp b/src/arch/qwen3_asr/model.cpp
+index db14e80..7531c49 100644
+--- a/src/arch/qwen3_asr/model.cpp
++++ b/src/arch/qwen3_asr/model.cpp
+@@ -308,7 +308,7 @@ transcribe_status init_context(transcribe_model *                model,
+             kv_type = GGML_TYPE_F32;
+         }
+         if (!transcribe::causal_lm::kv_init(cc->kv_cache, cm->plan.primary,
+-                                            /*n_ctx=*/2048, cm->hparams.dec_n_kv_heads, cm->hparams.dec_head_dim,
++                                            /*n_ctx=*/std::min(2048, qwen3_context_ceiling(cc->n_ctx, cm->hparams)), cm->hparams.dec_n_kv_heads, cm->hparams.dec_head_dim,
+                                             cm->hparams.dec_n_layers, kv_type)) {
+             transcribe::log_msg(TRANSCRIBE_LOG_LEVEL_ERROR,
+                                 "qwen3_asr init_context: KV cache allocation failed "

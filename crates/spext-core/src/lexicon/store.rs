@@ -6,7 +6,7 @@
 use super::{
     clean_term, match_key, now_ms, pinyin, PairInfo, PairSource, Snapshot, Source, TermInfo,
 };
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 use serde::Serialize;
 use std::path::Path;
 
@@ -236,7 +236,13 @@ impl Store {
         for (i, sql) in MIGRATIONS.iter().enumerate() {
             let v = i as i64 + 1;
             if version < v {
-                conn.execute_batch(&format!("BEGIN; {sql}; PRAGMA user_version = {v}; COMMIT;"))?;
+                // 先拿写锁再核对一次版本：iOS 上主应用和键盘两个进程可能同时第一次打开同一个库（docs/m6.md）
+                let tx = Transaction::new_unchecked(&conn, TransactionBehavior::Immediate)?;
+                let now: i64 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+                if now < v {
+                    tx.execute_batch(&format!("{sql}; PRAGMA user_version = {v};"))?;
+                }
+                tx.commit()?;
             }
         }
         let mut store = Store {
@@ -256,6 +262,14 @@ impl Store {
 
     pub fn device_id(&self) -> &str {
         &self.device
+    }
+
+    /// SQLite 的 `PRAGMA data_version`：别的连接（别的进程）提交过改动就会变，自己的改动不变。
+    /// iOS 的主应用和键盘共用一个库，键盘据此判断词库索引要不要重建（docs/m6.md）。
+    pub fn data_version(&self) -> Result<i64> {
+        Ok(self
+            .conn
+            .query_row("PRAGMA data_version", [], |r| r.get(0))?)
     }
 
     pub fn meta(&self, key: &str) -> Result<Option<String>> {
@@ -707,8 +721,10 @@ impl Store {
     }
 
     /// 一组写操作放进一个事务（学习一条修改要改好几张表）。
+    /// 在一个事务里做 `f`。事务一开始就拿写锁（`BEGIN IMMEDIATE`）：`f` 往往先读后写，延迟事务在读完、
+    /// 要写时如果别的连接（同步引擎、iOS 上的另一个进程）已经提交过，SQLite 会直接报 `SQLITE_BUSY` 而不等待。
     pub fn transaction<T>(&self, f: impl FnOnce(&Self) -> Result<T>) -> Result<T> {
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
         let out = f(self)?;
         tx.commit()?;
         Ok(out)
