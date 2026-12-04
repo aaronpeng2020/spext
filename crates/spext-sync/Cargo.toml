@@ -1,0 +1,29 @@
+[package]
+name = "spext-sync"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "SPEXT 的多端同步：同步密钥、端到端加密、协议、HTTP 客户端、本地库的变更采集和合并（不依赖 Tauri，iOS 以后通过 UniFFI 用同一份）"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+log = "0.4"
+# 和 spext-core、Handy 同一个版本的 SQLite
+rusqlite = { version = "0.37", features = ["bundled"] }
+uuid = { version = "1", features = ["v7"] }
+# 加密（RustCrypto，MIT / Apache-2.0）
+chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
+hkdf = "0.12"
+hmac = "0.12"
+sha2 = "0.10"
+subtle = "2"
+getrandom = "0.2"
+base64 = "0.22"
+# HTTP：应用里 hf-hub 已经带了 ureq 3（默认特性），不增加体积
+ureq = "3"
+
+[dev-dependencies]
+spext-core = { path = "../spext-core" }
+tempfile = "3"

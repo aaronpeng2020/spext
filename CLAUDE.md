@@ -44,9 +44,14 @@ crates/spext-core/    SPEXT 的共享核心库（纯 Rust，不依赖 Tauri）�
 crates/spext-assist-win/  联想补全的 Windows 实现（M3 工作包 3，实验性；不依赖 Tauri，非 Windows 编译成空的）：UIA 读输入框
                       （专用 MTA 线程、带超时）、分层窗口灰字、低级键盘 / 鼠标钩子（被系统摘掉时自己重装）、SendInput 写入；文字翻译的选区读写（selection.rs）；
                       tests/desktop.rs、tests/translate_desktop.rs 是在真实桌面上跑的测试，examples/ 里是 runner 实验和兼容表探测
+crates/spext-sync/    多端同步（不依赖 Tauri，iOS 以后通过 UniFFI 用）：同步密钥和配对链接（key.rs）、逐条加密（crypto.rs）、HLC、
+                      线上格式（protocol.rs）、HTTP（transport.rs，ureq）、本地库接入（local/：触发器记改动、同步元数据表、合并；
+                      history.rs、lexicon.rs 两个适配器）、模式和提示词这类整份 JSON（docs.rs）、同步引擎（engine.rs）、
+                      应用要调的钩子（hooks.rs）、协议一致性检查（conformance.rs）；协议全文在 docs/sync-protocol.md
 crates/spext-llm/     本机内置 LLM（不依赖 Tauri）：模型目录（校正模型、续写模型）、按硬件推荐、启动和守护 llama-server、
                       按需启动的进程（managed.rs）、流式可取消的 /completion 客户端（completion.rs）；编译 llama-server 的脚本
-docs/                 SPEXT 的文档（PLAN.md、phase0/、m1.md、m2.md、m3.md、m4.md、upstream.md）
+server/               同步的参考服务端 spext-sync-server（Rust + hyper + SQLite，只存密文；Dockerfile、README.md 是部署说明）
+docs/                 SPEXT 的文档（PLAN.md、phase0/、m1.md ～ m5.md、sync-protocol.md、upstream.md）
 eval/                 SPEXT 的评测脚本（音频和模型不入库）；eval/correction/ 是 LLM 校正的文本测试集（含同音词用例、模拟词库、
                       学习闭环的训练句 learning_cases.jsonl）；
                       eval/hotword_score.py 是热词实验的算分；eval/autocomplete/ 是联想补全的评测（阶段 0 + --backend app）；
@@ -54,7 +59,7 @@ eval/                 SPEXT 的评测脚本（音频和模型不入库）；eval
 prototypes/           SPEXT 阶段 0 的原型
 ```
 
-以后的 `ios/`、`server/` 也都是上游没有的新目录。
+`server/` 和以后的 `ios/` 也都是上游没有的新目录。
 
 ## 构建和测试
 
@@ -101,6 +106,12 @@ cd crates/spext-assist-win && cargo test --test desktop -- --ignored --test-thre
 cd crates/spext-assist-win && cargo test --test translate_desktop -- --ignored --test-threads=1
                                  # 文字翻译在记事本里的流程（只在 Windows，固定的假译文，CI 里跑）
 cd crates/spext-assist-win && cargo run --example compat   # 兼容表（Windows；记事本、WinForms、WPF、Edge、Chrome）
+cd crates/spext-sync && cargo test   # 同步：密钥、加密、合并规则
+cd server && cargo test          # 同步服务端：防护、一致性、端到端（起真的服务端进程，只听 127.0.0.1）、随机化、小规模
+cd server && SPEXT_SYNC_RANDOM_SEEDS=300 SPEXT_SYNC_RANDOM_STEPS=400 cargo test --release --test random   # 随机化多跑
+cd server && cargo test --release --test scale -- --ignored --nocapture   # 5 万条历史的首次同步耗时、流量、服务端库大小
+cd crates/spext-sync && SPEXT_SYNC_TEST_SERVER=http://127.0.0.1:8787 cargo test --test conformance   # 对任何服务端跑协议一致性检查
+cd server && cargo run --release -- --listen 127.0.0.1:8787 --db /tmp/s.db   # 本机起参考服务端（部署见 server/README.md）
 cd src-tauri && cargo clippy     # Rust lint
 ```
 
