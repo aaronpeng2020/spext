@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 托盘：录音中。实心圆里挖出图形。 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <mask id="m">
+      <rect width="64" height="64" fill="#fff"/>
+      <g fill="#000" transform="translate(32 32) scale(0.62) translate(-32.5 -32)"><rect x="7" y="22" width="7" height="20" rx="3.5"/><rect x="19" y="14" width="7" height="36" rx="3.5"/><rect x="31" y="19" width="7" height="26" rx="3.5"/><rect x="47.5" y="10" width="5" height="44" rx="2.5"/><rect x="42" y="10" width="16" height="5" rx="2.5"/><rect x="42" y="49" width="16" height="5" rx="2.5"/></g>
+    </mask>
+  </defs>
+  <circle cx="32" cy="32" r="31" fill="#000000" mask="url(#m)"/>
+</svg>

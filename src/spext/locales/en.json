@@ -5,6 +5,13 @@
       "description": "SPEXT's desktop app is built on Handy",
       "details": "SPEXT is a fork of Handy by CJ Pais and contributors (MIT License). It is not an official Handy release and is not affiliated with or endorsed by the Handy project.",
       "button": "View Handy"
+    },
+    "thirdParty": {
+      "title": "Third-party licenses",
+      "description": "Licenses of the open-source projects, components and models SPEXT uses",
+      "show": "View",
+      "hide": "Hide",
+      "online": "View on GitHub"
     }
   },
   "modelMirror": {
@@ -135,7 +142,7 @@
       "baseUrl": "Base URL",
       "baseUrlDescription": "/audio/transcriptions is appended.",
       "apiKey": "API key",
-      "apiKeyDescription": "Stored in the settings file on this computer, like LLM provider keys. Leave empty if your service needs none.",
+      "apiKeyDescription": "Stored in the system keychain (Credential Manager on Windows), like LLM provider keys. Leave empty if your service needs none.",
       "model": "Model",
       "language": "Language",
       "languageOptions": {
@@ -890,6 +897,12 @@
       "server_rewound": "Automatic sync stopped so nothing is lost. Stop sync and join again; this device's data will be uploaded again.",
       "bad_response": "Check that the address points to a SPEXT sync server.",
       "key_unavailable": "Click Retry and allow access in the system prompt. If that fails, restore with the sync code from \"Add a device\" on another device."
+    }
+  },
+  "secrets": {
+    "notice": {
+      "unavailableTitle": "API keys unavailable",
+      "unavailable": "SPEXT keeps API keys in the system keychain and couldn't read them this time (access may have been denied, or the system wants you to allow it again after an update). Features that need an API key (cloud LLM correction and translation, online recognition) won't work for now; your keys are not lost. To fix it, restart SPEXT and choose \"Always Allow\" when asked, or enter the API key again in Settings."
     }
   }
 }

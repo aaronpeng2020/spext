@@ -5,6 +5,13 @@
       "description": "SPEXT 桌面端基于 Handy 构建",
       "details": "SPEXT Fork 自 CJ Pais 和贡献者开发的 Handy（MIT 许可）。SPEXT 不是 Handy 的官方版本，与 Handy 项目没有隶属或背书关系。",
       "button": "查看 Handy"
+    },
+    "thirdParty": {
+      "title": "第三方许可证",
+      "description": "SPEXT 用到的开源项目、组件和模型的许可证",
+      "show": "查看",
+      "hide": "收起",
+      "online": "在 GitHub 上查看"
     }
   },
   "modelMirror": {
@@ -135,7 +142,7 @@
       "baseUrl": "接口地址",
       "baseUrlDescription": "会在后面接 /audio/transcriptions。",
       "apiKey": "API 密钥",
-      "apiKeyDescription": "和 LLM 服务商的密钥一样保存在本机的设置文件里。自建服务不需要可以留空。",
+      "apiKeyDescription": "和 LLM 服务商的密钥一样保存在系统钥匙串（Windows 上是凭据管理器）里。自建服务不需要可以留空。",
       "model": "模型",
       "language": "识别语言",
       "languageOptions": {
@@ -890,6 +897,12 @@
       "server_rewound": "为了不丢数据，自动同步停了。停止同步后重新加入，本机的数据会再传上去。",
       "bad_response": "检查服务器地址是不是指到了 SPEXT 同步服务。",
       "key_unavailable": "点「重试」，在系统弹窗里允许访问；还不行的话，用别的设备「添加设备」里的同步码恢复。"
+    }
+  },
+  "secrets": {
+    "notice": {
+      "unavailableTitle": "读不到 API Key",
+      "unavailable": "SPEXT 把 API Key 存在系统钥匙串里，这次没能读取（可能点了「拒绝」，或者更新后系统要重新授权）。用到 API Key 的功能（云端 LLM 校正和翻译、线上识别）暂时用不了，Key 没有丢。恢复：重启 SPEXT，在系统弹框里选「始终允许」；或者在设置里重新填写 API Key。"
     }
   }
 }

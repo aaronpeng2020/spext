@@ -44,7 +44,11 @@ pub fn init(app: &AppHandle) {
         return;
     };
     let host: Arc<dyn Host> = Arc::new(AppHost { app: app.clone() });
-    let handle = SyncHandle::start(Config::new(&dir), host, Arc::new(secret::KeyringStore));
+    let handle = SyncHandle::start(
+        Config::new(&dir),
+        host,
+        Arc::new(secret::KeyringStore::new(secret::SERVICE)),
+    );
     let _ = HANDLE.set(handle);
 }
 

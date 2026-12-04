@@ -67,6 +67,8 @@ pub enum NoticeCode {
     TranslateFailed,
     /// SPEXT: background sync hit an error the user has to handle; automatic sync is paused.
     SyncStopped,
+    /// SPEXT: the API keys in the system's secure storage can't be read or saved.
+    ApiKeysUnavailable,
 }
 
 impl NoticeCode {
@@ -90,7 +92,8 @@ impl NoticeCode {
             | Self::FixLastCopied
             | Self::TranslationFailed
             | Self::TranslateCopied
-            | Self::SyncStopped => NoticeLevel::Warning,
+            | Self::SyncStopped
+            | Self::ApiKeysUnavailable => NoticeLevel::Warning,
         }
     }
 
@@ -118,6 +121,7 @@ impl NoticeCode {
                 crate::spext::translate_text::tray_title(self, strings)
             }
             Self::SyncStopped => crate::spext::sync::tray_title(strings),
+            Self::ApiKeysUnavailable => crate::spext::secrets::tray_title(strings),
         }
     }
 }

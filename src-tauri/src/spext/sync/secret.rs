@@ -78,12 +78,21 @@ impl SecretStore for MemoryStore {
 }
 
 /// 系统的安全存储（macOS 钥匙串、Windows 凭据管理器）。别的系统上都返回 [`SecretError::Unsupported`]。
-pub struct KeyringStore;
+/// `service` 是钥匙串里的服务名：同步密钥用 [`SERVICE`]，API Key 用 `spext::secrets::SERVICE`。
+pub struct KeyringStore {
+    service: &'static str,
+}
+
+impl KeyringStore {
+    pub const fn new(service: &'static str) -> Self {
+        Self { service }
+    }
+}
 
 #[cfg(any(target_os = "macos", windows))]
 impl SecretStore for KeyringStore {
     fn get(&self, account: &str) -> Result<Option<String>, SecretError> {
-        let entry = keyring::Entry::new(SERVICE, account).map_err(failed)?;
+        let entry = keyring::Entry::new(self.service, account).map_err(failed)?;
         match entry.get_password() {
             Ok(s) => Ok(Some(s)),
             Err(keyring::Error::NoEntry) => Ok(None),
@@ -92,13 +101,13 @@ impl SecretStore for KeyringStore {
     }
 
     fn set(&self, account: &str, secret: &str) -> Result<(), SecretError> {
-        keyring::Entry::new(SERVICE, account)
+        keyring::Entry::new(self.service, account)
             .and_then(|e| e.set_password(secret))
             .map_err(failed)
     }
 
     fn delete(&self, account: &str) -> Result<(), SecretError> {
-        let entry = keyring::Entry::new(SERVICE, account).map_err(failed)?;
+        let entry = keyring::Entry::new(self.service, account).map_err(failed)?;
         match entry.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(e) => Err(failed(e)),

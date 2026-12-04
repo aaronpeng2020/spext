@@ -13,6 +13,7 @@ import { LogDirectory } from "../debug";
 import { HANDY_URL, REPO_URL } from "@/spext/branding";
 import { LocalLlmAcknowledgment } from "@/spext/local-llm/LocalLlmAcknowledgment";
 import { LexiconAcknowledgment } from "@/spext/lexicon/LexiconAcknowledgment";
+import { ThirdPartyNotices } from "@/spext/about/ThirdPartyNotices";
 
 export const AboutSettings: React.FC = () => {
   const { t } = useTranslation();
@@ -25,7 +26,7 @@ export const AboutSettings: React.FC = () => {
         setVersion(appVersion);
       } catch (error) {
         console.error("Failed to get app version:", error);
-        setVersion("0.1.2");
+        setVersion("");
       }
     };
 
@@ -97,6 +98,7 @@ export const AboutSettings: React.FC = () => {
         </SettingContainer>
         <LocalLlmAcknowledgment />
         <LexiconAcknowledgment />
+        <ThirdPartyNotices />
       </SettingsGroup>
     </div>
   );

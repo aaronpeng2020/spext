@@ -1,0 +1,476 @@
+# SPEXT 的发布构建（M7，docs/m7.md、docs/release-checklist.md）。
+#
+# 只能手动触发（Actions → SPEXT Release → Run workflow，或 gh workflow run spext-release.yml -f version=...），
+# 没有 tag / push 触发。默认只打包、上传为 workflow 的 artifact，不建 Release；
+# create_draft_release=true 时才建一个 GitHub Release 草稿（不会自动公开）。
+#
+# 签名：配了对应的 Secrets 就签，没配就在文件名（_unsigned）和发布说明里标明未签名。需要的 Secrets：
+#   macOS 签名      APPLE_CERTIFICATE（Developer ID Application 证书 .p12 的 base64）、APPLE_CERTIFICATE_PASSWORD
+#   macOS 公证      二选一：APPLE_API_KEY_ID + APPLE_API_ISSUER + APPLE_API_KEY_P8（App Store Connect API 密钥 .p8 的 base64）
+#                   或 APPLE_ID + APPLE_APP_PASSWORD（App 专用密码）+ APPLE_TEAM_ID
+#   Windows 签名    二选一：Azure Artifact Signing（原 Trusted Signing）AZURE_CLIENT_ID + AZURE_CLIENT_SECRET + AZURE_TENANT_ID
+#                   + AZURE_SIGNING_ENDPOINT + AZURE_SIGNING_ACCOUNT + AZURE_SIGNING_PROFILE；
+#                   或 PFX 证书 WINDOWS_CERTIFICATE（.pfx 的 base64）+ WINDOWS_CERTIFICATE_PASSWORD
+#   自动更新        TAURI_SIGNING_PRIVATE_KEY（+ TAURI_SIGNING_PRIVATE_KEY_PASSWORD），且 tauri.conf.json 里填了公钥
+name: SPEXT Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "版本号，必须和仓库里的一致（scripts/spext/set-version.sh），例如 2.0.0-beta.1"
+        required: true
+        type: string
+      create_draft_release:
+        description: "建 GitHub Release 草稿（标签 v<版本>，不公开）。默认不建"
+        required: false
+        type: boolean
+        default: false
+      intel_mac:
+        description: "另打 Intel Mac 包（实验：本机内置 LLM 只有 CPU，没在真机验证过）"
+        required: false
+        type: boolean
+        default: false
+      demo_missing_resource:
+        description: "演示：打包前删掉 llama-server，资源检查应当让构建失败（只用于验证流水线）"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spext-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: prepare
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check version
+        run: bash scripts/spext/set-version.sh --check "${{ inputs.version }}"
+
+      - name: Check changelog
+        run: |
+          if ! grep -q "^## \[${{ inputs.version }}\]" CHANGELOG.md; then
+            echo "::warning::CHANGELOG.md 里没有 ${{ inputs.version }} 这一版，发布说明里会缺更新内容"
+          fi
+
+      - name: Build matrix
+        id: matrix
+        run: |
+          m='[{"name":"macos-arm64","runner":"macos-latest","os":"macos"},{"name":"windows-x64","runner":"windows-latest","os":"windows"}]'
+          if [ "${{ inputs.intel_mac }}" = "true" ]; then
+            m=$(echo "$m" | jq -c '. + [{"name":"macos-x64","runner":"macos-15-intel","os":"macos"}]')
+          fi
+          echo "matrix=$m" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: build (${{ matrix.name }})
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    env:
+      CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+      VERSION: ${{ inputs.version }}
+      HAS_APPLE_CERT: ${{ secrets.APPLE_CERTIFICATE != '' }}
+      HAS_APPLE_API_KEY: ${{ secrets.APPLE_API_KEY_P8 != '' }}
+      HAS_APPLE_ID: ${{ secrets.APPLE_ID != '' }}
+      HAS_AZURE_SIGNING: ${{ secrets.AZURE_CLIENT_ID != '' }}
+      HAS_WINDOWS_PFX: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
+      HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+    steps:
+      - name: Enable long paths (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" `
+            -Name "LongPathsEnabled" -Value 1 -PropertyType DWORD -Force
+          git config --system core.longpaths true
+
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # 发布构建不用 Rust 编译缓存（和上游一致：避免把缓存里旧的原生库打进安装包）。
+      # llama-server 按编译脚本缓存（和 spext-ci.yml 同一个 key），脚本不变产物就不变。
+
+      - name: Install Vulkan SDK (Windows)
+        if: runner.os == 'Windows'
+        uses: humbletim/install-vulkan-sdk@v1.2
+        with:
+          version: 1.4.309.0
+          cache: true
+
+      - name: Install SPIRV-Headers (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          vcpkg install spirv-headers:x64-windows
+          if ($LASTEXITCODE -ne 0) { throw "vcpkg install spirv-headers failed" }
+          $prefix = "$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows" -replace '\\','/'
+          $combined = if ($env:CMAKE_PREFIX_PATH) { "$prefix;$env:CMAKE_PREFIX_PATH" } else { $prefix }
+          Add-Content $env:GITHUB_ENV "CMAKE_PREFIX_PATH=$combined"
+
+      # 和上游 build.yml 一样：VC++ 运行库随应用放一份（src-tauri/build.rs 读 HANDY_VC_REDIST_DIRS），
+      # 没装新版运行库的机器上也能启动
+      - name: Locate VC++ runtime redist (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsRoot = & $vswhere -latest -products * -property installationPath
+          $redistVersion = (Get-Content (Join-Path $vsRoot "VC\Auxiliary\Build\Microsoft.VCRedistVersion.default.txt")).Trim()
+          $archDir = Join-Path $vsRoot "VC\Redist\MSVC\$redistVersion\x64"
+          $crt = Get-ChildItem $archDir -Directory -Filter "Microsoft.VC*.CRT" | Sort-Object Name | Select-Object -Last 1
+          $omp = Get-ChildItem $archDir -Directory -Filter "Microsoft.VC*.OpenMP" | Sort-Object Name | Select-Object -Last 1
+          if (-not $crt -or -not $omp) { throw "VC++ redist not found under $archDir" }
+          Add-Content -Path $env:GITHUB_ENV -Value "HANDY_VC_REDIST_DIRS=$($crt.FullName);$($omp.FullName)"
+
+      - name: Restore llama-server
+        id: llama-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: src-tauri/resources/spext-llm
+          key: llama-server-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/spext-llm/build-llama-server.*') }}
+
+      - name: Build llama-server (macOS)
+        if: runner.os == 'macOS' && steps.llama-cache.outputs.cache-hit != 'true'
+        run: bash crates/spext-llm/build-llama-server.sh
+
+      - name: Build llama-server (Windows)
+        if: runner.os == 'Windows' && steps.llama-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: ./crates/spext-llm/build-llama-server.ps1
+
+      - name: Save llama-server
+        if: steps.llama-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: src-tauri/resources/spext-llm
+          key: ${{ steps.llama-cache.outputs.cache-primary-key }}
+
+      - name: "Demo: remove llama-server"
+        if: inputs.demo_missing_resource
+        shell: bash
+        run: |
+          rm -f src-tauri/resources/spext-llm/llama-server src-tauri/resources/spext-llm/llama-server.exe
+          echo "演示：删掉了 llama-server，下一步的资源检查应当失败"
+
+      # 缺 llama-server、VAD 模型、品牌图标等必须的资源时，到这里直接失败
+      - name: Check bundled resources (before build)
+        shell: bash
+        run: bash scripts/spext/check-release-resources.sh source
+
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+
+      # ---------- 签名准备 ----------
+
+      - name: Import Developer ID certificate (macOS)
+        if: runner.os == 'macOS' && env.HAS_APPLE_CERT == 'true'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          kc_pass=$(openssl rand -hex 24)
+          kc="$RUNNER_TEMP/spext-signing.keychain-db"
+          echo "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$kc_pass" "$kc"
+          security set-keychain-settings -lut 21600 "$kc"
+          security unlock-keychain -p "$kc_pass" "$kc"
+          security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kc_pass" "$kc" >/dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/cert.p12"
+          identity=$(security find-identity -v -p codesigning "$kc" | grep "Developer ID Application" | head -1 | awk -F'"' '{print $2}')
+          if [ -z "$identity" ]; then echo "证书里没有 Developer ID Application 身份" >&2; exit 1; fi
+          echo "APPLE_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
+          echo "SPEXT_MAC_SIGNED=1" >> "$GITHUB_ENV"
+
+      - name: Notarization credentials (macOS)
+        if: runner.os == 'macOS' && env.HAS_APPLE_CERT == 'true'
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          # Tauri 签完 .app 后自动公证（读下面这些环境变量）；DMG 在后面单独公证
+          if [ "$HAS_APPLE_API_KEY" = "true" ]; then
+            key="$RUNNER_TEMP/AuthKey_$APPLE_API_KEY_ID.p8"
+            echo "$APPLE_API_KEY_P8" | base64 --decode > "$key"
+            { echo "APPLE_API_KEY=$APPLE_API_KEY_ID"; echo "APPLE_API_ISSUER=$APPLE_API_ISSUER"; echo "APPLE_API_KEY_PATH=$key"; } >> "$GITHUB_ENV"
+          elif [ "$HAS_APPLE_ID" = "true" ]; then
+            echo "::add-mask::$APPLE_APP_PASSWORD"
+            { echo "APPLE_ID=$APPLE_ID"; echo "APPLE_PASSWORD=$APPLE_APP_PASSWORD"; echo "APPLE_TEAM_ID=$APPLE_TEAM_ID"; } >> "$GITHUB_ENV"
+          else
+            echo "配了签名证书但没配公证凭据：签了名但没公证的应用在别的电脑上仍会被 Gatekeeper 拦下" >&2
+            exit 1
+          fi
+
+      # llama-server 在 Contents/Resources 里，Tauri 不一定会签它；公证要求包里每个可执行文件都签名、开 hardened runtime
+      - name: Sign llama-server (macOS)
+        if: runner.os == 'macOS' && env.SPEXT_MAC_SIGNED == '1'
+        run: codesign --force --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" src-tauri/resources/spext-llm/llama-server
+
+      - name: Install trusted-signing-cli (Windows, Azure)
+        if: runner.os == 'Windows' && env.HAS_AZURE_SIGNING == 'true'
+        run: cargo install --locked trusted-signing-cli@0.9.0
+
+      - name: Windows signing command
+        if: runner.os == 'Windows' && (env.HAS_AZURE_SIGNING == 'true' || env.HAS_WINDOWS_PFX == 'true')
+        shell: pwsh
+        env:
+          AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ secrets.AZURE_SIGNING_PROFILE }}
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:HAS_AZURE_SIGNING -eq 'true') {
+            $cmd = "trusted-signing-cli -e $env:AZURE_SIGNING_ENDPOINT -a $env:AZURE_SIGNING_ACCOUNT -c $env:AZURE_SIGNING_PROFILE -d SPEXT %1"
+          } else {
+            $pfx = Join-Path $env:RUNNER_TEMP "cert.pfx"
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+            $pass = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+            $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $pass
+            Remove-Item $pfx
+            $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.0.*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+            $cmd = "`"$($signtool.FullName)`" sign /sha1 $($cert.Thumbprint) /fd sha256 /tr http://timestamp.digicert.com /td sha256 %1"
+          }
+          Add-Content $env:GITHUB_ENV "SPEXT_WIN_SIGN_COMMAND=$cmd"
+          Add-Content $env:GITHUB_ENV "SPEXT_WIN_SIGNED=1"
+
+      - name: Sign llama-server (Windows)
+        if: runner.os == 'Windows' && env.SPEXT_WIN_SIGNED == '1'
+        shell: pwsh
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Get-ChildItem src-tauri/resources/spext-llm -Include *.exe, *.dll -Recurse | ForEach-Object {
+            $c = $env:SPEXT_WIN_SIGN_COMMAND.Replace('%1', "`"$($_.FullName)`"")
+            Invoke-Expression "& $c"
+            if ($LASTEXITCODE -ne 0) { throw "签名失败：$($_.Name)" }
+          }
+
+      # ---------- 打包 ----------
+
+      # 合成这次构建的 Tauri 配置（--config 按 JSON Merge Patch 盖在 tauri.conf.json 上）
+      - name: Build config
+        shell: bash
+        run: |
+          set -euo pipefail
+          pubkey=$(jq -r '.plugins.updater.pubkey' src-tauri/tauri.conf.json)
+          updater=false
+          if [ "$HAS_UPDATER_KEY" = "true" ] && [ -n "$pubkey" ]; then
+            updater=true
+          elif [ "$HAS_UPDATER_KEY" = "true" ] || [ -n "$pubkey" ]; then
+            echo "更新私钥（Secret TAURI_SIGNING_PRIVATE_KEY）和 tauri.conf.json 里的公钥要么都配、要么都不配" >&2
+            echo "（只有公钥：装了这个版本的用户收不到后续更新；只有私钥：签出来的更新包应用验不过）" >&2
+            exit 1
+          fi
+          echo "SPEXT_UPDATER=$updater" >> "$GITHUB_ENV"
+          jq -n --argjson updater "$updater" --arg sign "${SPEXT_WIN_SIGN_COMMAND:-}" '
+            {bundle: {createUpdaterArtifacts: $updater}}
+            + (if $sign != "" then {bundle: {createUpdaterArtifacts: $updater, windows: {signCommand: $sign}}} else {} end)
+          ' > "$RUNNER_TEMP/spext-release.conf.json"
+          cat "$RUNNER_TEMP/spext-release.conf.json"
+
+      - name: Build (macOS)
+        if: runner.os == 'macOS'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: bun run tauri build --bundles app,dmg --config "$RUNNER_TEMP/spext-release.conf.json"
+
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+        # MSI（WiX）不接受 2.0.0-beta.1 这种带字母的版本号，只打 NSIS 安装包
+        run: bun run tauri build --bundles nsis --config "$RUNNER_TEMP/spext-release.conf.json"
+
+      # ---------- 检查、公证、整理产物 ----------
+
+      - name: Check bundle (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          app=src-tauri/target/release/bundle/macos/SPEXT.app
+          bash scripts/spext/check-release-resources.sh app "$app" "$VERSION"
+          codesign -dv "$app" 2>&1 | grep -E 'Identifier|Format|Signature|Authority|TeamIdentifier|Runtime' || true
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv src-tauri/target/release/bundle/macos/SPEXT.app/Contents/Resources/resources/spext-llm/llama-server 2>&1 | grep -E 'Signature|Authority|flags' || true
+          if [ "${SPEXT_MAC_SIGNED:-}" = "1" ]; then
+            spctl --assess --type execute --verbose=4 "$app"
+            xcrun stapler validate "$app"
+          fi
+
+      - name: Notarize DMG (macOS)
+        if: runner.os == 'macOS' && env.SPEXT_MAC_SIGNED == '1'
+        run: |
+          set -euo pipefail
+          dmg=$(ls src-tauri/target/release/bundle/dmg/*.dmg | head -1)
+          codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$dmg"
+          if [ -n "${APPLE_API_KEY_PATH:-}" ]; then
+            xcrun notarytool submit "$dmg" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait
+          else
+            xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
+          fi
+          xcrun stapler staple "$dmg"
+          spctl --assess --type open --context context:primary-signature --verbose=4 "$dmg"
+
+      - name: Check bundle (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          installer=$(ls src-tauri/target/release/bundle/nsis/*-setup.exe | head -1)
+          out="$RUNNER_TEMP/nsis-extract"
+          rm -rf "$out"
+          7z x -y -o"$out" "$installer" >/dev/null
+          find "$out" -type f -printf '%10s  %P\n' | sort -k2
+          # 诊断：包里的 VAD 模型和源文件、target/ 里的各份副本对比（7z 解 NSIS 是否原样）
+          7z | head -2
+          for f in "$out/resources/models/silero-vad-v6.2-F32.gguf" src-tauri/resources/models/silero-vad-v6.2-F32.gguf $(find src-tauri/target -name 'silero-vad-v6.2-F32.gguf' 2>/dev/null); do
+            echo "$(wc -c < "$f") $(sha256sum "$f" | cut -d' ' -f1) $f"
+          done
+          bash scripts/spext/check-release-resources.sh dir "$out"
+          for f in handy.exe msvcp140.dll vcruntime140.dll; do
+            [ -n "$(find "$out" -iname "$f" -print -quit)" ] || { echo "安装包里缺 $f" >&2; exit 1; }
+          done
+          if [ "${SPEXT_WIN_SIGNED:-}" = "1" ]; then
+            powershell -NoProfile -Command "\$s = Get-AuthenticodeSignature '$installer'; \$s | Format-List; if (\$s.Status -ne 'Valid') { exit 1 }"
+          fi
+
+      - name: Collect artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=""
+          if [ "${{ matrix.os }}" = "macos" ] && [ "${SPEXT_MAC_SIGNED:-}" != "1" ]; then tag="_unsigned"; fi
+          if [ "${{ matrix.os }}" = "windows" ] && [ "${SPEXT_WIN_SIGNED:-}" != "1" ]; then tag="_unsigned"; fi
+          base="SPEXT_${VERSION}_${{ matrix.name }}${tag}"
+          mkdir -p dist-release
+          if [ "${{ matrix.os }}" = "macos" ]; then
+            cp src-tauri/target/release/bundle/dmg/*.dmg "dist-release/$base.dmg"
+            if [ "$SPEXT_UPDATER" = "true" ]; then
+              cp src-tauri/target/release/bundle/macos/SPEXT.app.tar.gz "dist-release/$base.app.tar.gz"
+              cp src-tauri/target/release/bundle/macos/SPEXT.app.tar.gz.sig "dist-release/$base.app.tar.gz.sig"
+            fi
+          else
+            installer=$(ls src-tauri/target/release/bundle/nsis/*-setup.exe | head -1)
+            cp "$installer" "dist-release/$base-setup.exe"
+            if [ "$SPEXT_UPDATER" = "true" ]; then cp "$installer.sig" "dist-release/$base-setup.exe.sig"; fi
+          fi
+          cd dist-release
+          for f in *; do
+            case "$f" in *.sig | SHA256SUMS*) continue ;; esac
+            if command -v sha256sum >/dev/null; then sha256sum "$f"; else shasum -a 256 "$f"; fi
+          done > "SHA256SUMS-${{ matrix.name }}.txt"
+          cat "SHA256SUMS-${{ matrix.name }}.txt"
+          ls -la
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spext-${{ matrix.name }}
+          path: dist-release/*
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Clean up signing keychain (macOS)
+        if: always() && runner.os == 'macOS' && env.HAS_APPLE_CERT == 'true'
+        run: |
+          security delete-keychain "$RUNNER_TEMP/spext-signing.keychain-db" || true
+          rm -f "$RUNNER_TEMP"/AuthKey_*.p8
+
+  release:
+    name: release notes and checksums
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist-release
+          pattern: spext-*
+          merge-multiple: true
+
+      - name: Checksums
+        run: |
+          set -euo pipefail
+          cd dist-release
+          cat SHA256SUMS-*.txt | sort -k2 > SHA256SUMS.txt
+          rm SHA256SUMS-*.txt
+          sha256sum -c SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Release notes draft
+        run: |
+          set -euo pipefail
+          bash scripts/spext/release-notes.sh "$VERSION" dist-release > dist-release/RELEASE_NOTES.md
+          cat dist-release/RELEASE_NOTES.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Updater manifest
+        run: |
+          set -euo pipefail
+          if ls dist-release/*.sig >/dev/null 2>&1; then
+            awk -v v="$VERSION" '$0 ~ "^## \\[" v "\\]" {on=1; next} on && /^## / {exit} on {print}' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+            bash scripts/spext/updater-manifest.sh "$VERSION" dist-release "$RUNNER_TEMP/notes.md" > dist-release/latest.json
+            jq . dist-release/latest.json
+          else
+            echo "没配更新私钥，不生成 latest.json"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spext-release-${{ inputs.version }}
+          path: dist-release/*
+          retention-days: 14
+
+      # 默认不跑。跑的话只建草稿（不公开、不推标签：标签在草稿公开时才建在 target 指定的提交上）。
+      # 不标成 prerelease：应用查更新用的是 releases/latest/download/latest.json，GitHub 的 latest 不含预发布
+      - name: Create draft GitHub Release
+        if: inputs.create_draft_release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "v$VERSION" --draft \
+            --target "$GITHUB_SHA" \
+            --title "SPEXT $VERSION" \
+            --notes-file dist-release/RELEASE_NOTES.md \
+            dist-release/*.dmg dist-release/*.exe dist-release/SHA256SUMS.txt \
+            $(ls dist-release/*.app.tar.gz dist-release/latest.json 2>/dev/null || true)
