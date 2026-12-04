@@ -11,6 +11,9 @@
       },
       "autostart": {
         "label": "登录时启动"
+      },
+      "translateToEnglish": {
+        "description": "在转录过程中自动将其他语言的语音翻译为英语（只有部分 Whisper 模型支持）。要说中文出英文、或译成其他语言，用「模式」页的翻译模式。"
       }
     },
     "about": {

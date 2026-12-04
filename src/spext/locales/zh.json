@@ -627,5 +627,78 @@
         "elevated": "管理员权限的窗口（读不到也写不进）"
       }
     }
+  },
+  "translate": {
+    "none": "不翻译",
+    "custom": "其他语言…",
+    "customPlaceholder": "语言名",
+    "lang": {
+      "en": "英文",
+      "zh-Hans": "简体中文",
+      "zh-Hant": "繁体中文",
+      "ja": "日文",
+      "ko": "韩文",
+      "fr": "法文",
+      "de": "德文",
+      "es": "西班牙文",
+      "pt": "葡萄牙文",
+      "ru": "俄文"
+    },
+    "mode": {
+      "title": "翻译成",
+      "description": "选了语言就是翻译模式：说完一次请求里先校正、再翻译成这种语言，只输出译文。说的已经是这种语言时只校正。翻译没成功时输入原文并提示。",
+      "list": "说完翻译成{{lang}}"
+    },
+    "text": {
+      "title": "文字翻译",
+      "description": "选中一段文字，按快捷键换成译文：中文译成外语，其他语言译成中文。替换后可以用 ⌘Z / Ctrl+Z 撤销。读不准选区、或者翻译期间选区变了，不动你的文字，译文放进剪贴板。最多 4000 字。",
+      "shortcut": "快捷键",
+      "shortcutDescription": "选中文字后按它。",
+      "foreign": "中文译成",
+      "foreignDescription": "选中的是中文时译成什么。",
+      "native": "其他语言译成",
+      "nativeDescription": "选中的是其他语言时译成什么。",
+      "wholeField": "没有选中时翻译整个输入框",
+      "wholeFieldDescription": "默认关。打开后，没有选中文字时翻译光标所在的整个输入框；只在能完整读到输入框内容、并且不超过 4000 字时才翻译，替换后会核对。"
+    },
+    "overlay": "译成{{lang}}：{{source}}",
+    "notice": {
+      "voiceFailedTitle": "翻译失败，已输入原文",
+      "voiceFailed": "翻译没成功（超时、请求失败或译文没通过检查），输入的是原文。",
+      "copiedTitle": "译文已复制",
+      "copied": "没能直接替换（选区在翻译期间变了、选中的文字不能编辑，或者粘贴方式不能替换），你的文字没动。译文在剪贴板里，可以自己粘贴。",
+      "failedTitle": "翻译失败",
+      "failed": "没有替换，你的文字没动。可能是选中的文字太长、读不到，或者 LLM 没配置好、超时。"
+    },
+    "reason": {
+      "not_configured": "没配置服务商",
+      "timeout": "超时",
+      "request_failed": "请求失败",
+      "empty": "输出为空",
+      "looks_like_reply": "输出像在回答或解释",
+      "echoed_source": "原文和译文一起输出了",
+      "wrong_language": "输出的不是目标语言",
+      "length_mismatch": "长度和原文相差太多",
+      "dropped_terms": "漏了词库里的词",
+      "too_long": "选中的文字太长（最多 4000 字）",
+      "unreadable": "读不到选中的文字"
+    },
+    "copied": {
+      "selection_changed": "选区变了",
+      "app_changed": "换了应用",
+      "field_changed": "换了输入框",
+      "read_only": "选中的文字不能编辑",
+      "cannot_paste": "粘贴方式不能替换（不粘贴、外部脚本或自动发送）",
+      "paste_failed": "粘贴失败",
+      "unverified": "替换后核对不上"
+    },
+    "history": {
+      "source": "原文",
+      "translation": "译文",
+      "translated": "译成{{lang}}",
+      "sameLanguage": "已是{{lang}}，只校正",
+      "fallback": "翻译失败：{{reason}}",
+      "tooltip": "语音翻译"
+    }
   }
 }

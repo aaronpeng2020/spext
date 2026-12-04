@@ -11,7 +11,7 @@
 
 use crate::settings::AppSettings;
 use log::{debug, info, warn};
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use spext_core::lexicon::{
@@ -220,6 +220,13 @@ pub fn hints(rule_text: &str, settings: &AppSettings) -> PromptContext {
     PromptContext { hints }
 }
 
+/// 翻译时要原样保留的词库术语（不含汉字的，出现在原文里的；M4）。
+pub fn latin_terms(text: &str, settings: &AppSettings) -> Vec<String> {
+    index_for(settings)
+        .map(|idx| idx.latin_terms_in(text))
+        .unwrap_or_default()
+}
+
 /// 保存一条历史后调用：过几秒（等 Handy 把这条写进历史表）在后台统计新的输入。
 pub fn after_dictation() {
     if state().is_none() || !current_settings().learn_from_history {
@@ -335,10 +342,25 @@ fn read_history_since(db: &std::path::Path, after: i64) -> rusqlite::Result<Vec<
     }
     let conn = Connection::open_with_flags(db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     conn.busy_timeout(Duration::from_secs(2))?;
-    let mut stmt = conn.prepare(
+    // 翻译过的（M4）用原文：译文不是说话人的用词
+    let has_translations: bool = conn
+        .query_row(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'spext_entry_translations'",
+            [],
+            |_| Ok(true),
+        )
+        .optional()?
+        .unwrap_or(false);
+    let mut stmt = conn.prepare(if has_translations {
+        "SELECT id, CASE WHEN EXISTS (SELECT 1 FROM spext_entry_translations t
+                 WHERE t.file_name = h.file_name AND t.status = 'translated')
+             THEN transcription_text
+             ELSE COALESCE(NULLIF(post_processed_text, ''), transcription_text) END
+         FROM transcription_history h WHERE id > ?1 ORDER BY id"
+    } else {
         "SELECT id, COALESCE(NULLIF(post_processed_text, ''), transcription_text)
-         FROM transcription_history WHERE id > ?1 ORDER BY id",
-    )?;
+         FROM transcription_history WHERE id > ?1 ORDER BY id"
+    })?;
     let rows = stmt.query_map(params![after], |r| Ok((r.get(0)?, r.get(1)?)))?;
     rows.collect()
 }

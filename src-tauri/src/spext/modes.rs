@@ -59,7 +59,8 @@ pub struct Mode {
     /// 用哪套提示词（Handy `post_process_prompts` 里的 id）；`None` 用后处理页选中的那套。
     #[serde(default)]
     pub prompt_id: Option<String>,
-    /// 翻译的目标语言（M4 用），只留字段。
+    /// 翻译模式的目标语言（M4）：内置语言的代码（`en`、`zh-Hans`、`ja`…）或用户自己填的语言名。
+    /// 设了就是翻译模式：一次 LLM 调用里校正 + 翻译（`spext::translate`），不用 `prompt_id`。
     #[serde(default)]
     pub target_language: Option<String>,
     /// 最后修改时间（毫秒），M5 同步时按它后写覆盖。
@@ -118,7 +119,7 @@ fn default_names(app_language: &str) -> (&'static str, &'static str) {
 /// - 触发方式都跟随通用设置，原来的 `shortcut_activation` 照旧生效。
 pub fn modes_from_settings(settings: &AppSettings, now: i64) -> Vec<Mode> {
     let (dictate, correct) = default_names(&settings.app_language);
-    vec![
+    let mut modes = vec![
         Mode {
             id: DICTATE_ID.to_string(),
             name: dictate.to_string(),
@@ -141,7 +142,15 @@ pub fn modes_from_settings(settings: &AppSettings, now: i64) -> Vec<Mode> {
             target_language: None,
             updated_at: now,
         },
-    ]
+    ];
+    // 全新安装另有「说中文出英文」（`defaults` 给它加了快捷键；升级的用户没有这个 binding，不加）
+    if settings
+        .bindings
+        .contains_key(super::translate::DEFAULT_MODE_ID)
+    {
+        modes.push(super::translate::default_mode(&settings.app_language, now));
+    }
+    modes
 }
 
 /// 从存储的值里读出模式。整体读不出时逐个读，坏掉的模式丢掉、其余保留；
@@ -226,12 +235,17 @@ pub fn session_in(
             mode: None,
         };
     };
-    let prompt_id = mode
-        .prompt_id
-        .clone()
-        .filter(|id| settings.post_process_prompts.iter().any(|p| &p.id == id));
+    // 翻译模式用虚拟的提示词 id（`spext_translate:<目标语言>`），由 `spext::translate` 处理
+    let prompt_id = match mode.target_language.as_deref() {
+        Some(target) => Some(super::translate::prompt_id_for(target)),
+        None => mode
+            .prompt_id
+            .clone()
+            .filter(|id| settings.post_process_prompts.iter().any(|p| &p.id == id)),
+    };
     SessionMode {
-        post_process: mode.post_process && settings.post_process_enabled,
+        post_process: (mode.post_process || mode.target_language.is_some())
+            && settings.post_process_enabled,
         prompt_id,
         mode: Some(ModeRef {
             id: mode.id.clone(),
@@ -243,7 +257,9 @@ pub fn session_in(
 /// 用模式的提示词覆盖后处理页选中的那套（只影响这一次后处理用的设置副本）。
 pub fn with_prompt(mut settings: AppSettings, prompt_id: Option<&str>) -> AppSettings {
     if let Some(id) = prompt_id {
-        if settings.post_process_prompts.iter().any(|p| p.id == id) {
+        if super::translate::is_translate_prompt(id)
+            || settings.post_process_prompts.iter().any(|p| p.id == id)
+        {
             settings.post_process_selected_prompt_id = Some(id.to_string());
         }
     }
@@ -316,6 +332,7 @@ fn update_in(modes: &mut [Mode], update: Mode, now: i64) -> Result<(Mode, bool),
             return Err(format!("Invalid recognition route '{route}'"));
         }
     }
+    let target_language = super::translate::normalize_target(update.target_language.as_deref())?;
     let mode = modes
         .iter_mut()
         .find(|m| m.id == update.id)
@@ -324,6 +341,9 @@ fn update_in(modes: &mut [Mode], update: Mode, now: i64) -> Result<(Mode, bool),
     *mode = Mode {
         name,
         updated_at: now,
+        // 翻译模式一定经过 LLM
+        post_process: update.post_process || target_language.is_some(),
+        target_language,
         ..update
     };
     Ok((mode.clone(), enabled_changed))
@@ -813,7 +833,6 @@ mod tests {
         update.post_process = true;
         update.prompt_id = Some("default_improve_transcriptions".into());
         update.activation = Some(ShortcutActivation::Toggle);
-        update.target_language = Some("en".into());
         let (updated, enabled_changed) = update_in(&mut modes, update, 5).unwrap();
         assert!(!enabled_changed);
         assert_eq!(updated.updated_at, 5);
@@ -862,6 +881,50 @@ mod tests {
         );
         // 不属于模式的 binding 照旧
         assert!(binding_active_in(&modes, &settings, "test"));
+    }
+
+    #[test]
+    fn translation_modes_use_the_virtual_prompt_and_always_post_process() {
+        let settings = settings_with("zh-Hans", true);
+        let mut modes = modes_from_settings(&settings, 1);
+        let created = create_in(&mut modes, "说中文出日文", 2).unwrap();
+        let mut update = created.clone();
+        update.target_language = Some("  ja ".into());
+        update.prompt_id = Some("default_improve_transcriptions".into());
+        let (updated, _) = update_in(&mut modes, update, 3).unwrap();
+        assert_eq!(updated.target_language.as_deref(), Some("ja"));
+        assert!(updated.post_process);
+        let session = session_in(&modes, &settings, &created.id, false);
+        assert!(session.post_process);
+        assert_eq!(session.prompt_id.as_deref(), Some("spext_translate:ja"));
+        let used = with_prompt(settings.clone(), session.prompt_id.as_deref());
+        assert_eq!(
+            used.post_process_selected_prompt_id.as_deref(),
+            Some("spext_translate:ja")
+        );
+        // 自己填的语言照样可以；空的等于不翻译；太长的不收
+        let mut custom = updated.clone();
+        custom.target_language = Some("泰语".into());
+        assert_eq!(
+            update_in(&mut modes, custom, 4)
+                .unwrap()
+                .0
+                .target_language
+                .as_deref(),
+            Some("泰语")
+        );
+        let mut cleared = updated.clone();
+        cleared.target_language = Some("  ".into());
+        assert_eq!(
+            update_in(&mut modes, cleared, 5).unwrap().0.target_language,
+            None
+        );
+        let mut long = updated.clone();
+        long.target_language = Some("语".repeat(100));
+        assert!(update_in(&mut modes, long, 6).is_err());
+        // 总开关关着：原样输出
+        let off = settings_with("zh-Hans", false);
+        assert!(!session_in(&modes, &off, &created.id, false).post_process);
     }
 
     #[test]

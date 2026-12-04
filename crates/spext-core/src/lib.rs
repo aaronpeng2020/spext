@@ -24,4 +24,5 @@ pub mod lexicon;
 pub mod prompt;
 pub mod rules;
 pub mod text;
+pub mod translate;
 pub mod undo;

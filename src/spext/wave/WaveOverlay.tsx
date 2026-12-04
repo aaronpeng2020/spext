@@ -9,9 +9,11 @@ import type { Notice, OverlayStyle } from "@/bindings";
 import { NoticeBadgeIcon } from "@/components/icons/NoticeBadgeIcon";
 import { noticeDisplay } from "@/lib/notices";
 import { prefersReducedMotion, SpextWave } from "./SpextWave";
+import { targetLabel } from "@/spext/translate/languages";
 import {
   motionFor,
   showsWave,
+  TRANSLATION_FALLBACK_NOTICE,
   wavePhase,
   type HandyOverlayState,
   type WavePhase,
@@ -121,6 +123,11 @@ export const WaveOverlay: React.FC<WaveOverlayProps> = React.memo(
     const { t } = useTranslation();
     const reduced = useReducedMotion();
     const [done, setDone] = useState(false);
+    // 语音 / 文字翻译时：目标语言和原文（识别引擎没有流式中间结果，松开后才有原文）
+    const [translating, setTranslating] = useState<{
+      target: string;
+      source: string;
+    } | null>(null);
     // 每次新录音换一个 key，让波形从零开始
     const [take, setTake] = useState(0);
 
@@ -128,11 +135,17 @@ export const WaveOverlay: React.FC<WaveOverlayProps> = React.memo(
       const pendingDone = listen("spext-overlay-done", () => setDone(true));
       const pendingShow = listen<string>("show-overlay", (event) => {
         setDone(false);
+        setTranslating(null);
         if (event.payload === "recording") setTake((n) => n + 1);
       });
+      const pendingTranslate = listen<{ target: string; source: string }>(
+        "spext-overlay-translate",
+        (event) => setTranslating(event.payload),
+      );
       return () => {
         void pendingDone.then((u) => u());
         void pendingShow.then((u) => u());
+        void pendingTranslate.then((u) => u());
       };
     }, []);
 
@@ -154,6 +167,16 @@ export const WaveOverlay: React.FC<WaveOverlayProps> = React.memo(
       label = t(noticeDisplay(notice.code).title);
     } else if ((phase === "recording" || phase === "arming") && modeName) {
       label = modeName;
+    } else if (phase === "correcting" && translating) {
+      label = t("spext.translate.overlay", {
+        lang: targetLabel(t, translating.target),
+        source: translating.source,
+      });
+    } else if (
+      phase === "fallback" &&
+      notice?.code === TRANSLATION_FALLBACK_NOTICE
+    ) {
+      label = t(noticeDisplay(notice.code).title);
     } else {
       label = t(PHASE_LABEL[phase]);
     }

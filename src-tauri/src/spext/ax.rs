@@ -531,3 +531,102 @@ pub fn set_app_flag(pid: i32, attr: &str, value: bool) -> bool {
         AXUIElementSetAttributeValue(app.0, name.0, v) == K_AX_ERROR_SUCCESS
     }
 }
+
+// ---------------------------------------------------------------------------
+// 文字翻译（M4）：读选区、把选区设成整个输入框
+// ---------------------------------------------------------------------------
+
+use spext_core::translate::selection::{Sel, Snapshot};
+
+/// 读焦点控件的选区（文字翻译用）。`with_value`：同时读整个输入框的值和字数。
+/// 没有辅助功能权限、没有焦点时为 `None`；密码框只报 `password`，不读文字。
+pub fn read_selection(with_value: bool) -> Option<Snapshot> {
+    let sys = system_wide()?;
+    let app = copy_attr(sys.0, "AXFocusedApplication")?;
+    let mut pid = 0;
+    // SAFETY: app 是 AXUIElement
+    if unsafe { AXUIElementGetPid(app.0, &mut pid) } != K_AX_ERROR_SUCCESS {
+        return None;
+    }
+    let mut snap = Snapshot {
+        app: Some(pid.to_string()),
+        ..Snapshot::unknown()
+    };
+    let Some(el) = copy_attr(app.0, "AXFocusedUIElement") else {
+        return Some(snap);
+    };
+    let el = el.0;
+    // SAFETY: el 有效
+    snap.field = Some(unsafe { CFHash(el) } as u64);
+    let role = string_attr(el, "AXRole").unwrap_or_default();
+    let subrole = string_attr(el, "AXSubrole").unwrap_or_default();
+    let protected = copy_attr(el, "AXProtectedContent")
+        .and_then(|v| bool_of(v.0))
+        .unwrap_or(false);
+    if protected || subrole == "AXSecureTextField" || role == "AXSecureTextField" {
+        snap.password = true;
+        return Some(snap);
+    }
+    let range = copy_attr(el, "AXSelectedTextRange").and_then(|v| range_of(v.0));
+    let selected = copy_attr(el, "AXSelectedText").and_then(|v| string_of(v.0));
+    let value_settable = settable(el, "AXValue");
+    snap.editable = if TEXT_ROLES.contains(&role.as_str()) || value_settable {
+        Some(true)
+    } else if range.is_some() || selected.is_some() {
+        // 有选区但值不能改：网页正文、PDF 之类
+        Some(false)
+    } else {
+        None
+    };
+    snap.selection = match (range, selected) {
+        (Some(r), sel) if r.location >= 0 && r.length > 0 => {
+            let text = sel
+                .filter(|s| s.encode_utf16().count() == r.length as usize)
+                .or_else(|| string_for_range(el, r.location, r.length));
+            match text {
+                Some(text) => Sel::Text {
+                    text,
+                    start: Some(r.location as usize),
+                },
+                None => Sel::Unknown,
+            }
+        }
+        (Some(r), _) if r.location >= 0 && r.length == 0 => Sel::Caret {
+            at: Some(r.location as usize),
+        },
+        // 没有选区范围、只有选中的文字（有的网页控件）
+        (None, Some(text)) if !text.is_empty() => Sel::Text { text, start: None },
+        _ => Sel::Unknown,
+    };
+    if with_value {
+        snap.value = copy_attr(el, "AXValue").and_then(|v| string_of(v.0));
+        snap.reported_len = copy_attr(el, "AXNumberOfCharacters")
+            .and_then(|v| number_of(v.0))
+            .filter(|n| *n >= 0.0)
+            .map(|n| n as usize);
+    }
+    Some(snap)
+}
+
+/// 把焦点输入框的选区设成全部（整框翻译用）。返回是否成功。
+pub fn select_all() -> bool {
+    let Some(sys) = system_wide() else {
+        return false;
+    };
+    let Some(app) = copy_attr(sys.0, "AXFocusedApplication") else {
+        return false;
+    };
+    let Some(el) = copy_attr(app.0, "AXFocusedUIElement") else {
+        return false;
+    };
+    let Some(len) = copy_attr(el.0, "AXNumberOfCharacters").and_then(|v| number_of(v.0)) else {
+        return false;
+    };
+    if !settable(el.0, "AXSelectedTextRange") {
+        return false;
+    }
+    let range = range_param(0, len as isize);
+    let attr = cfstr("AXSelectedTextRange");
+    // SAFETY: 参数都有效
+    unsafe { AXUIElementSetAttributeValue(el.0, attr.0, range.0) == K_AX_ERROR_SUCCESS }
+}

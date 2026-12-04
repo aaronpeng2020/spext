@@ -43,6 +43,7 @@ pub(super) fn open_at(db_path: &Path) -> rusqlite::Result<Connection> {
     conn.execute(CORRECTIONS_SQL, [])?;
     conn.execute(ASR_SQL, [])?;
     conn.execute(super::entries::EDITS_SQL, [])?;
+    conn.execute(super::translate::TABLE_SQL, [])?;
     Ok(conn)
 }
 
@@ -102,6 +103,7 @@ fn correction_in(conn: &Connection, file_name: &str) -> rusqlite::Result<Option<
                 status: row.get(0)?,
                 reason: row.get(1)?,
                 latency_ms: row.get::<_, Option<i64>>(2)?.map(|v| v.max(0) as u64),
+                translation: None,
             })
         },
     )
@@ -180,17 +182,25 @@ pub fn record(
             warn!("Failed to record the mode of a history entry: {e}");
         }
     }
-    if let Err(e) = record_correction_in(&conn, file_name, correction) {
+    write_correction(&conn, file_name, correction);
+}
+
+/// 校正和翻译（M4）各记各的表：只翻译了的不记校正，见 `translate::correction_row`。
+fn write_correction(conn: &Connection, file_name: &str, correction: Option<&CorrectionRecord>) {
+    let row = super::translate::correction_row(correction);
+    if let Err(e) = record_correction_in(conn, file_name, row) {
         warn!("Failed to record the correction of a history entry: {e}");
+    }
+    let translation = correction.and_then(|c| c.translation.as_ref());
+    if let Err(e) = super::translate::record_in(conn, file_name, translation) {
+        warn!("Failed to record the translation of a history entry: {e}");
     }
 }
 
 /// 在历史里重新转写后调用：换成这次的校正结果（这次没走 SPEXT 校正就删掉旧的）。
 pub fn record_correction(app: &AppHandle, file_name: &str, correction: Option<&CorrectionRecord>) {
     if let Some(conn) = open(app) {
-        if let Err(e) = record_correction_in(&conn, file_name, correction) {
-            warn!("Failed to record the correction of a history entry: {e}");
-        }
+        write_correction(&conn, file_name, correction);
     }
 }
 
@@ -275,6 +285,7 @@ mod tests {
             status: "fallback".into(),
             reason: Some("timeout".into()),
             latency_ms: Some(1500),
+            translation: None,
         };
         record_correction_in(&conn, "handy-1.wav", Some(&fell_back)).unwrap();
         assert_eq!(
@@ -285,6 +296,7 @@ mod tests {
             status: "corrected".into(),
             reason: None,
             latency_ms: Some(420),
+            translation: None,
         };
         record_correction_in(&conn, "handy-1.wav", Some(&corrected)).unwrap();
         assert_eq!(

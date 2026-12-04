@@ -627,5 +627,78 @@
         "elevated": "Window running as administrator (cannot read or type)"
       }
     }
+  },
+  "translate": {
+    "none": "Don't translate",
+    "custom": "Other language…",
+    "customPlaceholder": "Language name",
+    "lang": {
+      "en": "English",
+      "zh-Hans": "Simplified Chinese",
+      "zh-Hant": "Traditional Chinese",
+      "ja": "Japanese",
+      "ko": "Korean",
+      "fr": "French",
+      "de": "German",
+      "es": "Spanish",
+      "pt": "Portuguese",
+      "ru": "Russian"
+    },
+    "mode": {
+      "title": "Translate to",
+      "description": "Picking a language makes this a translation mode: one request cleans up what you said and translates it, and only the translation is typed. If you already spoke that language, it is only corrected. If translation fails, the original is typed and you are told.",
+      "list": "Translates to {{lang}}"
+    },
+    "text": {
+      "title": "Text translation",
+      "description": "Select some text and press the shortcut to replace it with a translation: Chinese goes to another language, everything else goes to Chinese. Undo with ⌘Z / Ctrl+Z. If the selection can't be read reliably or changes while translating, your text is left alone and the translation is copied. Up to 4000 characters.",
+      "shortcut": "Shortcut",
+      "shortcutDescription": "Press it after selecting text.",
+      "foreign": "Translate Chinese to",
+      "foreignDescription": "Target when the selected text is Chinese.",
+      "native": "Translate other languages to",
+      "nativeDescription": "Target when the selected text is in another language.",
+      "wholeField": "Translate the whole field when nothing is selected",
+      "wholeFieldDescription": "Off by default. When on and nothing is selected, the whole text field is translated, but only if its full content can be read, it is at most 4000 characters, and the result can be checked afterwards."
+    },
+    "overlay": "To {{lang}}: {{source}}",
+    "notice": {
+      "voiceFailedTitle": "Translation Failed, Typed the Original",
+      "voiceFailed": "The translation didn't work (timeout, request failure, or it failed the check), so the original was typed.",
+      "copiedTitle": "Translation Copied",
+      "copied": "The selection couldn't be replaced (it changed while translating, it isn't editable, or the paste method can't replace it). Your text wasn't touched; the translation is on the clipboard.",
+      "failedTitle": "Translation Failed",
+      "failed": "Nothing was replaced and your text wasn't touched. The selection may be too long or unreadable, or the LLM isn't set up or timed out."
+    },
+    "reason": {
+      "not_configured": "no provider set up",
+      "timeout": "timed out",
+      "request_failed": "request failed",
+      "empty": "empty output",
+      "looks_like_reply": "output looked like a reply or explanation",
+      "echoed_source": "output repeated the original",
+      "wrong_language": "output wasn't in the target language",
+      "length_mismatch": "length too different from the original",
+      "dropped_terms": "a lexicon term was dropped",
+      "too_long": "selection too long (max 4000 characters)",
+      "unreadable": "couldn't read the selection"
+    },
+    "copied": {
+      "selection_changed": "the selection changed",
+      "app_changed": "you switched apps",
+      "field_changed": "you switched text fields",
+      "read_only": "the selected text isn't editable",
+      "cannot_paste": "the paste method can't replace (no paste, external script, or auto-submit)",
+      "paste_failed": "paste failed",
+      "unverified": "couldn't confirm the replacement"
+    },
+    "history": {
+      "source": "Original",
+      "translation": "Translation",
+      "translated": "To {{lang}}",
+      "sameLanguage": "Already {{lang}}, corrected only",
+      "fallback": "Not translated: {{reason}}",
+      "tooltip": "Voice translation"
+    }
   }
 }

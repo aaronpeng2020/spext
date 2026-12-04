@@ -22,8 +22,12 @@ pub struct Learned {
 }
 
 /// 用户把一条历史（`file_name`）的输出 `output` 改成了 `user`（`rules` 是原文）。
-pub fn learn(_app: &AppHandle, file_name: &str, rules: &str, output: &str, user: &str) -> Learned {
+pub fn learn(app: &AppHandle, file_name: &str, rules: &str, output: &str, user: &str) -> Learned {
     if !super::lexicon::current_settings().learn_from_edits {
+        return Learned::default();
+    }
+    // 翻译过的（M4）：改的是译文，和识别、校正的错字无关，不学
+    if super::translate::was_translated(app, file_name) {
         return Learned::default();
     }
     let result = super::lexicon::with_store(|s| {

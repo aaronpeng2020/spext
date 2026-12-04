@@ -10,6 +10,7 @@ import {
 } from "@/bindings";
 import { notify } from "@/stores/noticeStore";
 import { Button } from "@/components/ui/Button";
+import { useHistoryTranslation } from "@/spext/translate/historyTranslation";
 
 /** 保存后告诉用户学到了什么（一行）。 */
 export const learnedText = (t: TFunction, l: Learned): string | null => {
@@ -107,12 +108,15 @@ export const HistoryVersions: React.FC<{
 }> = ({ entry, extra, note, onRestored }) => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const translation = useHistoryTranslation(entry.file_name);
   const raw = entry.transcription_text;
   const corrected =
     entry.post_processed_text && entry.post_processed_text !== raw
       ? entry.post_processed_text
       : null;
   const edited = extra?.edited_text ?? null;
+  // 语音翻译（M4）：输出是译文，原文直接显示在下面，不用展开
+  const translated = translation?.status === "translated" && !!corrected;
   if (!corrected && !edited && !note) return null;
 
   const restore = async () => {
@@ -121,12 +125,39 @@ export const HistoryVersions: React.FC<{
     else notify({ title: t("spext.history.saveFailed") });
   };
 
-  const rows: [string, string][] = [[t("spext.history.version.raw"), raw]];
-  if (corrected) rows.push([t("spext.history.version.corrected"), corrected]);
+  const rows: [string, string][] = [
+    [
+      t(
+        translated
+          ? "spext.translate.history.source"
+          : "spext.history.version.raw",
+      ),
+      raw,
+    ],
+  ];
+  if (corrected)
+    rows.push([
+      t(
+        translated
+          ? "spext.translate.history.translation"
+          : "spext.history.version.corrected",
+      ),
+      corrected,
+    ]);
   if (edited) rows.push([t(`spext.history.version.${editKey(extra)}`), edited]);
 
   return (
     <div className="w-full text-xs text-ink-3">
+      {translated && !open && (
+        <div className="mb-1 flex gap-2">
+          <span className="whitespace-nowrap">
+            {t("spext.translate.history.source")}
+          </span>
+          <span className="text-ink-2 whitespace-pre-wrap break-words select-text">
+            {raw}
+          </span>
+        </div>
+      )}
       <div className="flex items-center gap-3">
         {edited && (
           <span className="px-1.5 py-0.5 rounded border border-line bg-wash">

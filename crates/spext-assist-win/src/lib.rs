@@ -25,6 +25,8 @@ mod process;
 #[cfg(windows)]
 mod reader;
 #[cfg(windows)]
+pub mod selection;
+#[cfg(windows)]
 mod uia;
 #[cfg(windows)]
 mod writer;

@@ -1130,6 +1130,23 @@ async getHistoryMode(fileName: string) : Promise<ModeRef | null> {
 async getHistoryCorrection(fileName: string) : Promise<CorrectionRecord | null> {
     return await TAURI_INVOKE("get_history_correction", { fileName });
 },
+/**
+ * 历史列表里每条显示的翻译状态。
+ */
+async getHistoryTranslation(fileName: string) : Promise<TranslationRecord | null> {
+    return await TAURI_INVOKE("get_history_translation", { fileName });
+},
+async getTranslateSettings() : Promise<TranslateSettings> {
+    return await TAURI_INVOKE("get_translate_settings");
+},
+async setTranslateSettings(settings: TranslateSettings) : Promise<Result<TranslateSettings, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_translate_settings", { settings }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async getCorrectionSettings() : Promise<CorrectionSettings> {
     return await TAURI_INVOKE("get_correction_settings");
 },
@@ -1882,7 +1899,11 @@ reason: string | null;
 /**
  * LLM 这一步用了多久（没发请求时为空）。
  */
-latency_ms: number | null }
+latency_ms: number | null; 
+/**
+ * 语音翻译（M4）的结果；不是翻译模式时为空。
+ */
+translation?: TranslationRecord | null }
 /**
  * 校正的设置。
  */
@@ -2158,7 +2179,8 @@ post_process?: boolean;
  */
 prompt_id?: string | null; 
 /**
- * 翻译的目标语言（M4 用），只留字段。
+ * 翻译模式的目标语言（M4）：内置语言的代码（`en`、`zh-Hans`、`ja`…）或用户自己填的语言名。
+ * 设了就是翻译模式：一次 LLM 调用里校正 + 翻译（`spext::translate`），不用 `prompt_id`。
  */
 target_language?: string | null; 
 /**
@@ -2216,7 +2238,19 @@ export type NoticeCode = "TranscriptionFailed" | "PasteFailed" | "PasteBlockedEl
 /**
  * SPEXT: "fix last" couldn't replace the text in place; the edit is on the clipboard.
  */
-"FixLastCopied"
+"FixLastCopied" | 
+/**
+ * SPEXT: voice translation failed; the original was typed instead.
+ */
+"TranslationFailed" | 
+/**
+ * SPEXT: text translation couldn't replace the selection; the translation is on the clipboard.
+ */
+"TranslateCopied" | 
+/**
+ * SPEXT: text translation failed; nothing was changed.
+ */
+"TranslateFailed"
 export type NoticeLevel = 
 /**
  * Nothing came out, or Handy can't do its job.
@@ -2483,6 +2517,54 @@ export type TranscriptionOutcome =
  * Transcribing or pasting failed.
  */
 "failed"
+/**
+ * 文字翻译的设置。
+ */
+export type TranslateSettings = { 
+/**
+ * 原文是「本国语言」（默认中文）时译成什么（默认英文）。
+ */
+foreign?: string; 
+/**
+ * 原文是别的语言时译成什么（默认简体中文）。
+ */
+native?: string; 
+/**
+ * 没有选中文字时翻译整个输入框（默认关）。
+ */
+whole_field_when_empty?: boolean; 
+/**
+ * 时间预算的基础值（毫秒），再按原文长度往上加，见 `spext_core::translate::budget`。
+ */
+base_timeout_ms?: number }
+/**
+ * 一条语音翻译的结果（存进历史）。
+ */
+export type TranslationRecord = { 
+/**
+ * 目标语言（代码或用户填的语言名）
+ */
+target: string; 
+/**
+ * 判断出的原文语言（`zh-Hans`、`en`…）
+ */
+source_lang: string | null; 
+/**
+ * `translated`（粘贴了译文）、`same_language`（原文已经是目标语言，只校正）、`fallback`（翻译没成，粘贴了原文）
+ */
+status: string; 
+/**
+ * 没成的原因，见 `spext_core::translate::Failure::code`
+ */
+reason: string | null; 
+/**
+ * 翻译请求用了多久（没发请求时为空）
+ */
+latency_ms: number | null; 
+/**
+ * 退回时粘贴的是校正过的原文
+ */
+corrected?: boolean }
 export type TypingTool = "auto" | "wtype" | "kwtype" | "dotool" | "ydotool" | "xdotool"
 export type VadBackend = "silero" | "earshot"
 export type WindowsMicrophonePermissionStatus = { supported: boolean; overall_access: PermissionAccess; device_access: PermissionAccess; app_access: PermissionAccess; desktop_app_access: PermissionAccess }

@@ -372,6 +372,7 @@ pub(crate) fn prune_orphans(conn: &Connection) -> rusqlite::Result<usize> {
         "spext_entry_corrections",
         "spext_entry_asr",
         "spext_entry_edits",
+        "spext_entry_translations",
     ] {
         n += conn.execute(
             &format!(

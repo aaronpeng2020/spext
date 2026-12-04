@@ -51,6 +51,7 @@ pub fn add_default_binding(bindings: &mut HashMap<String, ShortcutBinding>) {
         },
     );
     super::fix::add_default_binding(bindings);
+    super::translate_text::add_default_binding(bindings);
 }
 
 /// 作废记录（「修正上一句」在原处换掉了文字之后）。
@@ -247,6 +248,7 @@ pub fn register(map: &mut HashMap<String, Arc<dyn ShortcutAction>>) {
         Arc::new(PasteOriginalAction) as Arc<dyn ShortcutAction>,
     );
     super::fix::register(map);
+    super::translate_text::register(map);
 }
 
 #[cfg(test)]

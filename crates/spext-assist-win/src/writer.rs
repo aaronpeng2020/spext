@@ -296,6 +296,65 @@ fn restore(saved: &[Saved]) {
     }
 }
 
+/// 剪贴板里的文字（CF_UNICODETEXT），没有文字为 `None`。
+pub(crate) fn read_text() -> Option<String> {
+    let _c = Clipboard::open()?;
+    unsafe {
+        let h = GetClipboardData(CF_UNICODETEXT).ok()?;
+        let g = HGLOBAL(h.0);
+        let size = GlobalSize(g) / 2;
+        let p = GlobalLock(g) as *const u16;
+        if p.is_null() {
+            return None;
+        }
+        let units = std::slice::from_raw_parts(p, size);
+        let end = units.iter().position(|&u| u == 0).unwrap_or(units.len());
+        let s = String::from_utf16_lossy(&units[..end]);
+        let _ = GlobalUnlock(g);
+        Some(s)
+    }
+}
+
+/// 模拟 Ctrl+C 读选中的文字（文字翻译读不到选区时用），读完还原剪贴板。
+/// 剪贴板没变（没有选中）返回 `Ok(None)`。
+pub(crate) fn copy_selection(wait: Duration) -> Result<Option<String>, String> {
+    let saved = backup().ok_or("clipboard busy or too large")?;
+    let before = unsafe { GetClipboardSequenceNumber() };
+    let mut keys = Vec::new();
+    keys.push(vk_input(VK_CONTROL, false));
+    tap(&mut keys, 0x43); // C
+    keys.push(vk_input(VK_CONTROL, true));
+    send(&wrapped(keys))?;
+    let deadline = std::time::Instant::now() + wait;
+    loop {
+        std::thread::sleep(Duration::from_millis(20));
+        let now = unsafe { GetClipboardSequenceNumber() };
+        if now != before {
+            // 应用可能分几次写剪贴板（先清空、再放各种格式）：稍等一下再读
+            std::thread::sleep(Duration::from_millis(30));
+            let text = read_text();
+            restore(&saved);
+            return Ok(text);
+        }
+        if std::time::Instant::now() >= deadline {
+            return Ok(None);
+        }
+    }
+}
+
+/// 把文字放进剪贴板给用户自己粘贴（不标成「不进剪贴板历史」）。
+pub(crate) fn put_text(text: &str) -> Result<(), String> {
+    let _c = Clipboard::open().ok_or("clipboard busy")?;
+    unsafe { EmptyClipboard().map_err(|e| e.to_string())? };
+    let mut w: Vec<u8> = Vec::new();
+    for u in text.encode_utf16().chain(Some(0)) {
+        w.extend_from_slice(&u.to_le_bytes());
+    }
+    put(CF_UNICODETEXT, &w)
+        .then_some(())
+        .ok_or_else(|| "could not set the clipboard".to_string())
+}
+
 pub struct WinWriter;
 
 impl Default for WinWriter {
@@ -309,7 +368,7 @@ impl WinWriter {
         WinWriter
     }
 
-    fn paste(&mut self, text: &str) -> Result<(), String> {
+    pub(crate) fn paste(&mut self, text: &str) -> Result<(), String> {
         let saved = backup().ok_or("clipboard busy or too large")?;
         let seq = set_text(text).ok_or("could not set the clipboard")?;
         let mut keys = Vec::new();

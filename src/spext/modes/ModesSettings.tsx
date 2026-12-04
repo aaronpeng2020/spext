@@ -13,6 +13,9 @@ import { SettingContainer } from "@/components/ui/SettingContainer";
 import { SettingsGroup } from "@/components/ui/SettingsGroup";
 import { Switch } from "@/components/ui/Switch";
 import { RouteSelect } from "@/spext/asr/RouteSelect";
+import { TargetLanguageSelect } from "@/spext/translate/TargetLanguageSelect";
+import { TranslateSettings } from "@/spext/translate/TranslateSettings";
+import { targetLabel } from "@/spext/translate/languages";
 import { ModeShortcut } from "./ModeShortcut";
 import { useModesStore } from "./modesStore";
 
@@ -101,7 +104,9 @@ const ModeCard: React.FC<ModeCardProps> = ({
   };
 
   const enabled = mode.enabled ?? true;
-  const postProcess = mode.post_process ?? false;
+  const target = mode.target_language ?? null;
+  // 翻译模式一定经过 LLM（后端也这么存）
+  const postProcess = (mode.post_process ?? false) || target !== null;
   const globalActivation = (getSetting("shortcut_activation") ??
     "hold_or_toggle") as ShortcutActivation;
   const activationOptions = [
@@ -246,18 +251,33 @@ const ModeCard: React.FC<ModeCardProps> = ({
         />
       </SettingContainer>
       <SettingContainer
-        title={t("spext.modes.postProcess.title")}
-        description={t("spext.modes.postProcess.description")}
+        title={t("spext.translate.mode.title")}
+        description={t("spext.translate.mode.description")}
         grouped
         disabled={!enabled}
       >
-        <Switch
-          checked={postProcess}
-          onChange={(checked) => void save({ post_process: checked })}
-          ariaLabel={t("spext.modes.postProcess.title")}
+        <TargetLanguageSelect
+          allowNone
+          value={target}
+          disabled={!enabled}
+          onChange={(value) => void save({ target_language: value })}
         />
       </SettingContainer>
-      {postProcess && (
+      {target === null && (
+        <SettingContainer
+          title={t("spext.modes.postProcess.title")}
+          description={t("spext.modes.postProcess.description")}
+          grouped
+          disabled={!enabled}
+        >
+          <Switch
+            checked={postProcess}
+            onChange={(checked) => void save({ post_process: checked })}
+            ariaLabel={t("spext.modes.postProcess.title")}
+          />
+        </SettingContainer>
+      )}
+      {postProcess && target === null && (
         <SettingContainer
           title={t("spext.modes.prompt.title")}
           description={t("spext.modes.prompt.description")}
@@ -337,6 +357,7 @@ export const ModesSettings: React.FC = () => {
           {t("spext.modes.add")}
         </Button>
       </div>
+      <TranslateSettings />
     </div>
   );
 };
@@ -353,7 +374,9 @@ export const ModeShortcutList: React.FC<ModeShortcutListProps> = ({
   const { t } = useTranslation();
   const { modes, loaded } = useLoadedModes();
   const shown = modes.filter(
-    (m) => (m.enabled ?? true) && (!postProcessOnly || m.post_process),
+    (m) =>
+      (m.enabled ?? true) &&
+      (!postProcessOnly || m.post_process || m.target_language),
   );
   if (!loaded) return null;
   if (shown.length === 0)
@@ -372,11 +395,17 @@ export const ModeShortcutList: React.FC<ModeShortcutListProps> = ({
         <SettingContainer
           key={mode.id}
           title={mode.name}
-          description={t(
-            mode.post_process
-              ? "spext.modes.list.withPostProcess"
-              : "spext.modes.list.raw",
-          )}
+          description={
+            mode.target_language
+              ? t("spext.translate.mode.list", {
+                  lang: targetLabel(t, mode.target_language),
+                })
+              : t(
+                  mode.post_process
+                    ? "spext.modes.list.withPostProcess"
+                    : "spext.modes.list.raw",
+                )
+          }
           grouped
           layout="horizontal"
         >
