@@ -15,6 +15,9 @@
 name: SPEXT Release
 
 on:
+  # TEMP(M7 验证)：只为让 GitHub 认识这个 workflow，好在 PR 分支上手动触发；合并前删掉
+  pull_request:
+    paths: [".github/workflows/spext-release.yml"]
   workflow_dispatch:
     inputs:
       version:
