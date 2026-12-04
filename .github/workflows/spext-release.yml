@@ -359,7 +359,12 @@ jobs:
           out="$RUNNER_TEMP/nsis-extract"
           rm -rf "$out"
           7z x -y -o"$out" "$installer" >/dev/null
-          find "$out" -maxdepth 3 | head -50
+          find "$out" -type f -printf '%10s  %P\n' | sort -k2
+          # 诊断：包里的 VAD 模型和源文件、target/ 里的各份副本对比（7z 解 NSIS 是否原样）
+          7z | head -2
+          for f in "$out/resources/models/silero-vad-v6.2-F32.gguf" src-tauri/resources/models/silero-vad-v6.2-F32.gguf $(find src-tauri/target -name 'silero-vad-v6.2-F32.gguf' 2>/dev/null); do
+            echo "$(wc -c < "$f") $(sha256sum "$f" | cut -d' ' -f1) $f"
+          done
           bash scripts/spext/check-release-resources.sh dir "$out"
           for f in handy.exe msvcp140.dll vcruntime140.dll; do
             [ -n "$(find "$out" -iname "$f" -print -quit)" ] || { echo "安装包里缺 $f" >&2; exit 1; }

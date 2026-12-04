@@ -34,7 +34,9 @@ check_resources_dir() {
   elif [[ ! -s $server ]]; then
     fail "llama-server 是空文件：$server"
   else
-    ok "llama-server $(wc -c <"$server" | tr -d ' ') 字节"
+    local total
+    total=$(cat "$res/spext-llm/"* 2>/dev/null | wc -c | tr -d ' ')
+    ok "llama-server $(wc -c <"$server" | tr -d ' ') 字节（spext-llm 目录合计 ${total} 字节）"
     if [[ $platform == mac ]]; then
       if command -v lipo >/dev/null; then
         local arch
