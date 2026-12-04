@@ -1,0 +1,7 @@
+// Shared by every target. Signing for an iPhone comes from Signing.xcconfig, which is not
+// in git: copy Signing.example.xcconfig to Signing.xcconfig and set your Team there.
+// Simulator builds don't need it.
+CODE_SIGN_STYLE = Automatic
+// Simulator builds sign locally, with no Team.
+CODE_SIGN_IDENTITY[sdk=iphonesimulator*] = -
+#include? "Signing.xcconfig"

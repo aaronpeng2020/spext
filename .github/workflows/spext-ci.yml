@@ -2,7 +2,8 @@
 # （桌面端 src-tauri、共享核心库 crates/spext-core、本机 LLM 进程管理 crates/spext-llm、
 # 多端同步 crates/spext-sync 和参考服务端 server/、Workers 版服务端 server/workers/），
 # 以及本机内置 LLM 的冒烟测试：从源码编译随应用分发的 llama-server，用很小的模型在 CPU 上跑通；
-# iOS 的核心包（ios-core：Rust 绑定、两个 XCFramework、模拟器里的 Swift 测试、真机切片的链接检查）。
+# iOS 的核心包（ios-core：Rust 绑定、两个 XCFramework、模拟器里的 Swift 测试、真机切片的链接检查）；
+# iOS 工程（ios/）的模拟器构建、真机目标不签名编译和单元测试。
 # 不需要任何密钥，不签名、不打包、不发布。
 # 上游的 Linux 检查（test.yml、code-quality.yml、playwright.yml）原样保留。
 name: SPEXT CI
@@ -376,3 +377,68 @@ jobs:
         continue-on-error: true
         timeout-minutes: 10
         run: cargo run --locked --example compat
+
+  # iOS（ios/，M6）：XcodeGen 生成工程，模拟器构建，真机目标只编译不签名，单元测试。
+  # 工程要 iOS 27 SDK（最低支持 iOS 18），所以用 Xcode 27 的镜像（xcode-27，默认 Xcode 27.1）。
+  # UI 测试也跑一遍、截图作为构件上传，但不挡合并（模拟器里的 UI 测试容易受环境影响）。
+  ios:
+    name: ios (simulator)
+    runs-on: xcode-27
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Xcode and simulators
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes | grep -i ios
+
+      - name: Generate the project
+        run: |
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate
+
+      - name: Build (simulator)
+        run: |
+          xcodebuild -project SPEXT.xcodeproj -scheme SPEXT \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/DerivedData build -quiet
+
+      - name: Build (device, unsigned)
+        run: |
+          xcodebuild -project SPEXT.xcodeproj -scheme SPEXT \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO build -quiet
+
+      - name: Create a simulator
+        run: |
+          runtime=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable)] | last | .identifier')
+          device=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select(.name | test("^iPhone [0-9]+ Pro$"))] | last | .identifier')
+          udid=$(xcrun simctl create "SPEXT CI" "$device" "$runtime")
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+
+      - name: Unit tests
+        timeout-minutes: 15
+        run: tools/run-unit-tests.sh "$UDID"
+
+      - name: UI tests
+        continue-on-error: true
+        timeout-minutes: 15
+        env:
+          TEST_RUNNER_SPEXT_SCREENSHOT_DIR: ${{ runner.temp }}/ios-screenshots
+        run: |
+          mkdir -p "$TEST_RUNNER_SPEXT_SCREENSHOT_DIR"
+          xcodebuild -project SPEXT.xcodeproj -scheme SPEXT -destination "id=$UDID" \
+            -derivedDataPath build/DerivedData -only-testing:SPEXTUITests test -quiet
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ios-screenshots
+          path: ${{ runner.temp }}/ios-screenshots
+          if-no-files-found: ignore

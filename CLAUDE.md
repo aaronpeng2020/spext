@@ -58,7 +58,12 @@ crates/spext-ffi/     给 iOS 的 UniFFI 绑定（M6 工作包 1，不依赖 Tau
 ios/SpextCore/        Swift 包：SpextCore（生成的绑定 + URLSessionTransport 等便利层）、SpextASR（transcribe.cpp 的 Swift 接口）；
                       Frameworks/ 和 Sources/SpextCore/Generated/ 是构建产物，不入库
 ios/scripts/          build-core.sh、build-asr.sh（两个 XCFramework）、test-core.sh（模拟器测试）、link-check.sh（真机切片链接检查）、
-                      patches/（transcribe.cpp 的补丁）；ios/ 下其余目录是别的工作包的
+                      patches/（transcribe.cpp 的补丁）
+ios/（其余）          SPEXT 的 iPhone 应用和键盘（M6；XcodeGen 的 project.yml，最低 iOS 18，生成的 SPEXT.xcodeproj 不入库）：
+                      App/（主应用：引导、首页、历史、设置、听写控制器和热会话）、Keyboard/（键盘扩展：键盘控制器、键盘内 WebView 录音）、
+                      Shared/（App Group 协议 Bridge/、录音 Audio/、识别 / 校正 / 历史的协议和实现 Engines/、键盘界面 KeyboardUI/）、
+                      Activity/ 和 Widgets/（实时活动、控制中心按钮）、Resources/（中英文文字、占位图标）、Tests/（不要宿主的单元测试）、UITests/；
+                      听写底层取自 hex（MIT，LICENSE-hex，来源和提交号见 ios/README.md）；Config/Signing.xcconfig 放开发者 Team，不入库
 server/               同步的参考服务端 spext-sync-server（Rust + hyper + SQLite，只存密文；Dockerfile、README.md 是部署说明）
   workers/            同一个协议的 Cloudflare Workers + D1 版服务端（TypeScript；README.md 是部署说明，scripts/with-local-worker.sh 起本地 Worker 跑一致性测试）
 docs/                 SPEXT 的文档（PLAN.md、phase0/、m1.md ～ m6.md、sync-protocol.md、sync-setup.md（同步的用户文档）、upstream.md）
@@ -69,7 +74,7 @@ eval/                 SPEXT 的评测脚本（音频和模型不入库）；eval
 prototypes/           SPEXT 阶段 0 的原型
 ```
 
-`server/` 和以后的 `ios/` 也都是上游没有的新目录。
+`server/` 和 `ios/` 也都是上游没有的新目录。
 
 ## 构建和测试
 
@@ -130,6 +135,11 @@ bash ios/scripts/test-core.sh    # 模拟器里跑 Swift 测试（自己建 SPEX
                                  # 识别的模型测试：加 SPEXT_ASR_MODELS=<放 GGUF 的目录> SPEXT_ASR_MANIFEST=<ASCEND manifest.jsonl>
 bash ios/scripts/link-check.sh   # 真机切片链接进最小的应用 + 键盘扩展（XcodeGen，不签名），报体积
 cd src-tauri && cargo clippy     # Rust lint
+cd ios && xcodegen generate      # 生成 iOS 工程（brew install xcodegen；要 Xcode 27）
+cd ios && xcodebuild -project SPEXT.xcodeproj -scheme SPEXT -destination 'generic/platform=iOS Simulator' build
+                                 # iOS 模拟器构建，不用签名；真机目标只编译：-destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
+cd ios && tools/run-unit-tests.sh <模拟器 UDID>   # iOS 单元测试（simctl spawn xctest，不启动应用、不要调试器）；
+                                 # 模拟器用 xcrun simctl create 自己建，别动别人的
 ```
 
 自动更新在 M7 之前是关闭的（`src-tauri/src/spext/mod.rs` 的 `updater_disabled()`），不要打开，除非已经接上 SPEXT 自己的更新地址和签名公钥。
