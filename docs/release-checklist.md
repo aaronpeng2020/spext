@@ -23,7 +23,8 @@
    - 在干净的机器（或新用户账户）上装一遍，走下面「二、真机验证」里标 P0 的项目。
 5. **建 Release 草稿**：同一个版本号再跑一次，加 `-f create_draft_release=true`。会建标签 `v<版本>` 和一个**草稿** Release，附上安装包、校验和、发布说明。草稿不公开，在网页上检查、改发布说明后手动点 Publish。
    - **不要勾 Pre-release**：自动更新用的地址是 `releases/latest/download/latest.json`，GitHub 的 `latest` 不包括预发布。测试版就靠标题和发布说明说明是测试版。（反过来，如果想让测试版不被 `latest` 选中，就要改 `tauri.conf.json` 的更新地址，见 m7.md。）
-   - 现在仓库的 `latest` 是 v1.0.5（旧版 Windows 应用）。第一次发布 v2 后，旧版用户在 Releases 页面看到的「最新」会变成 v2；旧版没有自动更新，不受影响。
+   - 现在仓库的 `latest` 是 v1.0.5（旧版 Windows 应用）。第一次不带 Pre-release 标记发布 v2 后，Releases 页面的「最新」会变成 v2，`releases/latest/download/<v1 的文件名>` 这样的链接会失效；旧版没有自动更新，不受影响。
+   - **2.0.0-beta.1 是例外，标成了 Pre-release**（2026-12-04 公开）：这个版本没有公钥、不会查更新，标不标对更新没有影响；标上以后 `latest` 仍是 v1.0.5，不会碰到官网可能在用的旧版下载链接。第一个带更新公钥的版本起按上一条，不勾 Pre-release。
 6. **发布后**：官网的下载链接改到新版本（官网不在本仓库）；关掉这次用到的临时分支。
 
 ### 签名和更新需要的 Secrets

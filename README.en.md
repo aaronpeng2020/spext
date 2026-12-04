@@ -29,7 +29,7 @@ SPEXT is an input assistant for macOS, Windows and iPhone. Hold a shortcut and s
 
 ## Download and install
 
-Beta builds will be published on the [Releases](https://github.com/aaronpeng2020/spext/releases) page (there are no v2 installers yet; the v1.0.x releases there are the discontinued old version).
+The first beta is [2.0.0-beta.1](https://github.com/aaronpeng2020/spext/releases/tag/v2.0.0-beta.1) (2026-12-04, unsigned). It is marked as a pre-release, so "Latest" on the [Releases](https://github.com/aaronpeng2020/spext/releases) page is still the discontinued v1.0.5; make sure you pick the right one.
 
 | Platform                         | Installer                               |
 | -------------------------------- | --------------------------------------- |
