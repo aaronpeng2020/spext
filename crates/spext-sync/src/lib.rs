@@ -14,6 +14,7 @@ pub mod protocol;
 pub mod transport;
 
 pub use engine::{
-    Account, DeviceView, Engine, Options, Paths, Progress, Status, SyncError, SyncReport,
+    Account, DeviceView, Engine, JoinOptions, JoinPreview, Options, Paths, Progress, Rotation,
+    Status, SyncError, SyncReport,
 };
 pub use key::{Pairing, SyncKey};

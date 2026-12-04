@@ -6,6 +6,14 @@ use std::sync::Arc;
 /// 计数占的位数。
 pub const COUNTER_BITS: u32 = 16;
 
+/// 版本号的上限（毫秒部分约到公元 4199 年）。时钟、触发器、合并都饱和在这里，不会溢出成负数或浮点。
+/// 离 `i64::MAX` 留了很大的余量：SQLite 的整数列是有符号 64 位，`hlc + 1` 溢出后会变成 REAL。
+pub const MAX: u64 = 1 << 62;
+
+/// 版本号的毫秒部分最多比「现在」超前多少（协议 §4）。服务端拒收超过的推送，客户端把超过本机时间这么多的记录隔离、
+/// 不推进时钟。这样一台时钟拨到很远未来的设备不能把整个同步空间的版本号永久拖过去。
+pub const MAX_FUTURE_MS: i64 = 24 * 3600 * 1000;
+
 /// 墙钟（毫秒）。测试里换成 [`ManualClock`]。
 pub trait Clock: Send + Sync {
     fn now_ms(&self) -> i64;
@@ -46,9 +54,14 @@ impl Clock for ManualClock {
     }
 }
 
-/// 毫秒转成 HLC 的起点（计数为 0）。负数当 0。
+/// 毫秒转成 HLC 的起点（计数为 0）。负数当 0，太大的饱和到 [`MAX`]。
 pub fn from_ms(ms: i64) -> u64 {
-    (ms.max(0) as u64) << COUNTER_BITS
+    ((ms.max(0) as u64).min(MAX >> COUNTER_BITS)) << COUNTER_BITS
+}
+
+/// 这个版本号是不是超前「现在」太多（见 [`MAX_FUTURE_MS`]）。
+pub fn too_far_ahead(ver: u64, now_ms: i64) -> bool {
+    to_ms(ver) > now_ms.saturating_add(MAX_FUTURE_MS)
 }
 
 /// HLC 里的毫秒部分。
@@ -56,9 +69,9 @@ pub fn to_ms(v: u64) -> i64 {
     (v >> COUNTER_BITS) as i64
 }
 
-/// 本地改动一次：`max(上一次 + 1, 墙钟)`。
+/// 本地改动一次：`max(上一次 + 1, 墙钟)`，饱和在 [`MAX`]。
 pub fn tick(last: u64, now_ms: i64) -> u64 {
-    (last + 1).max(from_ms(now_ms))
+    last.saturating_add(1).max(from_ms(now_ms)).min(MAX)
 }
 
 /// 版本比较：先比 ver，一样再比设备 id（十六进制字符串的字典序），大的赢。
@@ -81,6 +94,17 @@ mod tests {
         let d = tick(c, 2_000);
         assert_eq!(d, from_ms(2_000));
         assert_eq!(to_ms(d), 2_000);
+    }
+
+    #[test]
+    fn the_clock_saturates_instead_of_overflowing() {
+        assert_eq!(tick(u64::MAX, 0), MAX);
+        assert_eq!(tick(MAX, i64::MAX), MAX);
+        assert_eq!(from_ms(i64::MAX), MAX);
+        assert_eq!(from_ms(i64::MIN), 0);
+        assert!(too_far_ahead(from_ms(1_000 + MAX_FUTURE_MS + 1), 1_000));
+        assert!(!too_far_ahead(from_ms(1_000 + MAX_FUTURE_MS), 1_000));
+        assert!(!too_far_ahead(u64::MAX, i64::MAX));
     }
 
     #[test]

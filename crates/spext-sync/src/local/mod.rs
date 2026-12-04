@@ -63,16 +63,33 @@ pub(crate) const WHEN_LOCAL: &str = "WHEN (SELECT applying = 0 FROM spext_sync_c
 pub(crate) const NOW_MS_SQL: &str = "COALESCE((SELECT fake_now FROM spext_sync_ctl WHERE id = 1), \
      CAST((julianday('now') - 2440587.5) * 86400000.0 AS INTEGER))";
 
+/// 版本号的上限（SQL 里用，见 [`hlc::MAX`]）。
+pub(crate) const HLC_MAX_SQL: &str = "4611686018427387904";
+
+/// 毫秒数（SQL 表达式，可能是远端写进来的任意值）转成版本号：先夹在 0 和上限之间再乘，免得整数溢出变成 REAL。
+pub(crate) fn ver_of_ms_sql(ms: &str) -> String {
+    format!("(MIN(MAX(CAST({ms} AS INTEGER), 0), 70368744177663) * 65536)")
+}
+
+/// 触发器里推时钟：`MIN(MAX(hlc + 1, 现在), 上限)`。饱和在上限，`hlc + 1` 不会溢出。
+pub(crate) fn tick_sql() -> String {
+    format!(
+        "UPDATE spext_sync_ctl SET hlc = MIN(MAX(hlc + 1, {}), {HLC_MAX_SQL}) WHERE id = 1;",
+        ver_of_ms_sql(&format!("({NOW_MS_SQL})"))
+    )
+}
+
 /// 触发器里「把这些 key 标成脏」的语句。`keys` 是一个 `SELECT <表达式> AS k FROM ...` 子查询。
 /// 不用 `INSERT OR REPLACE`：触发它的语句如果带了冲突子句（`INSERT OR IGNORE` 之类），会盖掉触发器里的。
 pub(crate) fn mark_sql(coll: &str, keys: &str) -> String {
     format!(
-        "UPDATE spext_sync_ctl SET hlc = MAX(hlc + 1, ({NOW_MS_SQL}) * 65536) WHERE id = 1;
+        "{}
          UPDATE spext_sync_dirty SET ver = (SELECT hlc FROM spext_sync_ctl WHERE id = 1), tomb = 0
            WHERE coll = '{coll}' AND key IN (SELECT k FROM ({keys}));
          INSERT INTO spext_sync_dirty (coll, key, ver)
            SELECT '{coll}', k, (SELECT hlc FROM spext_sync_ctl WHERE id = 1) FROM ({keys})
-           WHERE k IS NOT NULL AND k NOT IN (SELECT key FROM spext_sync_dirty WHERE coll = '{coll}');"
+           WHERE k IS NOT NULL AND k NOT IN (SELECT key FROM spext_sync_dirty WHERE coll = '{coll}');",
+        tick_sql()
     )
 }
 
@@ -105,6 +122,21 @@ pub enum Applied {
     Defer,
     /// 不用写（本机已经忘掉了这条）
     Skip,
+    /// 内容不合法（例如历史条目的主键不是 UUID）：不写、不记版本，计入拒收
+    Reject,
+}
+
+/// 开同步 / 换同步空间时，本机已有的数据怎么处理。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Enroll {
+    /// 同步空间变了才把已有数据全部标成待推送（删除标记只带一年以内的，协议 §6.3）。第一次开同步、换密钥用
+    Auto,
+    /// 同步空间变了也**不**上传已有数据：清掉待推送的，之后改动的才推（加入别人给的链接时，协议 §2.2）
+    Skip,
+    /// 不管空间变没变，把已有数据全部标成待推送（删除标记只带一年以内的）。加入时没上传、之后用户决定上传时用
+    Existing,
+    /// 服务端回退了：同一个空间，全部重推，**包括**一年以前的删除标记（协议 §5.5）
+    Rewind,
 }
 
 /// 合并时顺带要告诉应用的事。
@@ -177,7 +209,7 @@ pub struct Incoming {
 }
 
 /// 合并一条的结果（给引擎记账）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Merge {
     /// 远端的新，写进来了
     Applied,
@@ -187,6 +219,53 @@ pub enum Merge {
     Skipped,
     /// 依赖还没到
     Deferred,
+    /// 内容不合法，不写
+    Rejected,
+    /// 写本地库时出错（只回滚了这一条，别的照常）。里面是错误的种类，不含用户内容
+    Failed(String),
+}
+
+/// 写本地库的错误是不是「环境」的问题（库被锁、磁盘满、读写失败）：这种不是某一条记录的错，
+/// 整批停下、过一会儿重试；别的错（约束、类型）只算这一条失败。
+pub fn is_environmental(e: &rusqlite::Error) -> bool {
+    use rusqlite::ErrorCode::*;
+    matches!(
+        e,
+        rusqlite::Error::SqliteFailure(f, _) if matches!(
+            f.code,
+            DatabaseBusy | DatabaseLocked | OutOfMemory | SystemIoFailure | DiskFull
+                | CannotOpen | ReadOnly | FileLockingProtocolFailed | NotADatabase
+                | DatabaseCorrupt | PermissionDenied | OperationInterrupted
+        )
+    )
+}
+
+/// 给日志和报错用的错误说明：不带用户内容（SQLite 的语法错误会把语句原文带出来，里面可能有远端写进来的内容）。
+pub fn describe_error(e: &rusqlite::Error) -> String {
+    match e {
+        rusqlite::Error::SqliteFailure(f, msg) => {
+            let safe = msg
+                .as_deref()
+                .filter(|m| !m.contains(['"', '\'', '\0']) && m.len() < 200);
+            match safe {
+                Some(m) => format!("{:?} ({}): {m}", f.code, f.extended_code),
+                None => format!("{:?} ({})", f.code, f.extended_code),
+            }
+        }
+        rusqlite::Error::InvalidColumnType(i, name, t) => {
+            format!("invalid column type {t} at {i} ({name})")
+        }
+        rusqlite::Error::InvalidColumnName(n) => format!("invalid column name {n}"),
+        rusqlite::Error::QueryReturnedNoRows => "query returned no rows".into(),
+        other => {
+            // 别的种类只给名字
+            let d = format!("{other:?}");
+            d.split(['(', ' ', '{'])
+                .next()
+                .unwrap_or("error")
+                .to_string()
+        }
+    }
 }
 
 /// 只建表和触发器，不打开同步（给应用在启动时调，见 [`crate::hooks`]）。
@@ -199,6 +278,8 @@ impl LocalDb {
     pub fn open(path: &Path, adapter: Box<dyn Adapter>) -> Result<Self> {
         let conn = Connection::open(path)?;
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        // 合并时每条记录一个保存点：子日志放内存里，不然每条都要写一次临时文件（5 万条的全量拉取慢一倍）
+        conn.pragma_update(None, "temp_store", "MEMORY")?;
         Self::with_conn(conn, adapter)
     }
 
@@ -250,7 +331,7 @@ impl LocalDb {
     pub fn observe(&self, ver: u64) -> Result<()> {
         self.conn.execute(
             "UPDATE spext_sync_ctl SET hlc = MAX(hlc, ?1) WHERE id = 1",
-            params![ver as i64],
+            params![ver.min(hlc::MAX) as i64],
         )?;
         Ok(())
     }
@@ -262,14 +343,55 @@ impl LocalDb {
         Ok(())
     }
 
-    /// 开同步并对准同步空间。空间变了（第一次开、换了密钥、服务端回退了）就把所有数据重新标成脏：
-    /// 有版本的按原来的版本（删除标记也带上，一年以内的），没版本的按行自己的更新时间。
-    pub fn enable(&mut self, space: &str, now_ms: i64, force_reenroll: bool) -> Result<bool> {
-        let current = self.space()?;
-        let changed = current != space || force_reenroll;
+    /// 开同步并对准同步空间。按 `mode` 把已有数据重新标成脏（见 [`Enroll`]）：
+    /// 有版本的按原来的版本，没版本的按行自己的更新时间。返回同步空间是否变了。
+    pub fn enable(&mut self, space: &str, now_ms: i64, mode: Enroll) -> Result<bool> {
+        let changed = self.space()? != space;
         let tx = self.conn.transaction()?;
-        if changed {
-            let horizon = hlc::from_ms(now_ms - TOMBSTONE_CARRY_MS) as i64;
+        Self::enroll_in(&tx, self.adapter.as_ref(), changed, now_ms, mode)?;
+        tx.execute(
+            "UPDATE spext_sync_ctl SET enabled = 1, space = ?1 WHERE id = 1",
+            params![space],
+        )?;
+        tx.commit()?;
+        Ok(changed)
+    }
+
+    /// 如果按 `mode` 对准 `space`，会有多少条要推送（只算，不改库：在事务里做一遍再回滚）。
+    pub fn enroll_preview(&mut self, space: &str, now_ms: i64, mode: Enroll) -> Result<u64> {
+        let changed = self.space()? != space;
+        let tx = self.conn.transaction()?;
+        Self::enroll_in(&tx, self.adapter.as_ref(), changed, now_ms, mode)?;
+        let n: i64 = tx.query_row("SELECT COUNT(*) FROM spext_sync_dirty", [], |r| r.get(0))?;
+        tx.rollback()?;
+        Ok(n as u64)
+    }
+
+    fn enroll_in(
+        tx: &Connection,
+        adapter: &dyn Adapter,
+        changed: bool,
+        now_ms: i64,
+        mode: Enroll,
+    ) -> Result<()> {
+        let all = match mode {
+            Enroll::Auto => changed,
+            Enroll::Skip => {
+                if changed {
+                    // 加入别的空间但不上传已有数据：上一个空间没推完的也不推到新空间
+                    tx.execute("DELETE FROM spext_sync_dirty", [])?;
+                }
+                false
+            }
+            Enroll::Existing | Enroll::Rewind => true,
+        };
+        if all {
+            // 回退时一年以前的删除标记也要带上：服务端从备份恢复后可能正好丢了它们，不带的话删掉的东西会复活
+            let horizon = if mode == Enroll::Rewind {
+                0
+            } else {
+                hlc::from_ms(now_ms.saturating_sub(TOMBSTONE_CARRY_MS)) as i64
+            };
             // 有版本的：按原版本重推（忘掉的不推；太老的删除标记不带）
             tx.execute(
                 "INSERT INTO spext_sync_dirty (coll, key, ver, tomb)
@@ -279,19 +401,60 @@ impl LocalDb {
                     tomb = MAX(spext_sync_dirty.tomb, excluded.tomb)",
                 params![horizon],
             )?;
-            self.adapter.enroll(&tx)?;
+            adapter.enroll(tx)?;
             // 时钟至少要到已有的最大版本
             tx.execute(
-                "UPDATE spext_sync_ctl SET hlc = MAX(hlc, COALESCE((SELECT MAX(ver) FROM spext_sync_dirty), 0)) WHERE id = 1",
+                &format!("UPDATE spext_sync_ctl SET hlc = MIN(MAX(hlc, COALESCE((SELECT MAX(ver) FROM spext_sync_dirty), 0)), {HLC_MAX_SQL}) WHERE id = 1"),
                 [],
             )?;
         }
+        Ok(())
+    }
+
+    /// 待推送的最大版本号（没有为 0）。
+    pub fn max_dirty_ver(&self) -> Result<u64> {
+        self.conn
+            .query_row(
+                "SELECT COALESCE(MAX(ver), 0) FROM spext_sync_dirty",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .map(|v| v.max(0) as u64)
+    }
+
+    /// 时钟曾经快过（改动的版本号超前服务器太多、推不上去），现在钟已经对了：
+    /// 把版本号大于 `limit` 的待推送改成从 `base` 往后的新版本，时钟退回来。这些版本没有被服务端收下过，
+    /// 别的设备没见过，改掉是安全的。返回改了几条。
+    pub fn rebase_future(&self, limit: u64, base: u64) -> Result<u64> {
+        let rows: Vec<(String, String)> = self
+            .conn
+            .prepare("SELECT coll, key FROM spext_sync_dirty WHERE ver > ?1 ORDER BY ver")?
+            .query_map(params![limit as i64], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_>>()?;
+        if rows.is_empty() {
+            return Ok(0);
+        }
+        // 新版本不能比本机已经确认过的（推上去的、合并进来的）版本小
+        let known: i64 = self.conn.query_row(
+            "SELECT COALESCE(MAX(ver), 0) FROM spext_sync_rows WHERE ver <= ?1",
+            params![limit as i64],
+            |r| r.get(0),
+        )?;
+        let mut v = base.max(known.max(0) as u64);
+        let tx = self.conn.unchecked_transaction()?;
+        for (coll, key) in &rows {
+            v = v.saturating_add(1);
+            tx.execute(
+                "UPDATE spext_sync_dirty SET ver = ?3 WHERE coll = ?1 AND key = ?2",
+                params![coll, key, v as i64],
+            )?;
+        }
         tx.execute(
-            "UPDATE spext_sync_ctl SET enabled = 1, space = ?1 WHERE id = 1",
-            params![space],
+            "UPDATE spext_sync_ctl SET hlc = ?1 WHERE id = 1",
+            params![v as i64],
         )?;
         tx.commit()?;
-        Ok(changed)
+        Ok(rows.len() as u64)
     }
 
     pub fn dirty_count(&self) -> Result<u64> {
@@ -415,18 +578,30 @@ impl LocalDb {
         let mut out = Vec::with_capacity(records.len());
         let mut max_ver = 0;
         for r in records {
-            max_ver = max_ver.max(r.ver);
-            out.push(Self::merge_one(
-                &tx,
-                self.adapter.as_ref(),
-                &self.device,
-                r,
-                fx,
-            )?);
+            // 每条一个保存点：一条写不进去（坏数据、约束冲突）只回滚这一条，不让整批、整个同步空间卡住
+            tx.prepare_cached("SAVEPOINT spext_sync_rec")?.execute([])?;
+            let mut one = ApplyEffects::default();
+            match Self::merge_one(&tx, self.adapter.as_ref(), &self.device, r, &mut one) {
+                Ok(m) => {
+                    tx.prepare_cached("RELEASE spext_sync_rec")?.execute([])?;
+                    if !matches!(m, Merge::Deferred | Merge::Rejected) {
+                        max_ver = max_ver.max(r.ver);
+                    }
+                    fx.removed_files.extend(one.removed_files);
+                    out.push(m);
+                }
+                Err(e) => {
+                    tx.execute_batch("ROLLBACK TO spext_sync_rec; RELEASE spext_sync_rec")?;
+                    if is_environmental(&e) {
+                        return Err(e);
+                    }
+                    out.push(Merge::Failed(describe_error(&e)));
+                }
+            }
         }
         tx.execute(
             "UPDATE spext_sync_ctl SET applying = 0, hlc = MAX(hlc, ?1) WHERE id = 1",
-            params![max_ver as i64],
+            params![max_ver.min(hlc::MAX) as i64],
         )?;
         tx.commit()?;
         Ok(out)
@@ -472,7 +647,7 @@ impl LocalDb {
             // 一边是删除、一边是修改：删除赢。删除标记要盖过对方的版本（服务端每条只留最新的一份，
             // 以后新加入的设备只看得到它），所以重新打一个更新的删除标记推上去。
             let restamp = |conn: &Connection| -> Result<()> {
-                let v = r.ver.max(local_ver) + 1;
+                let v = r.ver.max(local_ver).saturating_add(1).min(hlc::MAX);
                 conn.execute(
                     "UPDATE spext_sync_ctl SET hlc = MAX(hlc, ?1) WHERE id = 1",
                     params![v as i64],
@@ -492,6 +667,9 @@ impl LocalDb {
             }
             if deleted && !local_deleted && !newer {
                 let applied = adapter.apply(conn, &r.coll, &r.key, None, fx)?;
+                if applied == Applied::Reject {
+                    return Ok(Merge::Rejected);
+                }
                 debug_assert!(applied != Applied::Defer);
                 Self::set_meta(conn, &r.coll, &r.key, r.ver, &r.dev, true, false)?;
                 restamp(conn)?;
@@ -512,6 +690,7 @@ impl LocalDb {
         let applied = adapter.apply(conn, &r.coll, &r.key, r.body.as_ref(), fx)?;
         match applied {
             Applied::Defer => Ok(Merge::Deferred),
+            Applied::Reject => Ok(Merge::Rejected),
             Applied::Done | Applied::Skip => {
                 Self::set_meta(
                     conn,
@@ -571,12 +750,7 @@ pub(crate) fn mark_tomb(conn: &Connection, coll: &str, key: &str) -> Result<()> 
     if !enabled {
         return Ok(());
     }
-    conn.execute(
-        &format!(
-            "UPDATE spext_sync_ctl SET hlc = MAX(hlc + 1, ({NOW_MS_SQL}) * 65536) WHERE id = 1"
-        ),
-        [],
-    )?;
+    conn.execute_batch(&tick_sql())?;
     conn.execute(
         "INSERT INTO spext_sync_dirty (coll, key, ver, tomb)
          VALUES (?1, ?2, (SELECT hlc FROM spext_sync_ctl WHERE id = 1), 1)

@@ -8,7 +8,7 @@ use spext_core::lexicon::{store::Store, PairSource, Source};
 use spext_sync::hooks;
 use spext_sync::local::history::{HistoryAdapter, ENTRY, HANDY_SCHEMA_FOR_TESTS};
 use spext_sync::local::lexicon::LexiconAdapter;
-use spext_sync::local::{ApplyEffects, Incoming, Loaded, LocalDb, Merge};
+use spext_sync::local::{ApplyEffects, Enroll, Incoming, Loaded, LocalDb, Merge};
 use std::collections::BTreeMap;
 use tempfile::TempDir;
 
@@ -68,7 +68,7 @@ impl Dev {
             LocalDb::open(&dir.path().join("history.db"), Box::new(HistoryAdapter)).unwrap();
         for db in [&mut lex, &mut his] {
             db.device = format!("{name:0>32}");
-            db.enable("space", NOW, false).unwrap();
+            db.enable("space", NOW, Enroll::Auto).unwrap();
         }
         Dev {
             _dir: dir,
@@ -138,7 +138,8 @@ impl Dev {
             };
             let m = db
                 .merge_batch(std::slice::from_ref(&r), &mut self.fx)
-                .unwrap()[0];
+                .unwrap()
+                .remove(0);
             if m == Merge::Deferred {
                 self.pending.push(r);
             }
@@ -622,9 +623,9 @@ fn no_echo_and_nothing_recorded_while_disabled() {
     b.store.add_term("关着时加的", Source::Manual).unwrap();
     assert_eq!(b.lex.dirty_count().unwrap(), 0);
     // 再打开（同一个空间）不重新登记；换空间时才把没同步过的都登记上
-    b.lex.enable("space", NOW, false).unwrap();
+    b.lex.enable("space", NOW, Enroll::Auto).unwrap();
     assert_eq!(b.lex.dirty_count().unwrap(), 0);
-    b.lex.enable("space2", NOW, false).unwrap();
+    b.lex.enable("space2", NOW, Enroll::Auto).unwrap();
     assert!(b.lex.dirty_count().unwrap() >= 2);
 }
 
@@ -649,8 +650,8 @@ fn existing_data_is_enrolled_with_its_own_times_and_kept_intact() {
     let mut his = LocalDb::open(&dir.path().join("history.db"), Box::new(HistoryAdapter)).unwrap();
     // 只建表和触发器不登记
     assert_eq!(lex.dirty_count().unwrap(), 0);
-    lex.enable("s", NOW, false).unwrap();
-    his.enable("s", NOW, false).unwrap();
+    lex.enable("s", NOW, Enroll::Auto).unwrap();
+    his.enable("s", NOW, Enroll::Auto).unwrap();
     // 词条 2（老词、老对）、改正对 1、次数 1、样例 1；历史 1
     assert_eq!(lex.dirty_count().unwrap(), 5);
     assert_eq!(his.dirty_count().unwrap(), 1);

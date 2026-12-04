@@ -9,7 +9,8 @@
 //! [`crate::hooks::entry_deleted`]。
 
 use super::{
-    mark_sql, uuid7_sql, Adapter, Applied, ApplyEffects, Loaded, Result, WHEN_ACTIVE, WHEN_LOCAL,
+    mark_sql, uuid7_sql, ver_of_ms_sql, Adapter, Applied, ApplyEffects, Loaded, Result,
+    WHEN_ACTIVE, WHEN_LOCAL,
 };
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Map, Value};
@@ -141,8 +142,36 @@ fn json_to_sql(v: Option<&Value>) -> rusqlite::types::Value {
     }
 }
 
-fn sql_quote(s: &str) -> String {
-    format!("'{}'", s.replace('\'', "''"))
+/// 条目的同步 id 必须是小写、带连字符的 UUID（`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`，协议 §6.4）。
+/// 它会拼进本机生成的文件名里（`sync-<id>.wav`），所以不能放任意字符。
+pub fn is_entry_id(id: &str) -> bool {
+    id.len() == 36
+        && id.bytes().enumerate().all(|(i, b)| match i {
+            8 | 13 | 18 | 23 => b == b'-',
+            _ => b.is_ascii_digit() || (b'a'..=b'f').contains(&b),
+        })
+}
+
+/// 远端给的录音文件名能不能原样用（协议 §6.4）：应用会拿它在录音目录里拼路径、删文件，
+/// 所以只收「一个文件名」：1～100 个 `A–Z a–z 0–9 . _ -`，不以 `.` 开头，没有 `..`，
+/// 不是 Windows 的保留设备名（`CON`、`NUL`、`COM1`……）。不合格的用本机生成的名字。
+pub fn is_safe_file_name(name: &str) -> bool {
+    if name.is_empty()
+        || name.len() > 100
+        || name.starts_with('.')
+        || name.contains("..")
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_' || b == b'-')
+    {
+        return false;
+    }
+    let stem = name.split('.').next().unwrap_or("").to_ascii_uppercase();
+    let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || ((stem.starts_with("COM") || stem.starts_with("LPT"))
+            && stem.len() == 4
+            && stem.as_bytes()[3].is_ascii_digit());
+    !reserved
 }
 
 fn file_name_of(conn: &Connection, id: &str) -> Result<Option<String>> {
@@ -240,11 +269,16 @@ impl HistoryAdapter {
         body: Option<&Value>,
         fx: &mut ApplyEffects,
     ) -> Result<Applied> {
+        if !is_entry_id(id) {
+            // 主键会拼进文件名；不是我们发的格式，不收
+            return Ok(Applied::Reject);
+        }
         let local = file_name_of(conn, id)?;
         let Some(body) = body else {
             // 删除：删掉行和 SPEXT 的附表，留着映射（以后同一个 id 的记录还能对上）
             if let Some(fname) = local {
-                if row_exists(conn, &fname)? {
+                // 只把合法的文件名交给应用去删录音（本机生成的都合法；双保险）
+                if row_exists(conn, &fname)? && is_safe_file_name(&fname) {
                     fx.removed_files.push(fname.clone());
                 }
                 conn.execute(
@@ -261,7 +295,16 @@ impl HistoryAdapter {
                     "UPDATE spext_entry_edits SET deleted = 1 WHERE file_name = ?1",
                     [&fname],
                 )?;
-                conn.execute_batch(&RETIRE_SQL.replace("{F}", &sql_quote(&fname)))?;
+                // 参数绑定，不拼字符串（文件名里可能有任何字符）
+                conn.execute(
+                    "INSERT INTO spext_sync_entry_retired (file_name, id)
+                     SELECT file_name, id FROM spext_sync_entry_ids WHERE file_name = ?1",
+                    [&fname],
+                )?;
+                conn.execute(
+                    "DELETE FROM spext_sync_entry_ids WHERE file_name = ?1",
+                    [&fname],
+                )?;
             }
             return Ok(Applied::Done);
         };
@@ -271,11 +314,12 @@ impl HistoryAdapter {
         let fname = match local {
             Some(f) => f,
             None => {
-                // 新条目：沿用原设备的文件名，本机已经有同名的（两台设备同一秒录的）就换一个
+                // 新条目：沿用原设备的文件名，本机已经有同名的（两台设备同一秒录的）或者名字不合法
+                // （路径、`..`、奇怪的字符：应用删录音时会拿它拼路径）就用本机生成的
                 let wanted = obj
                     .get("file_name")
                     .and_then(Value::as_str)
-                    .filter(|s| !s.is_empty())
+                    .filter(|s| is_safe_file_name(s))
                     .map(str::to_string);
                 let taken = |f: &str| -> Result<bool> {
                     Ok(row_exists(conn, f)?
@@ -377,6 +421,9 @@ impl HistoryAdapter {
     }
 
     fn apply_edit(conn: &Connection, id: &str, body: Option<&Value>) -> Result<Applied> {
+        if !is_entry_id(id) {
+            return Ok(Applied::Reject);
+        }
         let Some(fname) = file_name_of(conn, id)? else {
             // 条目还没到；条目已经删了（或本机忘掉了）就不用等
             return Ok(if body.is_some() && !super::parent_gone(conn, ENTRY, id)? {
@@ -521,21 +568,24 @@ impl Adapter for HistoryAdapter {
         conn.execute(
             &format!(
                 "INSERT INTO spext_sync_dirty (coll, key, ver)
-                 SELECT '{ENTRY}', m.id, h.timestamp * 1000 * 65536 FROM transcription_history h
+                 SELECT '{ENTRY}', m.id, {} FROM transcription_history h
                  JOIN spext_sync_entry_ids m ON m.file_name = h.file_name
                  WHERE NOT EXISTS (SELECT 1 FROM spext_sync_rows r WHERE r.coll = '{ENTRY}' AND r.key = m.id)
-                 ON CONFLICT(coll, key) DO NOTHING"
+                 ON CONFLICT(coll, key) DO NOTHING",
+                // 时间是远端也能写进来的值：先夹住再乘，免得溢出
+                ver_of_ms_sql("MIN(MAX(h.timestamp, 0), 70368744177) * 1000")
             ),
             [],
         )?;
         conn.execute(
             &format!(
                 "INSERT INTO spext_sync_dirty (coll, key, ver)
-                 SELECT '{ENTRY_EDIT}', m.id, e.updated_at * 65536 FROM spext_entry_edits e
+                 SELECT '{ENTRY_EDIT}', m.id, {} FROM spext_entry_edits e
                  JOIN spext_sync_entry_ids m ON m.file_name = e.file_name
                  JOIN transcription_history h ON h.file_name = e.file_name
                  WHERE NOT EXISTS (SELECT 1 FROM spext_sync_rows r WHERE r.coll = '{ENTRY_EDIT}' AND r.key = m.id)
-                 ON CONFLICT(coll, key) DO NOTHING"
+                 ON CONFLICT(coll, key) DO NOTHING",
+                ver_of_ms_sql("e.updated_at")
             ),
             [],
         )?;
@@ -584,3 +634,55 @@ CREATE TABLE IF NOT EXISTS transcription_history (
 );
 PRAGMA user_version = 4;
 ";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn entry_ids_and_file_names_are_validated() {
+        assert!(is_entry_id("0190a0a0-0000-7000-8000-000000000001"));
+        for bad in [
+            "",
+            "../../x",
+            "0190A0A0-0000-7000-8000-000000000001",
+            "0190a0a0000070008000000000000001",
+            "{0190a0a0-0000-7000-8000-000000000001}",
+            "0190a0a0-0000-7000-8000-00000000000/",
+        ] {
+            assert!(!is_entry_id(bad), "{bad}");
+        }
+        for ok in [
+            "handy-1760000000.wav",
+            "sync-0190a0a0-0000-7000-8000-000000000001.wav",
+            "a_b-c.WAV",
+        ] {
+            assert!(is_safe_file_name(ok), "{ok}");
+        }
+        for bad in [
+            "",
+            ".",
+            "..",
+            ".hidden",
+            "../../../../etc/x",
+            "/etc/passwd",
+            "C:\\Windows\\x.wav",
+            "C:x.wav",
+            "a/b.wav",
+            "a\\b.wav",
+            "a..b.wav",
+            "a\0b.wav",
+            "a b.wav",
+            "会话.wav",
+            "CON",
+            "nul.wav",
+            "com1.wav",
+            "LPT9.txt",
+            &"a".repeat(101),
+        ] {
+            assert!(!is_safe_file_name(bad), "{bad:?}");
+        }
+        assert!(is_safe_file_name("console.wav"));
+        assert!(is_safe_file_name("com10.wav"));
+    }
+}

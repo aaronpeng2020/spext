@@ -581,8 +581,10 @@ impl Adapter for LexiconAdapter {
             conn.execute(
                 &format!(
                     "INSERT INTO spext_sync_dirty (coll, key, ver)
-                     SELECT '{coll}', {key}, MAX({ver}, 1) * 65536 FROM {from} WHERE {}
+                     SELECT '{coll}', {key}, {} FROM {from} WHERE {}
                      ON CONFLICT(coll, key) DO NOTHING",
+                    // 更新时间是远端也能写进来的值：夹住再乘，免得溢出
+                    super::ver_of_ms_sql(&format!("MAX({ver}, 1)")),
                     not_synced(coll, &key)
                 ),
                 [],

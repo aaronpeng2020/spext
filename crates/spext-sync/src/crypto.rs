@@ -21,8 +21,10 @@ const RID_TAG: &[u8] = b"spext-sync/v1/rid";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CryptoError {
-    /// 格式不对（太短、版本不认识、补齐不对）
+    /// 格式不对（太短、补齐不对）
     Format,
+    /// 密文格式版本不认识（以后的版本写的）：不是坏数据，留着等升级（协议 §3.3）
+    UnknownVersion(u8),
     /// 解不开：密钥错、密文或元数据被改过、调包
     Auth,
     /// 解开了但内容不对（JSON 坏了、记录 id 和内容对不上）
@@ -33,6 +35,7 @@ impl std::fmt::Display for CryptoError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             CryptoError::Format => write!(f, "malformed ciphertext"),
+            CryptoError::UnknownVersion(v) => write!(f, "ciphertext format {v} is not supported"),
             CryptoError::Auth => write!(f, "ciphertext failed authentication"),
             CryptoError::Content => write!(f, "decrypted record is inconsistent"),
         }
@@ -143,7 +146,12 @@ fn seal_raw(key: &[u8; 32], nonce: &[u8; NONCE_LEN], aad: &[u8], plain: &[u8]) -
 }
 
 fn open_raw(key: &[u8; 32], aad: &[u8], blob: &[u8]) -> Result<Vec<u8>, CryptoError> {
-    if blob.len() < 1 + NONCE_LEN + TAG_LEN || blob[0] != BLOB_VERSION {
+    match blob.first() {
+        None => return Err(CryptoError::Format),
+        Some(&v) if v != BLOB_VERSION => return Err(CryptoError::UnknownVersion(v)),
+        _ => {}
+    }
+    if blob.len() < 1 + NONCE_LEN + TAG_LEN {
         return Err(CryptoError::Format);
     }
     let cipher = XChaCha20Poly1305::new(key.into());
@@ -288,7 +296,8 @@ mod tests {
         assert_eq!(open(&k, &meta, &blob[..20]), Err(CryptoError::Format));
         let mut b = blob.clone();
         b[0] = 2;
-        assert_eq!(open(&k, &meta, &b), Err(CryptoError::Format));
+        assert_eq!(open(&k, &meta, &b), Err(CryptoError::UnknownVersion(2)));
+        assert_eq!(open(&k, &meta, &[]), Err(CryptoError::Format));
     }
 
     #[test]

@@ -252,7 +252,12 @@ fn three_devices_over_http() {
     assert_eq!(snapshot(&a.files), snapshot(&b.files));
 
     // ---- 换密钥：A 生成新密钥，旧空间关闭；B 用新链接重新加入 ----
-    let (new_pairing, _) = a.engine.rotate().unwrap();
+    let rotation = a.engine.rotate().unwrap();
+    assert!(
+        rotation.error.is_none() && rotation.old_space_closed,
+        "{rotation:?}"
+    );
+    let new_pairing = rotation.pairing;
     assert_ne!(new_pairing.key, key);
     assert_eq!(b.engine.sync().unwrap_err(), SyncError::SpaceClosed);
     assert_eq!(c.engine.sync().unwrap_err(), SyncError::SpaceClosed);
