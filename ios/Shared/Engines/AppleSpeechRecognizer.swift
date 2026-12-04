@@ -3,7 +3,7 @@
 // ios/HEXMobile/OnDeviceSpeechTranscriber.swift @ d482f61. See ios/LICENSE-hex.
 // SPEXT: one recognizer for the app and the keyboard, in the language Settings › Recognition
 // picks; hex's automatic language picking, two-language merge, asset reservations and
-// model-install bookkeeping are left out.
+// model-install bookkeeping are left out. Work package 3: `isAvailableHere`, the history record.
 
 import AVFAudio
 import Foundation
@@ -11,11 +11,21 @@ import Speech
 
 /// Apple's on-device speech recognition: `SpeechAnalyzer` (`SpeechTranscriber`, else
 /// `DictationTranscriber` for languages it lacks) on iOS 26+, `SFSpeechRecognizer` on device
-/// before. Nothing leaves the iPhone. A stand-in until work package 3's own models.
+/// before. Nothing leaves the iPhone. SPEXT uses it while its own models aren't downloaded,
+/// and in a keyboard short of memory (it runs in a system process).
 nonisolated struct AppleSpeechRecognizer: SpeechRecognizing {
     let language: String
 
     var engineName: String { String(localized: "engine.appleSpeech", bundle: .spext) }
+
+    /// Apple's speech recognition has no models in the simulator.
+    static var isAvailableHere: Bool {
+        #if targetEnvironment(simulator)
+        false
+        #else
+        true
+        #endif
+    }
 
     enum Failure: SpextDescribedError, NoSpeechError, Equatable {
         case languageUnsupported
@@ -58,7 +68,7 @@ nonisolated struct AppleSpeechRecognizer: SpeechRecognizing {
             text = try await Self.recognizeOnDevice(audioURL, language: language, hints: hints)
         }
         guard !text.isEmpty else { throw Failure.empty }
-        return RecognitionResult(text: text, language: language, engine: engineName)
+        return RecognitionResult(text: text, language: language, engine: engineName, record: .local(model: "apple-speech"))
     }
 
     // MARK: - iOS 26+: SpeechAnalyzer

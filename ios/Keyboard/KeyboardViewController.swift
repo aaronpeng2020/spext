@@ -2,9 +2,12 @@
 // (https://github.com/anomalyco/hex, MIT, Copyright (c) 2026 Christopher Langton, @ d482f61;
 // see ios/LICENSE-hex): Full Access reports, the bridge poll, inserting the app's result, a
 // held dictation or an offered one, the warm-session commands and the cold-start URL. The
-// view is SPEXT's own (`KeyboardView`).
+// view is SPEXT's own (`KeyboardView`). Work package 3: the mode button, Undo correction,
+// which recognizer runs here (`RecognitionPlanner`), closing the shared databases on hide, and a
+// simulator-only auto dictation (`simulator-autodictate`).
 
 import AVFAudio
+import SpextCore
 import SwiftUI
 import UIKit
 
@@ -23,6 +26,19 @@ final class KeyboardViewController: UIInputViewController {
     private var microphonePressedAt: TimeInterval?
     /// What the candidate bar's paste inserts.
     private var offered: (id: String, text: String, held: Bool)?
+    /// The last corrected dictation, while Undo correction can still put its original back.
+    private var lastCorrection: LastCorrection?
+
+    struct LastCorrection {
+        let inserted: String
+        let original: String
+        let entryID: String?
+        let document: UUID?
+        let at: Date
+    }
+
+    /// How long Undo correction stays offered (the desktop's `MAX_AGE`).
+    private static let undoWindow: TimeInterval = 120
 
     private static let processLaunchedAt = Date().timeIntervalSince1970
     /// How long a warm start may wait for the app before the keyboard gives up on it.
@@ -54,6 +70,11 @@ final class KeyboardViewController: UIInputViewController {
         heightConstraint = height
         localDictation.currentDocument = { [weak self] in self?.textDocumentProxy.documentIdentifier }
         localDictation.onPhaseChange = { [weak self] in self?.syncFromBridge() }
+        localDictation.pipeline = { [weak self] in
+            DictationPipeline.current(process: .keyboard, networkAllowed: self?.hasFullAccess ?? false) { stage in
+                KeyboardProbeLog.shared.write("\(stage) \(KeyboardProbeLog.memory())")
+            }
+        }
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -61,6 +82,7 @@ final class KeyboardViewController: UIInputViewController {
         isShown = true
         reportFullAccess(force: true)
         updateTraits()
+        refreshMode()
         syncFromBridge()
         pollTimer?.invalidate()
         pollTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 15, repeats: true) { [weak self] _ in
@@ -76,7 +98,41 @@ final class KeyboardViewController: UIInputViewController {
         if dictationAccess(now: Date().timeIntervalSince1970), inKeyboardReason() == nil {
             localDictation.prepare(in: view)
         }
+        #if targetEnvironment(simulator)
+        autoDictateIfAsked()
+        #endif
     }
+
+    #if targetEnvironment(simulator)
+    /// Simulator only: `simulator-autodictate` in the App Group (its content: seconds to record)
+    /// makes the keyboard press its own microphone key once, for an in-keyboard dictation with
+    /// `capture-debug.js` standing in for the microphone (the per-stage memory in docs/m6.md).
+    private func autoDictateIfAsked() {
+        guard let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: KeyboardBridge.appGroup)?
+            .appendingPathComponent("simulator-autodictate"),
+            let text = try? String(contentsOf: url, encoding: .utf8) else { return }
+        try? FileManager.default.removeItem(at: url)
+        let seconds = Double(text.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 5
+        KeyboardProbeLog.shared.write("simulator: auto dictation for \(seconds) s, \(KeyboardProbeLog.memory())")
+        // Straight to in-keyboard dictation: the simulator can't turn Full Access on, so the
+        // key's access check would stop here (and correction stays local, as without it).
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let reason = self.inKeyboardReason()
+            KeyboardProbeLog.shared.write("simulator: in-keyboard reason \(reason.map { "\($0)" } ?? "none"), full access \(self.hasFullAccess)")
+            guard reason == nil else { return }
+            // The capture page `prepare` loaded takes the script before the microphone opens.
+            self.localDictation.prepare(in: self.view)
+            try? await Task.sleep(for: .seconds(2))
+            self.localDictation.runSimulatorScript()
+            self.localDictation.arm(in: self.view, microphone: self.bridge.microphone, pressedAt: Date().timeIntervalSince1970)
+            try? await Task.sleep(for: .seconds(1.5))
+            self.localDictation.start(in: self.view, microphone: self.bridge.microphone, pressedAt: nil)
+            try? await Task.sleep(for: .seconds(seconds))
+            self.finishDictation()
+        }
+    }
+    #endif
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
@@ -85,6 +141,9 @@ final class KeyboardViewController: UIInputViewController {
         bridge.recordKeyboardHidden(at: Date().timeIntervalSince1970)
         pollTimer?.invalidate()
         pollTimer = nil
+        clearUndo()
+        // iOS ends a suspended extension that holds a lock on a file in the App Group.
+        SpextStores.shared.closeAll()
     }
 
     override func didReceiveMemoryWarning() {
@@ -101,8 +160,19 @@ final class KeyboardViewController: UIInputViewController {
     // MARK: - Model wiring
 
     private func wireModel() {
-        model.onInsert = { [weak self] text in self?.textDocumentProxy.insertText(text) }
-        model.onDeleteBackward = { [weak self] in self?.textDocumentProxy.deleteBackward() }
+        model.onInsert = { [weak self] text in
+            self?.clearUndo()
+            self?.textDocumentProxy.insertText(text)
+        }
+        model.onDeleteBackward = { [weak self] in
+            self?.clearUndo()
+            self?.textDocumentProxy.deleteBackward()
+        }
+        model.onToggleMode = { [weak self] in
+            ModeStore().toggle()
+            self?.refreshMode()
+        }
+        model.onUndoCorrection = { [weak self] in self?.undoCorrection() }
         model.onGlobe = { [weak self] in self?.advanceToNextInputMode() }
         model.contextBefore = { [weak self] in self?.textDocumentProxy.documentContextBeforeInput }
         model.onMicrophoneTouchDown = { [weak self] in self?.microphoneTouchDown() }
@@ -159,6 +229,12 @@ final class KeyboardViewController: UIInputViewController {
     private func inKeyboardReason() -> KeyboardSelfDictation.Reason? {
         guard KeyboardLocalDictation.isSupported else { return .openedApp }
         if localDictation.isActive { return nil }
+        // Which recognizer would run here (docs/m6.md, work package 3): High accuracy's
+        // Qwen3-ASR only fits the app; SenseVoice needs room next to the capture.
+        let context = recognitionContext()
+        if RecognitionPlanner.keyboardHandsToApp(context) { return .speechModel }
+        let headroom = Double(KeyboardLocalDictation.startHeadroomNeeded) / 1_048_576
+        if !RecognitionPlanner.keyboardHasMemory(context, captureHeadroomMB: headroom) { return .memory }
         return KeyboardSelfDictation().handoffReason(
             hasMemoryToStart: localDictation.hasMemoryToStart,
             includeRecentHandoff: false
@@ -199,6 +275,61 @@ final class KeyboardViewController: UIInputViewController {
             return
         }
         localDictation.start(in: view, microphone: bridge.microphone, pressedAt: pressedAt)
+    }
+
+    private func recognitionContext() -> RecognitionContext {
+        let settings = SpextSettings()
+        return RecognitionContext(
+            process: .keyboard,
+            choice: settings.recognizer,
+            highAccuracy: settings.highAccuracy,
+            installed: ModelStore.shared()?.installed ?? [],
+            availableMB: ProcessMemory.availableMB(),
+            onlineReady: settings.onlineASR.isEnabled,
+            networkAllowed: hasFullAccess,
+            appleSpeechAvailable: AppleSpeechRecognizer.isAvailableHere
+        )
+    }
+
+    private func refreshMode() {
+        let mode = ModeStore().active
+        model.modeName = mode.name
+        model.modeCorrects = mode.postProcess
+    }
+
+    // MARK: - Undo correction
+
+    private func clearUndo() {
+        lastCorrection = nil
+        if model.undoAvailable { model.undoAvailable = false }
+    }
+
+    /// Puts the original (the rule layer's text) back in place of the corrected text just
+    /// inserted, with spext-core's plan (backspaces, then what to insert), and records it in
+    /// history as the desktop's Paste original does.
+    private func undoCorrection() {
+        guard let last = lastCorrection, Date().timeIntervalSince(last.at) < Self.undoWindow,
+              last.document == textDocumentProxy.documentIdentifier,
+              let plan = undoPlan(pasted: last.inserted, original: last.original, trailingSpace: false) else {
+            clearUndo()
+            return
+        }
+        for _ in 0..<plan.backspaces { textDocumentProxy.deleteBackward() }
+        if let insert = plan.insert { textDocumentProxy.insertText(insert) }
+        clearUndo()
+        if let entryID = last.entryID {
+            let original = last.original.trimmingCharacters(in: .whitespaces)
+            Task.detached(priority: .utility) {
+                try? SpextStores.shared.historyStoring?.recordUndo(id: entryID, original: original)
+                SpextStores.shared.closeAll()
+            }
+        }
+    }
+
+    private func refreshUndo() {
+        guard let last = lastCorrection else { return }
+        let valid = Date().timeIntervalSince(last.at) < Self.undoWindow && last.document == textDocumentProxy.documentIdentifier
+        if !valid { clearUndo() } else if !model.undoAvailable { model.undoAvailable = true }
     }
 
     private func startWarmDictation(now: TimeInterval) {
@@ -265,6 +396,7 @@ final class KeyboardViewController: UIInputViewController {
             insertHeldDictation(now: now)
         }
         refreshOffer(app: appSnapshot, now: now)
+        refreshUndo()
 
         if let localSnapshot {
             model.stage = Self.stage(of: localSnapshot, now: now)
@@ -304,7 +436,7 @@ final class KeyboardViewController: UIInputViewController {
               let resultID = snapshot.resultID,
               let transcript = snapshot.transcript,
               bridge.lastInsertedResultID != resultID else { return }
-        insertDictation(transcript, resultID: resultID)
+        insertDictation(transcript, resultID: resultID, original: snapshot.original, entryID: snapshot.entryID)
         if fromKeyboard {
             localDictation.markDelivered(resultID: resultID)
             KeyboardSelfDictation().clearHandedToApp()
@@ -350,9 +482,21 @@ final class KeyboardViewController: UIInputViewController {
         model.offeredDictation = nil
     }
 
-    private func insertDictation(_ transcript: String, resultID: String) {
-        let insertion = DictationInsertion.text(for: transcript, before: textDocumentProxy.documentContextBeforeInput)
+    private func insertDictation(_ transcript: String, resultID: String, original: String? = nil, entryID: String? = nil) {
+        let before = textDocumentProxy.documentContextBeforeInput
+        let insertion = DictationInsertion.text(for: transcript, before: before)
         textDocumentProxy.insertText(insertion)
+        clearUndo()
+        if let original, !original.isEmpty, original != transcript {
+            lastCorrection = LastCorrection(
+                inserted: insertion,
+                original: DictationInsertion.text(for: original, before: before),
+                entryID: entryID,
+                document: textDocumentProxy.documentIdentifier,
+                at: Date()
+            )
+            model.undoAvailable = true
+        }
         bridge.lastInsertedResultID = resultID
         if !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             bridge.recordSuccessfulDictation()

@@ -252,10 +252,22 @@ jobs:
           path: ~/.cache/spext-ios/transcribe.cpp
           key: transcribe-cpp-${{ hashFiles('ios/scripts/build-asr.sh') }}
 
+      # 两个 XCFramework（Rust 核心 + transcribe.cpp）：ios 和 ios-core 两个作业共用一份缓存，
+      # 键是它们的全部输入（Rust 源码和锁文件、构建脚本、补丁）；没命中的作业自己编，编完存回去。
+      - uses: actions/cache@v4
+        id: frameworks
+        with:
+          path: |
+            ios/SpextCore/Frameworks
+            ios/SpextCore/Sources/SpextCore/Generated
+          key: ios-frameworks-${{ hashFiles('crates/spext-ffi/**', 'crates/spext-core/**', 'crates/spext-sync/**', 'ios/scripts/build-core.sh', 'ios/scripts/build-asr.sh', 'ios/scripts/patches/**') }}
+
       - name: Build SpextCoreFFI.xcframework
+        if: steps.frameworks.outputs.cache-hit != 'true'
         run: bash ios/scripts/build-core.sh
 
       - name: Build CTranscribe.xcframework
+        if: steps.frameworks.outputs.cache-hit != 'true'
         run: bash ios/scripts/build-asr.sh
 
       - name: Swift tests in the simulator
@@ -395,6 +407,35 @@ jobs:
         run: |
           xcodebuild -version
           xcrun simctl list runtimes | grep -i ios
+
+      # 两个 XCFramework（Rust 核心 + transcribe.cpp）：ios 和 ios-core 两个作业共用一份缓存，
+      # 键是它们的全部输入（Rust 源码和锁文件、构建脚本、补丁）；没命中的作业自己编，编完存回去。
+      - uses: actions/cache@v4
+        id: frameworks
+        with:
+          path: |
+            ios/SpextCore/Frameworks
+            ios/SpextCore/Sources/SpextCore/Generated
+          key: ios-frameworks-${{ hashFiles('crates/spext-ffi/**', 'crates/spext-core/**', 'crates/spext-sync/**', 'ios/scripts/build-core.sh', 'ios/scripts/build-asr.sh', 'ios/scripts/patches/**') }}
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.frameworks.outputs.cache-hit != 'true'
+        with:
+          targets: aarch64-apple-ios, aarch64-apple-ios-sim
+
+      - uses: actions/cache@v4
+        if: steps.frameworks.outputs.cache-hit != 'true'
+        with:
+          path: ~/.cache/spext-ios/transcribe.cpp
+          key: transcribe-cpp-${{ hashFiles('ios/scripts/build-asr.sh') }}
+
+      - name: Build the XCFrameworks (cache miss)
+        if: steps.frameworks.outputs.cache-hit != 'true'
+        working-directory: .
+        run: |
+          command -v cmake || brew install cmake
+          bash ios/scripts/build-core.sh
+          bash ios/scripts/build-asr.sh
 
       - name: Generate the project
         run: |

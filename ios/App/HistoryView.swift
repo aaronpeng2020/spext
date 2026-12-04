@@ -1,13 +1,15 @@
+import SpextCore
 import SwiftUI
 
-/// History: the newest dictations from the app and the keyboard. Work packages 3 and 4
-/// move this to spext-core's history (with editing, learning and sync).
+/// History: the newest dictations from the app and the keyboard, from spext-core's
+/// `history.db`. Each shows the text that went in and, when the LLM changed it, the original.
+/// Editing and learning come in work package 4.
 struct HistoryView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var entries: [HistoryEntry] = []
     @State private var confirmsClear = false
-    @State private var copiedID: UUID?
-    private let store: (any HistoryStoring)? = JSONHistoryStore.shared()
+    @State private var copiedID: String?
+    private var store: SQLiteHistoryStore? { SpextStores.shared.historyStoring }
 
     var body: some View {
         Group {
@@ -40,8 +42,11 @@ struct HistoryView: View {
         }
         .confirmationDialog("history.clear.confirm", isPresented: $confirmsClear, titleVisibility: .visible) {
             Button("history.clear", role: .destructive) {
-                try? store?.clear()
-                reload()
+                let store = store
+                Task {
+                    _ = try? await Spext.background { try store?.clear() }
+                    reload()
+                }
             }
         }
         .onAppear(perform: reload)
@@ -52,7 +57,11 @@ struct HistoryView: View {
     }
 
     private func reload() {
-        entries = (try? store?.recent(limit: 200)) ?? []
+        let store = store
+        Task {
+            let loaded = (try? await Spext.background { try store?.recent(limit: 200) ?? [] }) ?? []
+            entries = loaded
+        }
     }
 
     private func copy(_ entry: HistoryEntry) {
@@ -61,8 +70,11 @@ struct HistoryView: View {
     }
 
     private func delete(_ entry: HistoryEntry) {
-        try? store?.delete(id: entry.id)
-        reload()
+        let store = store
+        Task {
+            _ = try? await Spext.background { try store?.delete(id: entry.id) }
+            reload()
+        }
     }
 }
 
@@ -73,12 +85,28 @@ private struct HistoryRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(entry.text).lineLimit(4)
+                .accessibilityIdentifier("history.text")
+            if entry.original != entry.text {
+                HStack(alignment: .top, spacing: 4) {
+                    Text("history.original")
+                    Text(entry.original).lineLimit(3)
+                }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("history.original")
+            }
             HStack(spacing: 6) {
                 Text(entry.createdAt, format: .dateTime.month().day().hour().minute())
+                if let mode = entry.modeName {
+                    Text(verbatim: "·")
+                    Text(mode)
+                }
                 Text(verbatim: "·")
-                Text(entry.source == .keyboard ? "history.source.keyboard" : "history.source.app")
-                Text(verbatim: "·")
-                Text(entry.engine)
+                Text(entry.engineLabel)
+                if let status = entry.correctionStatus {
+                    Text(verbatim: "·")
+                    Text(Self.statusLabel(status, reason: entry.correctionReason))
+                }
                 if copied {
                     Spacer()
                     Text("home.copied").foregroundStyle(.green)
@@ -88,5 +116,16 @@ private struct HistoryRow: View {
             .foregroundStyle(.secondary)
         }
         .padding(.vertical, 2)
+    }
+
+    static func statusLabel(_ status: String, reason: String?) -> String {
+        switch status {
+        case "corrected": String(localized: "history.correction.corrected", bundle: .spext)
+        case "unchanged": String(localized: "history.correction.unchanged", bundle: .spext)
+        default:
+            reason == "not_configured"
+                ? String(localized: "history.correction.notConfigured", bundle: .spext)
+                : String(format: String(localized: "history.correction.fallback %@", bundle: .spext), reason ?? "")
+        }
     }
 }

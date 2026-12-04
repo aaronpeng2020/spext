@@ -3,7 +3,8 @@
 // SPEXT: the warm session, cold-start handoff, keyboard commands, snapshot heartbeat, audio
 // interruptions and system intents are hex's; speech-model downloads, languages, styles,
 // cleanup, translation, formatting, typing logs and snapshot fixtures are removed, and
-// transcription goes through `DictationPipeline` (recognize → correct → history).
+// transcription goes through `DictationPipeline` (recognize → correct → history). Work package 3:
+// the keyboard's result carries the original and the history entry (Undo correction).
 // "TestFlight build N" in comments is one of hex's builds.
 import AVFAudio
 import Foundation
@@ -745,7 +746,9 @@ final class DictationController {
                     self.keyboardResult = KeyboardResult(
                         id: UUID().uuidString,
                         transcript: formatted,
-                        expiresAt: self.now() + Self.resultDeliveryTTL
+                        expiresAt: self.now() + Self.resultDeliveryTTL,
+                        original: outcome.canUndoCorrection ? outcome.original : nil,
+                        entryID: outcome.entryID
                     )
                     self.setKeyboardMessage(nil)
                 }
@@ -991,6 +994,8 @@ final class DictationController {
                 resultID: keyboardResult?.id,
                 resultExpiresAt: keyboardResult?.expiresAt,
                 transcript: keyboardResult?.transcript,
+                original: keyboardResult?.original,
+                entryID: keyboardResult?.entryID,
                 message: displayedMessage?.text,
                 messageAt: displayedMessage?.at
             )

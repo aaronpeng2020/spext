@@ -5,9 +5,43 @@ struct HomeView: View {
     @Environment(DictationController.self) private var dictation
     @Environment(KeyboardSetupMonitor.self) private var setup
     @Environment(AppModel.self) private var app
+    @Environment(ModelDownloader.self) private var models
+    @State private var promptDismissed = SpextSettings().modelPromptDismissed
+
+    /// SPEXT's own model isn't on this iPhone yet: dictation uses Apple's recognition meanwhile.
+    private var showsModelPrompt: Bool {
+        SpextSettings().recognizer == .local && !promptDismissed
+            && models.state(of: .senseVoiceSmall) != .installed
+    }
 
     var body: some View {
         List {
+            if showsModelPrompt {
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("home.model.title", systemImage: "arrow.down.circle")
+                            .font(.headline)
+                        Text("home.model.body").font(.footnote).foregroundStyle(.secondary)
+                        if let fraction = models.state(of: .senseVoiceSmall).fraction {
+                            ProgressView(value: fraction)
+                        }
+                        HStack {
+                            if !models.state(of: .senseVoiceSmall).isActive {
+                                Button("home.model.download") { models.start(.senseVoiceSmall) }
+                                    .buttonStyle(.borderedProminent)
+                                    .accessibilityIdentifier("home.model.download")
+                            }
+                            Spacer()
+                            Button("home.model.later") {
+                                SpextSettings().modelPromptDismissed = true
+                                promptDismissed = true
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                    }
+                }
+            }
+
             Section {
                 Button {
                     app.showsSetup = true

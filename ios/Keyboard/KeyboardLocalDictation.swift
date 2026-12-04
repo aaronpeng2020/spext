@@ -1,7 +1,9 @@
 // Derived from hex (https://github.com/anomalyco/hex, MIT, Copyright (c) 2026 Christopher Langton),
 // ios/HEXKeyboard/KeyboardLocalDictation.swift @ d482f61. See ios/LICENSE-hex.
 // SPEXT: live words, type-as-you-speak sends, Parakeet, styles, typing logs, learning and
-// voice isolation removed; transcription goes through `DictationPipeline`.
+// voice isolation removed; transcription goes through `DictationPipeline`. Work package 3: the
+// result carries the original and the history entry (Undo correction); `runSimulatorScript` is
+// callable from the keyboard's simulator-only auto dictation.
 import AVFAudio
 import Foundation
 import os
@@ -856,7 +858,7 @@ final class KeyboardLocalDictation {
     /// `capture-debug.js` left in the App Group runs once in the capture page, to stand in a
     /// recording for the microphone or interrupt the capture by hand, and each recording is
     /// kept there as `capture-debug.wav` to hear what the keyboard got.
-    private func runSimulatorScript() {
+    func runSimulatorScript() {
         guard let capture, let group = Self.simulatorFolder else { return }
         let url = group.appendingPathComponent("capture-debug.js")
         guard let script = try? String(contentsOf: url, encoding: .utf8) else { return }
@@ -959,7 +961,12 @@ final class KeyboardLocalDictation {
                     }
                     return
                 }
-                self.setSession(.finished(job: job, result: KeyboardResult(id: resultID, transcript: text)))
+                self.setSession(.finished(job: job, result: KeyboardResult(
+                    id: resultID,
+                    transcript: text,
+                    original: outcome.canUndoCorrection ? outcome.original : nil,
+                    entryID: outcome.entryID
+                )))
             } catch {
                 // Given up on with the keyboard gone, its recording waits for the next keyboard.
                 if !(job.interrupted && Task.isCancelled) {

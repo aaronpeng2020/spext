@@ -1,7 +1,8 @@
 // Derived from hex (https://github.com/anomalyco/hex, MIT, Copyright (c) 2026 Christopher Langton),
 // ios/HEXShared/KeyboardBridge.swift @ d482f61. See ios/LICENSE-hex.
 // SPEXT: identifiers renamed; dictation style, typing-log stages, translation and learning
-// fields removed. TestFlight build numbers in comments are hex's builds.
+// fields removed. TestFlight build numbers in comments are hex's builds. Work package 3: the
+// snapshot carries the result's `original` and `entryID` (Undo correction).
 import Foundation
 
 nonisolated enum KeyboardDictationState: String, Codable, Sendable {
@@ -176,6 +177,10 @@ nonisolated struct KeyboardSnapshot: Codable, Equatable, Sendable {
     let resultID: String?
     let resultExpiresAt: TimeInterval?
     let transcript: String?
+    /// The result's text before LLM correction, when correction changed it.
+    let original: String?
+    /// The result's history entry.
+    let entryID: String?
     let message: String?
     /// When `message` was written (wall clock). The keyboard says it only for
     /// `messageShownFor` after that; nil (an earlier build's) reads as long past.
@@ -192,6 +197,8 @@ nonisolated struct KeyboardSnapshot: Codable, Equatable, Sendable {
         resultID: String? = nil,
         resultExpiresAt: TimeInterval? = nil,
         transcript: String? = nil,
+        original: String? = nil,
+        entryID: String? = nil,
         message: String? = nil,
         messageAt: TimeInterval? = nil
     ) {
@@ -205,6 +212,8 @@ nonisolated struct KeyboardSnapshot: Codable, Equatable, Sendable {
         self.resultID = resultID
         self.resultExpiresAt = resultExpiresAt
         self.transcript = transcript
+        self.original = original
+        self.entryID = entryID
         self.message = message
         self.messageAt = messageAt
     }
@@ -276,6 +285,8 @@ nonisolated struct KeyboardSnapshot: Codable, Equatable, Sendable {
             resultID: resultID,
             resultExpiresAt: resultExpiresAt,
             transcript: transcript,
+            original: original,
+            entryID: entryID,
             message: message,
             messageAt: messageAt
         )
@@ -310,7 +321,9 @@ nonisolated struct KeyboardSnapshot: Codable, Equatable, Sendable {
             jobID: jobID,
             resultID: resultID,
             resultExpiresAt: resultExpiresAt,
-            transcript: transcript
+            transcript: transcript,
+            original: original,
+            entryID: entryID
         )
     }
 

@@ -41,6 +41,12 @@ final class KeyboardViewModel {
     var autoCapitalize = true
     /// The candidate bar's slot for word suggestions and continuations (work package 4).
     var suggestions: [String] = []
+    /// The mode dictation uses now ("Dictate" / "Dictate & Correct"), shown on the mode button.
+    var modeName = ""
+    /// Whether the mode corrects with the LLM (the button's icon).
+    var modeCorrects = false
+    /// The last dictation was changed by the LLM and can still be put back (Undo correction).
+    var undoAvailable = false
 
     // Actions, set by the host.
     var onInsert: (String) -> Void = { _ in }
@@ -52,6 +58,8 @@ final class KeyboardViewModel {
     var onFinishDictation: () -> Void = {}
     var onOpenApp: () -> Void = {}
     var onPasteOffered: () -> Void = {}
+    var onToggleMode: () -> Void = {}
+    var onUndoCorrection: () -> Void = {}
     /// The text before the cursor, for auto-capitalization.
     var contextBefore: () -> String? = { nil }
 

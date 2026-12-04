@@ -7,6 +7,10 @@ options:
   deploymentTarget:
     iOS: "18.0"
   developmentLanguage: en
+packages:
+  # ios/SpextCore（工作包 1）：先跑 scripts/build-core.sh、scripts/build-asr.sh 生成两个 xcframework
+  SpextCore:
+    path: SpextCore
 configFiles:
   Debug: Config/Base.xcconfig
   Release: Config/Base.xcconfig
@@ -18,6 +22,8 @@ settings:
     TARGETED_DEVICE_FAMILY: "1"
     LOCALIZATION_PREFERS_STRING_CATALOGS: NO
     SWIFT_EMIT_LOC_STRINGS: NO
+    # SpextCore 的两个 xcframework 只有 arm64 的模拟器切片（docs/m6.md 工作包 1「实现时的调整」9）
+    EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
 targets:
   SPEXT:
     type: application
@@ -31,7 +37,14 @@ targets:
           - "**/AppShortcuts.strings"
       - path: Resources/en.lproj/AppShortcuts.strings
       - path: Resources/zh-Hans.lproj/AppShortcuts.strings
+      # Silero VAD（和桌面端同一个文件），识别长句时切段用；键盘从主应用的包里读
+      - path: ../src-tauri/resources/models/silero-vad-v6.2-F32.gguf
+        buildPhase: resources
     dependencies:
+      - package: SpextCore
+        product: SpextCore
+      - package: SpextCore
+        product: SpextASR
       - target: SPEXTKeyboard
         embed: true
       - target: SPEXTWidgets
@@ -45,6 +58,8 @@ targets:
         CFBundleDevelopmentRegion: en
         CFBundleAllowMixedLocalizations: true
         CFBundleLocalizations: [en, zh-Hans]
+        # 钥匙串共享组 <Team ID>.ai.spext.ios.shared 的前缀（KeychainSecretStore）
+        SPEXTAppIdentifierPrefix: $(AppIdentifierPrefix)
         CFBundleURLTypes:
           - CFBundleTypeRole: Editor
             CFBundleURLName: ai.spext.ios.keyboard-session
@@ -78,6 +93,14 @@ targets:
         excludes:
           - "**/AppShortcuts.strings"
           - "Assets.xcassets"
+    # 用主应用 Frameworks/ 里的那一份（不嵌入，见 docs/m6.md 工作包 1「接进工程」）
+    dependencies:
+      - package: SpextCore
+        product: SpextCore
+        embed: false
+      - package: SpextCore
+        product: SpextASR
+        embed: false
     info:
       path: Keyboard/Info.plist
       properties:
@@ -87,6 +110,7 @@ targets:
         CFBundleDevelopmentRegion: en
         CFBundleAllowMixedLocalizations: true
         NSMicrophoneUsageDescription: SPEXT turns what you say into text. Audio is transcribed on this iPhone and deleted once it's transcribed.
+        SPEXTAppIdentifierPrefix: $(AppIdentifierPrefix)
         NSExtension:
           NSExtensionAttributes:
             IsASCIICapable: true
@@ -102,6 +126,7 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         PRODUCT_BUNDLE_IDENTIFIER: ai.spext.ios.keyboard
         PRODUCT_NAME: SPEXTKeyboard
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
         SKIP_INSTALL: YES
   SPEXTWidgets:
     type: app-extension
@@ -151,12 +176,20 @@ targets:
           - SpextIntents.swift
           - KeyboardSetupMonitor.swift
           - SimulatorDemo.swift
+          - ModelDownloader.swift
       - path: Resources
         excludes:
           - "Assets.xcassets"
           - "**/AppShortcuts.strings"
       - path: Resources/en.lproj/AppShortcuts.strings
       - path: Resources/zh-Hans.lproj/AppShortcuts.strings
+      - path: ../src-tauri/resources/models/silero-vad-v6.2-F32.gguf
+        buildPhase: resources
+    dependencies:
+      - package: SpextCore
+        product: SpextCore
+      - package: SpextCore
+        product: SpextASR
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
