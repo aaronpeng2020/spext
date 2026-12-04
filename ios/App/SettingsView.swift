@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Settings: an entry for each part of SPEXT. Sync and translation come in work package 4
-/// and say so.
+/// Settings: an entry for each part of SPEXT.
 struct SettingsView: View {
     @Environment(DictationController.self) private var dictation
 
@@ -20,12 +19,18 @@ struct SettingsView: View {
                     Label("settings.lexicon", systemImage: "character.book.closed")
                 }
                 .accessibilityIdentifier("settings.lexicon")
-                NavigationLink { ComingSoon(title: "settings.translation", detail: "settings.translation.detail") } label: {
+                NavigationLink { ModesView() } label: {
                     Label("settings.translation", systemImage: "globe")
                 }
-                NavigationLink { ComingSoon(title: "settings.sync", detail: "settings.sync.detail") } label: {
+                .accessibilityIdentifier("settings.translation")
+                NavigationLink { AutocompleteSettingsView() } label: {
+                    Label("settings.autocomplete", systemImage: "text.append")
+                }
+                .accessibilityIdentifier("settings.autocomplete")
+                NavigationLink { SyncView() } label: {
                     Label("settings.sync", systemImage: "arrow.triangle.2.circlepath")
                 }
+                .accessibilityIdentifier("settings.sync")
             }
 
             Section("settings.section.keyboard") {

@@ -53,6 +53,27 @@ enum SimulatorDemo {
         if let path = value("--import-lexicon"), let content = try? String(contentsOfFile: path, encoding: .utf8) {
             _ = try? SpextStores.shared.lexicon?.import(content: content)
         }
+        // `--mode <id>`: the mode dictation uses (work package 4's translation run).
+        if let mode = value("--mode") { ModeStore().setActive(mode) }
+    }
+
+    /// `--sync-auto-confirm`: with a `spext://sync/join` link opened (`simctl openurl`), the Sync
+    /// page previews it, shows the preview for a few seconds (a screenshot), then joins: what
+    /// tapping Preview and Join does, for the end-to-end run (nothing can tap in a script).
+    static func autoJoinIfAsked(_ sync: SyncService, link: String?) {
+        guard ProcessInfo.processInfo.arguments.contains("--sync-auto-confirm"), let link, case .input = sync.join else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1))
+            await sync.previewJoin(text: link, server: nil)
+            try? await Task.sleep(for: .seconds(5))
+            _ = await sync.confirmJoin(deviceName: "iPhone (simulator)")
+        }
+    }
+
+    /// `--history-entry <id>` with `--open history`: History opens that entry's page.
+    static var historyEntry: String? {
+        let arguments = ProcessInfo.processInfo.arguments
+        return arguments.firstIndex(of: "--history-entry").flatMap { $0 + 1 < arguments.count ? arguments[$0 + 1] : nil }
     }
 
     /// `--simulated-audio <wav>`: what the simulated microphone "hears".

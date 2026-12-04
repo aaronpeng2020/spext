@@ -66,11 +66,19 @@ targets:
             CFBundleURLSchemes:
               - spext
         NSMicrophoneUsageDescription: SPEXT turns what you say into text. Audio is transcribed on this iPhone and deleted once it's transcribed.
+        NSCameraUsageDescription: SPEXT reads the pairing QR code another device shows in Sync › Add device. Nothing is recorded or kept.
+        # 同步：后台刷新（BGAppRefreshTask，docs/m6.md 工作包 4）
+        BGTaskSchedulerPermittedIdentifiers:
+          - ai.spext.ios.sync.refresh
+        # 只放开本地网络（局域网里自己的同步服务器、校正服务；要在同步页「高级」里另外打开），不放开任意 http
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         NSSpeechRecognitionUsageDescription: Before iOS 26, SPEXT uses Apple's on-device speech recognition to turn what you say into text.
         NSSupportsLiveActivities: true
         ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes:
           - audio
+          - fetch
         UILaunchScreen:
           UIColorName: LaunchBackground
         UISupportedInterfaceOrientations:
@@ -177,6 +185,9 @@ targets:
           - KeyboardSetupMonitor.swift
           - SimulatorDemo.swift
           - ModelDownloader.swift
+          - Sync/SyncLogic.swift
+          - Sync/SyncKeyStore.swift
+          - Sync/SyncService.swift
       - path: Resources
         excludes:
           - "Assets.xcassets"

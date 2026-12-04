@@ -21,6 +21,16 @@ nonisolated struct HistoryEntry: Equatable, Identifiable, Sendable {
     var asrEngine: String?
     var asrModel: String?
     var asrError: String?
+    var modeID: String?
+    var saved: Bool = false
+    /// `history` / `fix_last` / `paste_original`
+    var editSource: String?
+    /// A translation mode's target and status (`translated` / `same_language` / `fallback`).
+    var translationTarget: String?
+    var translationStatus: String?
+    var translationReason: String?
+    /// Written by another device (sync).
+    var remote = false
 
     init(_ e: SpextCore.HistoryEntry) {
         id = e.fileName
@@ -36,7 +46,19 @@ nonisolated struct HistoryEntry: Equatable, Identifiable, Sendable {
         asrEngine = e.asr?.engine
         asrModel = e.asr?.model
         asrError = e.asr?.error
+        modeID = e.mode?.id
+        saved = e.saved
+        editSource = e.editSource
+        translationTarget = e.translation?.target
+        translationStatus = e.translation?.status
+        translationReason = e.translation?.reason
     }
+
+    /// The LLM's text is a translation (the original is in another language).
+    var isTranslated: Bool { translationStatus == VoiceTranslator.translated }
+
+    /// What the dictation produced before any edit: the translation or correction, else the original.
+    var output: String { corrected.flatMap { $0.isEmpty ? nil : $0 } ?? original }
 
     /// For the list: what recognized it, short.
     var engineLabel: String {
@@ -62,6 +84,7 @@ nonisolated struct DictationRecord: Equatable, Sendable {
     var mode: HistoryModeValue?
     var correction: CorrectionRecordValue?
     var recognition: RecognitionRecord?
+    var translation: TranslationRecordValue? = nil
 }
 
 /// Where finished dictations are kept, for History, learning and sync.
@@ -96,7 +119,10 @@ nonisolated struct SQLiteHistoryStore: HistoryStoring {
             asr: record.recognition.map {
                 HistoryAsr(engine: $0.engine, provider: $0.provider, model: $0.model, error: $0.error, latencyMs: $0.latencyMs)
             },
-            translation: nil
+            translation: record.translation.map {
+                HistoryTranslation(target: $0.target, sourceLang: $0.sourceLang, status: $0.status, reason: $0.reason,
+                                   latencyMs: $0.latencyMs, corrected: $0.corrected)
+            }
         )
         return try store.add(entry: entry).fileName
     }

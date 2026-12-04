@@ -197,6 +197,23 @@ pub struct HistoryText {
 }
 
 /// 历史库。见模块说明。
+/// 历史页的筛选（M6 工作包 4）。都是「并且」；空的条件不筛。
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct HistoryFilter {
+    /// 在规则层结果、输出、改后三份文本里找（子串，英文不分大小写）
+    pub query: Option<String>,
+    /// 只要这个时间（秒）以后的
+    pub since: Option<i64>,
+    /// 只要这个时间（秒）以前的
+    pub until: Option<i64>,
+    /// 只要这个模式的（`spext_entry_modes.mode_id`）
+    pub mode_id: Option<String>,
+    /// 只看改过的（有没删除的改后文本）
+    pub edited_only: bool,
+    /// 只看翻译过的（`spext_entry_translations` 有记录）
+    pub translated_only: bool,
+}
+
 #[derive(uniffi::Object)]
 pub struct HistoryStore {
     path: PathBuf,
@@ -505,6 +522,122 @@ impl HistoryStore {
         })
     }
 
+    /// 带筛选的分页（新的在前）。见 [`HistoryFilter`]。
+    pub fn list_filtered(
+        &self,
+        offset: u32,
+        limit: u32,
+        filter: HistoryFilter,
+    ) -> Result<Vec<HistoryEntry>> {
+        let mut clauses: Vec<&str> = Vec::new();
+        let mut args: Vec<rusqlite::types::Value> = Vec::new();
+        let q = filter
+            .query
+            .as_deref()
+            .map(str::trim)
+            .filter(|q| !q.is_empty());
+        if let Some(q) = q {
+            args.push(like_pattern(q).into());
+            clauses.push(
+                "(h.transcription_text LIKE ?1 ESCAPE '\\' OR h.post_processed_text LIKE ?1 ESCAPE '\\'
+                  OR e.edited_text LIKE ?1 ESCAPE '\\')",
+            );
+        }
+        // 位置参数按出现的顺序编号；`query` 用了 ?1 时后面的从 ?2 起
+        let mut sql_parts: Vec<String> = clauses.iter().map(|c| c.to_string()).collect();
+        let mut next = args.len() + 1;
+        if let Some(since) = filter.since {
+            sql_parts.push(format!("h.timestamp >= ?{next}"));
+            args.push(since.into());
+            next += 1;
+        }
+        if let Some(until) = filter.until {
+            sql_parts.push(format!("h.timestamp < ?{next}"));
+            args.push(until.into());
+            next += 1;
+        }
+        if let Some(mode) = filter.mode_id.as_deref().filter(|m| !m.is_empty()) {
+            sql_parts.push(format!("m.mode_id = ?{next}"));
+            args.push(mode.to_string().into());
+            next += 1;
+        }
+        if filter.edited_only {
+            sql_parts.push("e.edited_text IS NOT NULL".into());
+        }
+        if filter.translated_only {
+            sql_parts.push("t.target IS NOT NULL".into());
+        }
+        let wheres = if sql_parts.is_empty() {
+            String::new()
+        } else {
+            format!(" WHERE {}", sql_parts.join(" AND "))
+        };
+        let sql = format!(
+            "{SELECT}{wheres} ORDER BY h.timestamp DESC, h.id DESC LIMIT ?{next} OFFSET ?{}",
+            next + 1
+        );
+        args.push(i64::from(limit).into());
+        args.push(i64::from(offset).into());
+        self.with(|c| {
+            let mut stmt = c.prepare(&sql)?;
+            let rows = stmt.query_map(rusqlite::params_from_iter(args.iter()), entry_of)?;
+            Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+        })
+    }
+
+    /// 历史里出现过的模式（筛选用），按最近用过的在前；同一个 id 取最近的名字。
+    pub fn modes_in_history(&self) -> Result<Vec<HistoryMode>> {
+        self.with(|c| {
+            let mut stmt = c.prepare(
+                "SELECT m.mode_id, m.mode_name FROM spext_entry_modes m
+                 JOIN transcription_history h ON h.file_name = m.file_name
+                 ORDER BY h.timestamp DESC, h.id DESC",
+            )?;
+            let rows = stmt.query_map([], |r| {
+                Ok(HistoryMode {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                })
+            })?;
+            let mut out: Vec<HistoryMode> = Vec::new();
+            for m in rows {
+                let m = m?;
+                if !out.iter().any(|o| o.id == m.id) {
+                    out.push(m);
+                }
+            }
+            Ok(out)
+        })
+    }
+
+    /// 这些条目里哪些是别的设备写的（同步记录的设备不是 `device`）。同步没开过时为空。
+    pub fn remote_entries(&self, file_names: Vec<String>, device: String) -> Result<Vec<String>> {
+        if device.is_empty() || file_names.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.with(|c| {
+            let installed: bool = c.query_row(
+                "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = 'spext_sync_entry_ids'",
+                [],
+                |r| r.get(0),
+            )?;
+            if !installed {
+                return Ok(Vec::new());
+            }
+            let mut stmt = c.prepare(
+                "SELECT 1 FROM spext_sync_entry_ids i JOIN spext_sync_rows r ON r.coll = 'entry' AND r.key = i.id
+                 WHERE i.file_name = ?1 AND r.dev != ?2",
+            )?;
+            let mut out = Vec::new();
+            for f in file_names {
+                if stmt.exists(params![f, device])? {
+                    out.push(f);
+                }
+            }
+            Ok(out)
+        })
+    }
+
     pub fn count(&self) -> Result<u64> {
         self.with(|c| {
             Ok(
@@ -709,6 +842,99 @@ mod tests {
         assert!(!h.is_open());
         assert_eq!(h.count().unwrap(), 1);
         assert!(h.is_open());
+    }
+
+    #[test]
+    fn filters_combine() {
+        let dir = tempfile::tempdir().unwrap();
+        let h = HistoryStore::open(dir.path().join("history.db").to_string_lossy().into()).unwrap();
+        let mut a = sample("周一开会");
+        a.timestamp = 100;
+        let a = h.add(a).unwrap();
+        let mut b = sample("周二开会_50%");
+        b.timestamp = 200;
+        b.mode = Some(HistoryMode {
+            id: "mode_translate_en".into(),
+            name: "翻译成英文".into(),
+        });
+        b.translation = Some(HistoryTranslation {
+            target: "en".into(),
+            source_lang: Some("zh".into()),
+            status: "translated".into(),
+            reason: None,
+            latency_ms: Some(300),
+            corrected: false,
+        });
+        let b = h.add(b).unwrap();
+        let mut c = sample("周三吃饭");
+        c.timestamp = 300;
+        let c = h.add(c).unwrap();
+        h.set_edited(c.file_name.clone(), "周三一起吃饭".into(), "history".into())
+            .unwrap();
+        let names = |f: HistoryFilter| -> Vec<String> {
+            h.list_filtered(0, 10, f)
+                .unwrap()
+                .into_iter()
+                .map(|e| e.file_name)
+                .collect()
+        };
+        assert_eq!(names(HistoryFilter::default()).len(), 3);
+        assert_eq!(
+            names(HistoryFilter {
+                query: Some("开会".into()),
+                since: Some(150),
+                ..Default::default()
+            }),
+            vec![b.file_name.clone()]
+        );
+        assert_eq!(
+            names(HistoryFilter {
+                query: Some("_50%".into()),
+                ..Default::default()
+            }),
+            vec![b.file_name.clone()]
+        );
+        assert_eq!(
+            names(HistoryFilter {
+                until: Some(150),
+                ..Default::default()
+            }),
+            vec![a.file_name.clone()]
+        );
+        assert_eq!(
+            names(HistoryFilter {
+                mode_id: Some("mode_translate_en".into()),
+                ..Default::default()
+            }),
+            vec![b.file_name.clone()]
+        );
+        assert_eq!(
+            names(HistoryFilter {
+                translated_only: true,
+                ..Default::default()
+            }),
+            vec![b.file_name.clone()]
+        );
+        assert_eq!(
+            names(HistoryFilter {
+                edited_only: true,
+                query: Some("一起".into()),
+                ..Default::default()
+            }),
+            vec![c.file_name.clone()]
+        );
+        let modes = h.modes_in_history().unwrap();
+        assert_eq!(modes.len(), 2);
+        assert_eq!(modes[0].id, "correct");
+        assert!(h
+            .remote_entries(vec![a.file_name.clone()], "dev".into())
+            .unwrap()
+            .is_empty());
+        // 分页
+        assert_eq!(
+            h.list_filtered(1, 1, HistoryFilter::default()).unwrap()[0].file_name,
+            b.file_name
+        );
     }
 
     /// 列名和桌面端（Handy 迁移后 + SPEXT 附属表）一致：同步适配器靠它。

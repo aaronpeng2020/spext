@@ -12,14 +12,30 @@ nonisolated struct DictationOutcome: Equatable, Sendable {
     var language: String
     /// The history entry's key, nil when history isn't available.
     var entryID: String?
+    /// A translation mode's outcome.
+    var translation: TranslationRecordValue?
 
     /// The LLM changed the text: the keyboard offers Undo correction.
     var canUndoCorrection: Bool { original != text && !original.isEmpty }
+
+    /// What the keyboard says of it: `translated` (Undo reads "Put the original back") or
+    /// `translation_failed` (the original went in).
+    var note: String? {
+        guard let translation else { return nil }
+        switch translation.status {
+        case VoiceTranslator.translated: return "translated"
+        case VoiceTranslator.fallback: return "translation_failed"
+        default: return nil
+        }
+    }
 }
 
 /// One recording to text, the same in the app and the keyboard: recognize → correct → keep
 /// in history. Empty speech throws a `NoSpeechError` (`EmptyCapture.endsQuietly`).
 nonisolated struct DictationPipeline: Sendable {
+    /// Posted after a dictation went into history (the app syncs soon after).
+    static let didAppend = Notification.Name("ai.spext.ios.history.appended")
+
     let recognizer: any SpeechRecognizing
     let corrector: any TextCorrecting
     let history: (any HistoryStoring)?
@@ -46,7 +62,7 @@ nonisolated struct DictationPipeline: Sendable {
         try Task.checkCancellation()
         let corrected = await corrector.correct(heard.text, language: heard.language)
         guard !corrected.text.isEmpty else { throw NothingHeard() }
-        let llmUsed = corrected.record.map { $0.status != "fallback" } ?? false
+        let llmUsed = corrected.llmTextUsed
         // History is best effort: a failed write never loses the dictation itself.
         let entryID = try? history?.append(DictationRecord(
             ruleText: corrected.ruleText,
@@ -55,16 +71,20 @@ nonisolated struct DictationPipeline: Sendable {
             correctionRequested: corrected.record != nil,
             language: heard.language,
             mode: mode.map(\.isHistoryMode),
-            correction: corrected.record,
-            recognition: heard.record
+            // As the desktop (`translate::correction_record`): a translation isn't a correction.
+            correction: corrected.translation?.status == VoiceTranslator.translated ? nil : corrected.record,
+            recognition: heard.record,
+            translation: corrected.translation
         ))
+        if entryID != nil { NotificationCenter.default.post(name: Self.didAppend, object: nil) }
         return DictationOutcome(
             text: corrected.text,
             original: corrected.ruleText,
             heard: heard.text,
             engine: heard.engine,
             language: heard.language,
-            entryID: entryID
+            entryID: entryID,
+            translation: corrected.translation
         )
     }
 }
@@ -145,7 +165,8 @@ extension DictationPipeline {
                     apiKey: secrets.read(KeychainSecretStore.llmAccount)
                 ),
                 budgetMs: settings.llmTimeoutMs,
-                networkAllowed: networkAllowed
+                networkAllowed: networkAllowed,
+                translationBaseMs: settings.translationBaseMs
             ),
             lexicon: settings.useLexicon ? stores.lexicon : nil,
             lexiconAllowed: {

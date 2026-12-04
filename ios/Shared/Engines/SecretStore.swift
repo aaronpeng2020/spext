@@ -23,6 +23,8 @@ nonisolated struct KeychainSecretStore: SecretStore {
 
     static let llmAccount = "llm.apiKey"
     static let onlineASRAccount = "asr.apiKey"
+    /// Continuations' own key (Settings › Continuations), when not correction's.
+    static let autocompleteAccount = "autocomplete.apiKey"
     static let sharedGroupSuffix = "ai.spext.ios.shared"
 
     init(service: String = "ai.spext.ios.secrets", accessGroup: String? = KeychainSecretStore.sharedAccessGroup) {

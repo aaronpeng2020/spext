@@ -50,7 +50,7 @@ private struct CandidateBar: View {
         HStack(spacing: 8) {
             if !model.modeName.isEmpty, !model.stage.isBusy {
                 Button(action: model.onToggleMode) {
-                    Label(model.modeName, systemImage: model.modeCorrects ? "text.badge.checkmark" : "waveform")
+                    Label(model.modeName, systemImage: model.modeTranslates ? "globe" : model.modeCorrects ? "text.badge.checkmark" : "waveform")
                         .labelStyle(.titleAndIcon)
                         .lineLimit(1)
                 }
@@ -58,6 +58,35 @@ private struct CandidateBar: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .accessibilityIdentifier("keyboard.mode")
+                .contextMenu {
+                    ForEach(model.modes) { item in
+                        Button {
+                            model.onSelectMode(item.id)
+                        } label: {
+                            if let why = item.unavailable {
+                                Label("\(item.name) — \(String(localized: String.LocalizationValue(why), bundle: .spext))", systemImage: "nosign")
+                            } else {
+                                Label(item.name, systemImage: item.translates ? "globe" : "checkmark.circle")
+                            }
+                        }
+                        .disabled(item.unavailable != nil)
+                    }
+                }
+            }
+            if model.translateAvailable, !model.stage.isBusy {
+                Button(action: model.onTranslate) {
+                    if model.translating {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: "character.bubble")
+                    }
+                }
+                .font(.footnote.weight(.medium))
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(model.translating)
+                .accessibilityLabel(Text(String(localized: "keyboard.translate", bundle: .spext)))
+                .accessibilityIdentifier("keyboard.translate")
             }
             if let notice = model.notice {
                 Text(notice.text)
@@ -79,9 +108,18 @@ private struct CandidateBar: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
                 Spacer()
+            } else if let status = model.status {
+                Text(status)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                    .accessibilityIdentifier("keyboard.status")
+                Spacer()
             } else if model.undoAvailable {
                 Button(action: model.onUndoCorrection) {
-                    Label(String(localized: "keyboard.undoCorrection", bundle: .spext), systemImage: "arrow.uturn.backward")
+                    Label(String(localized: model.undoRestoresOriginal ? "keyboard.undoTranslation" : "keyboard.undoCorrection", bundle: .spext),
+                          systemImage: "arrow.uturn.backward")
                         .lineLimit(1)
                 }
                 .font(.footnote)
@@ -97,13 +135,25 @@ private struct CandidateBar: View {
                 .font(.footnote)
                 .accessibilityIdentifier("keyboard.pasteOffered")
                 Spacer()
+            } else if let continuation = model.continuation {
+                Text(continuation)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: model.onAcceptContinuation)
+                    .onLongPressGesture(minimumDuration: 0.35, perform: model.onAcceptContinuationWord)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint(Text(String(localized: "keyboard.continuation.hint", bundle: .spext)))
+                    .accessibilityIdentifier("keyboard.continuation")
             } else if !model.suggestions.isEmpty {
                 ForEach(model.suggestions, id: \.self) { word in
                     Button(word) { model.onInsert(word) }
                         .frame(maxWidth: .infinity)
                 }
             } else {
-                // The slot for suggestions and continuations (work package 4).
                 Spacer()
             }
         }

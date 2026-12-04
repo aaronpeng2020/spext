@@ -1,3 +1,4 @@
+import BackgroundTasks
 import SpextCore
 import SwiftUI
 
@@ -22,8 +23,15 @@ struct SpextApp: App {
     }
 }
 
-/// iOS relaunches SPEXT in the background to finish model downloads.
+/// iOS relaunches SPEXT in the background to finish model downloads, and wakes it now and
+/// then to sync (`BGAppRefreshTask`).
 final class SpextAppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        SyncBackground.register()
+        return true
+    }
+
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
                      completionHandler: @escaping () -> Void) {
         guard identifier == BackgroundDownloadTransport.identifier else {
@@ -55,6 +63,8 @@ final class AppModel {
     var showsSetup = false
     /// Screenshots: `--open settings|history|preview`.
     let openScreen: String?
+    /// A `spext://sync/join` link: it fills in Settings › Sync › Join (never joins by itself).
+    var syncLink: String?
 
     init() {
         let arguments = ProcessInfo.processInfo.arguments
@@ -100,10 +110,19 @@ final class AppModel {
         #endif
         openScreen = arguments.firstIndex(of: "--open").flatMap { $0 + 1 < arguments.count ? arguments[$0 + 1] : nil }
         switch openScreen {
-        case "settings", "preview", "models", "correction", "lexicon": tab = .settings
+        case "settings", "preview", "models", "correction", "lexicon", "sync", "translation", "autocomplete": tab = .settings
         case "history": tab = .history
         default: break
         }
+        #if DEBUG && targetEnvironment(simulator)
+        // `--sync-link <file>`: as if the link in that file had been opened (the system's
+        // "Open in SPEXT?" prompt after `simctl openurl` can't be tapped in a script).
+        if let path = arguments.firstIndex(of: "--sync-link").flatMap({ $0 + 1 < arguments.count ? arguments[$0 + 1] : nil }),
+           let link = try? String(contentsOfFile: path, encoding: .utf8),
+           let url = URL(string: link.trimmingCharacters(in: .whitespacesAndNewlines)) {
+            handle(url)
+        }
+        #endif
     }
 
     /// The app going to the background lets go of the shared databases (iOS ends a suspended
@@ -111,9 +130,15 @@ final class AppModel {
     func sceneChanged(_ phase: ScenePhase) {
         switch phase {
         case .background:
+            SyncService.shared.suspend()
             SpextStores.shared.closeAll()
+            SyncBackground.schedule()
         case .active:
-            Task.detached(priority: .utility) { AppModel.ingestHistory() }
+            Task.detached(priority: .utility) {
+                AppModel.drainLearning()
+                AppModel.ingestHistory()
+            }
+            SyncService.shared.resume()
         default:
             break
         }
@@ -127,12 +152,24 @@ final class AppModel {
         _ = try? lexicon.ingestHistory(history: history)
     }
 
+    /// The keyboard's Undo corrections, learned from here (the keyboard leaves jieba to the app).
+    nonisolated static func drainLearning() {
+        guard SpextSettings().useLexicon, let history = SpextStores.shared.history else { return }
+        LearningQueue().process(with: HistoryEditor(history: history, lexicon: SpextStores.shared.lexicon))
+    }
+
     func completeOnboarding() {
         settings.onboardingCompleted = true
         showsOnboarding = false
     }
 
     func handle(_ url: URL) {
+        if SyncLogic.pastedKind(url.absoluteString) == .link {
+            syncLink = url.absoluteString
+            showsOnboarding = false
+            tab = .settings
+            return
+        }
         guard let request = KeyboardLaunchRequest(url: url) else { return }
         switch request {
         case .setup:
@@ -180,6 +217,7 @@ enum SpextColors {
 
 /// Settings in its own stack, so `--open preview` can push a page.
 private struct SettingsStack: View {
+    static let pages = ["preview", "models", "correction", "lexicon", "sync", "translation", "autocomplete"]
     @Environment(AppModel.self) private var app
     @State private var path: [String] = []
 
@@ -192,14 +230,21 @@ private struct SettingsStack: View {
                     case "models": ModelsView()
                     case "correction": CorrectionSettingsView()
                     case "lexicon": LexiconView()
+                    case "sync": SyncView(incoming: app.syncLink)
+                    case "translation": ModesView()
+                    case "autocomplete": AutocompleteSettingsView()
                     default: EmptyView()
                     }
                 }
         }
         .onAppear {
-            if let screen = app.openScreen, ["preview", "models", "correction", "lexicon"].contains(screen), path.isEmpty {
+            if let screen = app.openScreen, Self.pages.contains(screen), path.isEmpty {
                 path = [screen]
             }
+            if app.syncLink != nil { path = ["sync"] }
+        }
+        .onChange(of: app.syncLink) { _, link in
+            if link != nil { path = ["sync"] }
         }
     }
 }

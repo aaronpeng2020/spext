@@ -418,8 +418,8 @@ jobs:
             ios/SpextCore/Sources/SpextCore/Generated
           key: ios-frameworks-${{ hashFiles('crates/spext-ffi/**', 'crates/spext-core/**', 'crates/spext-sync/**', 'ios/scripts/build-core.sh', 'ios/scripts/build-asr.sh', 'ios/scripts/patches/**') }}
 
+      # 没命中缓存时编 XCFramework 要 iOS 目标；同步互通测试（下面）总要编参考服务端和「桌面端设备」。
       - uses: dtolnay/rust-toolchain@stable
-        if: steps.frameworks.outputs.cache-hit != 'true'
         with:
           targets: aarch64-apple-ios, aarch64-apple-ios-sim
 
@@ -466,6 +466,12 @@ jobs:
       - name: Unit tests
         timeout-minutes: 15
         run: tools/run-unit-tests.sh "$UDID"
+
+      # 同步互通（M6 工作包 4）：模拟器里 iOS 的同步代码和「桌面端设备」（crates/spext-ffi/tests/ios_desktop.rs）
+      # 经 127.0.0.1 上的参考服务端互相同步历史、改后文本、译文、词库、模式和提示词。
+      - name: Sync interop (iPhone ↔ desktop)
+        timeout-minutes: 20
+        run: tools/run-interop.sh "$UDID"
 
       - name: UI tests
         continue-on-error: true

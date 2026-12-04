@@ -25,6 +25,15 @@ nonisolated struct KeyboardNotice: Equatable, Sendable {
     var opensApp: Bool
 }
 
+/// A mode in the mode button's menu; one that can't run here says why.
+nonisolated struct KeyboardModeItem: Equatable, Identifiable, Sendable {
+    var id: String
+    var name: String
+    var translates: Bool
+    /// nil when it can run; else what's missing (`keyboard.mode.needsLLM` / `.needsFullAccess`).
+    var unavailable: String?
+}
+
 /// State shared by the keyboard extension and the app's keyboard preview.
 @MainActor
 @Observable
@@ -47,6 +56,19 @@ final class KeyboardViewModel {
     var modeCorrects = false
     /// The last dictation was changed by the LLM and can still be put back (Undo correction).
     var undoAvailable = false
+    /// The mode translates (the button's icon).
+    var modeTranslates = false
+    /// The modes the button's menu offers (long press).
+    var modes: [KeyboardModeItem] = []
+    /// The text just inserted is a translation: Undo reads "Put the original back".
+    var undoRestoresOriginal = false
+    /// Translate the selection or the text before the cursor (shown when translation can run here).
+    var translateAvailable = false
+    var translating = false
+    /// A grey continuation of the text (candidate bar): tap takes it all, long press one word.
+    var continuation: String?
+    /// A short message in the candidate bar (translation's outcome), cleared after a few seconds.
+    var status: String?
 
     // Actions, set by the host.
     var onInsert: (String) -> Void = { _ in }
@@ -60,6 +82,10 @@ final class KeyboardViewModel {
     var onPasteOffered: () -> Void = {}
     var onToggleMode: () -> Void = {}
     var onUndoCorrection: () -> Void = {}
+    var onSelectMode: (String) -> Void = { _ in }
+    var onTranslate: () -> Void = {}
+    var onAcceptContinuation: () -> Void = {}
+    var onAcceptContinuationWord: () -> Void = {}
     /// The text before the cursor, for auto-capitalization.
     var contextBefore: () -> String? = { nil }
 
