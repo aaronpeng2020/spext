@@ -336,7 +336,25 @@ SPEXT 的代码在 `src-tauri/src/spext/{modes,hotkeys,llm,history}.rs`、`src/s
 - 上游给 `transcription_history` 加列：`crates/spext-sync/src/local/history.rs` 的 `HANDY_COLUMNS` 要不要加进同步记录（加了要考虑老版本客户端收到多出的字段，按协议是忽略）。
 - 上游删列或改列名：`HANDY_COLUMNS` 跟着改，否则打开库时 `install` 报错（它会检查这些列在不在）。
 - 上游自己加了按 `file_name` 的索引：可以删掉我们的 `spext_sync_th_file`，不删也只是多一个索引。
-- 上游改了删除历史的代码（`managers/history.rs` 的 `delete_entry`）：工作包 2 会在那里加一行 `spext_sync::hooks::entry_deleted`，合并时保留。
+- 上游改了删除历史的代码（`managers/history.rs` 的 `delete_entry`）：工作包 2 在那里加了一行 `spext::sync::entry_deleted`（见下一节），合并时保留。
+
+### 多端同步接进应用（M5 工作包 2）
+
+逻辑在 `src-tauri/src/spext/sync/`、`src/spext/sync/`（新目录）。上游文件里的改动：
+
+| 文件 | 改动 | 原因 |
+|------|------|------|
+| `src-tauri/src/managers/history.rs` | `delete_entry` 删掉录音后调 `crate::spext::sync::entry_deleted(&conn, &entry.file_name)`；`apply_migrations` 从私有改成 `pub(crate)` | 用户手动删除要传到别的设备（按条数 / 时间清理不调）；集成测试要用 Handy 自己的迁移建库 |
+| `src-tauri/src/lib.rs` | 启动时 `spext::sync::init`；注册 17 个 `spext::sync::sync_*` 命令；`RunEvent::Exit` 里调 `spext::sync::shutdown()` | 后台同步线程；退出时停下、最多等 3 秒推完 |
+| `src-tauri/src/notices.rs` | `NoticeSource` 加 `Sync`，`NoticeCode` 加 `SyncStopped`（Warning），托盘标题由 `spext::sync::tray_title` 给 | 同步需要用户处理时走 Handy 统一的提示通道 |
+| `src-tauri/Cargo.toml`、`Cargo.lock` | 加 `spext-sync`（路径依赖）、`qrcode`、`gethostname`、`keyring`（macOS / Windows 分平台的特性） | 见 m5.md「新依赖和体积」 |
+| `src/components/Sidebar.tsx` | 加「同步」页 | |
+| `src/components/settings/history/HistorySettings.tsx` | 没有录音时的说明换成 `noAudioKey(extra)`（别的设备来的显示「来自别的设备」）；收到 `spext-sync-changed` 且有历史改动时重新加载；乐观更新的 `extra` 补上 `remote` | 历史页 |
+| `src/lib/notices.ts` | `SyncStopped` 的文字（键在 `src/spext/locales/`） | |
+| `src/bindings.ts` | 加 17 个命令和相关类型 | tauri-specta |
+
+`history.db` 和 `spext.db` 里的同步表、触发器只在用户打开同步后才建，停止同步时删掉触发器（见 m5.md）。
+合并上游时重点看：`delete_entry` 的结构变了，确认钩子仍在删除行**之前**、拿得到 `file_name`；`RunEvent` 的处理改了，确认 `Exit` 里还调 `shutdown`。
 
 ### 切断上游的发布通道
 

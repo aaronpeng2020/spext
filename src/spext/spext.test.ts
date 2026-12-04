@@ -9,6 +9,27 @@ import zhOverrides from "./locales/overrides/zh.json";
 import spextEn from "./locales/en.json";
 import spextZh from "./locales/zh.json";
 import { spextShortcutError } from "./modes/shortcutErrors";
+import {
+  canConfirmJoin,
+  clockSkewWarning,
+  ERROR_CODES,
+  errorKey,
+  FIX_CODES,
+  fixKey,
+  isEnabled,
+  JOIN_START,
+  joinReducer,
+  type JoinState,
+  noAudioKey,
+  oldSpaceWarning,
+  pastedKind,
+  previewWarnings,
+  serverAddressProblem,
+  statusLine,
+  syncChangedHistory,
+  syncChangedSettings,
+} from "./sync/syncLogic";
+import type { JoinPreviewView, SyncView } from "@/bindings";
 import type { TFunction } from "i18next";
 import en from "@/i18n/locales/en/translation.json";
 import zh from "@/i18n/locales/zh/translation.json";
@@ -123,5 +144,177 @@ const keys = (o: object, path = ""): string[] =>
     v && typeof v === "object" ? keys(v, `${path}${k}.`) : [path + k],
   );
 assert.deepEqual(keys(spextZh).sort(), keys(spextEn).sort());
+
+// ---- 同步（M5 工作包 2）----
+const has = (o: object, key: string) =>
+  key
+    .split(".")
+    .reduce<unknown>(
+      (cur, k) =>
+        cur && typeof cur === "object"
+          ? (cur as Record<string, unknown>)[k]
+          : undefined,
+      o,
+    ) !== undefined;
+const spextHas = (key: string) => {
+  assert.ok(key.startsWith("spext."), key);
+  const k = key.slice("spext.".length);
+  assert.ok(has(spextEn, k), `en missing ${key}`);
+  assert.ok(has(spextZh, k), `zh missing ${key}`);
+};
+const baseView: SyncView = {
+  state: "idle",
+  server: "https://sync.example.com",
+  host: "sync.example.com",
+  secure: true,
+  device_name: "Mac",
+  last_sync_ms: null,
+  pending_push: 0,
+  error: null,
+  clock_skew_ms: 0,
+  old_spaces_open: 0,
+  upload_pending: false,
+  allow_insecure_http: false,
+  progress: null,
+  last_report: null,
+  device_id: "d1",
+};
+// 每个状态都有文案；上次同步时间带进去
+for (const state of [
+  "off",
+  "idle",
+  "syncing",
+  "retrying",
+  "stopped",
+  "key_unavailable",
+]) {
+  const line = statusLine({ ...baseView, state });
+  spextHas(line.key);
+}
+assert.equal(statusLine(baseView).key, "spext.sync.status.notYet");
+const synced = statusLine({ ...baseView, last_sync_ms: 1000 });
+assert.ok("at" in synced && synced.at === 1000);
+assert.equal(statusLine({ ...baseView, state: "stopped" }).tone, "error");
+assert.equal(isEnabled({ ...baseView, state: "off" }), false);
+assert.equal(
+  isEnabled({ ...baseView, state: "key_unavailable" }),
+  true,
+  "读不到密钥时不能当成没开",
+);
+// 每个错误码都有文案，永久性错误还有处理办法；不认识的码有兜底
+for (const code of ERROR_CODES) spextHas(errorKey(code));
+for (const code of FIX_CODES) spextHas(fixKey(code)!);
+assert.equal(errorKey("something_new"), "spext.sync.errors.unknown");
+spextHas(errorKey("something_new"));
+assert.equal(fixKey("network"), null, "暂时的错误不用用户处理");
+// 时间差、旧空间
+assert.equal(
+  clockSkewWarning({ ...baseView, clock_skew_ms: 4 * 60 * 1000 }),
+  false,
+);
+assert.equal(
+  clockSkewWarning({ ...baseView, clock_skew_ms: -6 * 60 * 1000 }),
+  true,
+);
+assert.equal(oldSpaceWarning({ ...baseView, old_spaces_open: 1 }), true);
+// 服务器地址：https 可以；http 只能是回环，除非打开了开关
+assert.equal(serverAddressProblem("", false), "empty");
+assert.equal(serverAddressProblem("sync.example.com", false), "scheme");
+assert.equal(serverAddressProblem("ftp://x", false), "scheme");
+assert.equal(serverAddressProblem("https://sync.example.com", false), null);
+assert.equal(serverAddressProblem("http://127.0.0.1:8787", false), null);
+assert.equal(serverAddressProblem("http://localhost:8787", false), null);
+assert.equal(serverAddressProblem("http://[::1]:8787", false), null);
+assert.equal(
+  serverAddressProblem("http://192.168.1.5:8787", false),
+  "insecure",
+);
+assert.equal(serverAddressProblem("http://192.168.1.5:8787", true), null);
+assert.equal(
+  serverAddressProblem("http://127.0.0.1.evil.com", false),
+  "insecure",
+);
+for (const p of ["empty", "scheme", "insecure"])
+  spextHas(`spext.sync.address.${p}`);
+assert.equal(pastedKind(" spext://sync/join?v=1&s=x "), "link");
+assert.equal(pastedKind("SPEXT1-ABCD"), "code");
+assert.equal(pastedKind("hello"), "unknown");
+// 预览要提醒的事
+const preview: JoinPreviewView = {
+  server: "http://127.0.0.1:8787",
+  host: "127.0.0.1",
+  secure: false,
+  same_space: false,
+  local_records: 3,
+};
+assert.deepEqual(previewWarnings(preview), [
+  "spext.sync.join.insecure",
+  "spext.sync.join.willUpload",
+]);
+assert.deepEqual(
+  previewWarnings({ ...preview, secure: true, local_records: 0 }),
+  [],
+);
+assert.deepEqual(
+  previewWarnings({ ...preview, secure: true, same_space: true }),
+  ["spext.sync.join.sameSpace"],
+);
+previewWarnings(preview).forEach(spextHas);
+spextHas("spext.sync.join.sameSpace");
+// 历史页
+assert.equal(noAudioKey({ remote: true }), "spext.sync.history.remote");
+assert.equal(noAudioKey({ remote: false }), "spext.history.audioGone");
+assert.equal(noAudioKey(undefined), "spext.history.audioGone");
+spextHas(noAudioKey({ remote: true }));
+assert.equal(syncChangedHistory(["term", "entry_edit"]), true);
+assert.equal(syncChangedHistory(["term", "pair"]), false);
+assert.equal(syncChangedSettings(["prompt"]), true);
+assert.equal(syncChangedSettings(["entry"]), false);
+// 加入的状态机：不经过预览不能加入
+const err = { code: "network", transient: true, detail: null };
+const run = (...actions: Parameters<typeof joinReducer>[1][]): JoinState =>
+  actions.reduce(joinReducer, JOIN_START);
+assert.equal(canConfirmJoin(JOIN_START), false);
+assert.equal(run({ type: "confirm" }).step, "input", "没预览不能确认");
+assert.equal(run({ type: "submit" }, { type: "confirm" }).step, "previewing");
+const previewed = run({ type: "submit" }, { type: "previewed", preview });
+assert.equal(previewed.step, "preview");
+assert.ok(
+  previewed.step === "preview" && previewed.uploadExisting,
+  "默认上传已有数据",
+);
+assert.equal(canConfirmJoin(previewed), true);
+const skip = joinReducer(previewed, {
+  type: "toggleUpload",
+  uploadExisting: false,
+});
+assert.ok(skip.step === "preview" && !skip.uploadExisting);
+const joining = joinReducer(skip, { type: "confirm" });
+assert.equal(joining.step, "joining");
+assert.equal(canConfirmJoin(joining), false, "加入中不能再点");
+assert.equal(
+  joinReducer(joining, { type: "cancel" }).step,
+  "joining",
+  "加入中不能取消",
+);
+assert.equal(joinReducer(joining, { type: "joined" }).step, "done");
+const failed = joinReducer(joining, { type: "failed", error: err });
+assert.equal(failed.step, "error");
+assert.equal(
+  joinReducer(failed, { type: "confirm" }).step,
+  "error",
+  "失败后要重新预览",
+);
+assert.equal(joinReducer(failed, { type: "back" }).step, "input");
+assert.equal(
+  run({ type: "submit" }, { type: "failed", error: err }).step,
+  "error",
+);
+assert.equal(joinReducer(previewed, { type: "cancel" }).step, "input");
+// 「previewed」只在「previewing」这一步收（迟到的预览结果不能把取消了的流程拉回来）
+assert.equal(
+  joinReducer(JOIN_START, { type: "previewed", preview }).step,
+  "input",
+);
 
 console.log("spext: all assertions passed");

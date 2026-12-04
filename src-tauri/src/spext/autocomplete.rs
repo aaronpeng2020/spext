@@ -283,6 +283,12 @@ pub fn accepted(req: &Request, text: &str) {
 /// 清空被接受的联想（设置页）。检索索引从头重建。
 pub fn clear_accepted() -> Result<u32, String> {
     let n = super::lexicon::clear_accepted()?;
+    reindex();
+    Ok(n)
+}
+
+/// 检索索引从头重建（下次联想时在后台读）。同步（M5）合并进别的设备的历史、被接受的联想（含删除）后也调。
+pub fn reindex() {
     if let Some(e) = engine() {
         if let Ok(mut r) = e.history.retriever.write() {
             *r = Retriever::new();
@@ -292,7 +298,6 @@ pub fn clear_accepted() -> Result<u32, String> {
         }
         e.history.accepted_mark.store(0, Ordering::SeqCst);
     }
-    Ok(n)
 }
 
 /// 当前设置（工作包 2 的 `assist.rs` 用）。

@@ -54,7 +54,11 @@ pub(super) fn open(app: &AppHandle) -> Option<Connection> {
         .ok()
 }
 
-fn record_in(conn: &Connection, file_name: &str, mode: &ModeRef) -> rusqlite::Result<()> {
+pub(super) fn record_in(
+    conn: &Connection,
+    file_name: &str,
+    mode: &ModeRef,
+) -> rusqlite::Result<()> {
     conn.execute(
         "INSERT OR REPLACE INTO spext_entry_modes (file_name, mode_id, mode_name) VALUES (?1, ?2, ?3)",
         params![file_name, mode.id, mode.name],
@@ -62,7 +66,7 @@ fn record_in(conn: &Connection, file_name: &str, mode: &ModeRef) -> rusqlite::Re
     Ok(())
 }
 
-fn mode_in(conn: &Connection, file_name: &str) -> rusqlite::Result<Option<ModeRef>> {
+pub(super) fn mode_in(conn: &Connection, file_name: &str) -> rusqlite::Result<Option<ModeRef>> {
     conn.query_row(
         "SELECT mode_id, mode_name FROM spext_entry_modes WHERE file_name = ?1",
         params![file_name],

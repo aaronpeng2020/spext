@@ -700,5 +700,196 @@
       "fallback": "Not translated: {{reason}}",
       "tooltip": "Voice translation"
     }
+  },
+  "sync": {
+    "sidebar": "Sync",
+    "title": "Sync across devices",
+    "intro": "Sync history, edits, translations, your lexicon, learned corrections, accepted suggestions, modes and prompts between your computers.",
+    "introE2e": "End-to-end encrypted: data is encrypted on this computer before upload. The server only stores ciphertext and can't read it.",
+    "introServer": "You run the server yourself (a small program, or Cloudflare Workers). SPEXT doesn't provide a public server.",
+    "introWhat": "Recordings and device settings such as shortcuts, microphone and models aren't synced.",
+    "setupDoc": "How to set up a sync server",
+    "deviceName": "Name of this device",
+    "cancel": "Cancel",
+    "server": "Server: {{host}}",
+    "pending": "{{count}} to upload",
+    "syncNow": "Sync now",
+    "uploadExisting": "Upload this device's existing data",
+    "clockSkew": "This computer's clock is about {{minutes}} minutes off from the server's. Set the system clock to update automatically.",
+    "oldSpaceOpen": "The old sync space is still open: the lost device may still read data from before the key change. Try \"Lost device\" again from another device, or ask the server's admin to remove the old space.",
+    "address": {
+      "empty": "Enter the server address.",
+      "scheme": "The address must start with https://.",
+      "insecure": "Unencrypted http:// only works for this computer. For a server on your local network, turn it on under Advanced."
+    },
+    "start": {
+      "title": "Start syncing",
+      "description": "This is the first device: create a new sync key and a sync space on the server.",
+      "server": "Server address",
+      "invite": "Invite code (if the server asks for one)",
+      "button": "Start syncing",
+      "busy": "Connecting…"
+    },
+    "join": {
+      "title": "Join an existing sync",
+      "description": "On a device that already syncs, click \"Add a device\" and paste the pairing link or sync code here.",
+      "paste": "Pairing link or sync code",
+      "previewButton": "Preview",
+      "previewing": "Checking…",
+      "server": "Server",
+      "https": "(HTTPS, encrypted)",
+      "http": "(unencrypted HTTP)",
+      "localRecords": "This device has {{count}} records. After joining they're merged with your other devices.",
+      "willUpload": "This device's existing data will be encrypted and uploaded, and your other devices will see it.",
+      "sameSpace": "This device has joined this sync space before.",
+      "insecure": "The connection isn't encrypted: your data is still encrypted, but others on the network can see which server you talk to.",
+      "trust": "Only join your own sync: whoever has the pairing link can read and change all your data.",
+      "skipUpload": "Don't upload this device's existing data yet (you can upload it later on this page)",
+      "confirm": "Join",
+      "joining": "Joining…"
+    },
+    "status": {
+      "off": "Sync is off",
+      "syncing": "Syncing…",
+      "retrying": "Can't connect right now; will retry automatically",
+      "stopped": "Sync is paused and needs your attention",
+      "keyUnavailable": "Can't read the sync key",
+      "syncedAt": "Last synced: {{time}}",
+      "notYet": "Not synced yet"
+    },
+    "progress": {
+      "pull": "Downloading {{done}} / {{total}}",
+      "push": "Uploaded {{done}}, {{total}} left"
+    },
+    "key": {
+      "explain": "Your sync setup is still here; only the key in the system keychain can't be read (the system may ask again after an app update).",
+      "retry": "Retry",
+      "restore": "Or paste the sync code to restore it (shown under \"Add a device\" on another device)",
+      "restoreButton": "Restore"
+    },
+    "pairing": {
+      "warning": "Don't share this: whoever has it can read and change all your data.",
+      "show": "Show pairing info",
+      "hide": "Hide",
+      "qrAlt": "Pairing QR code",
+      "scan": "Scan it with another device, or copy the link below.",
+      "codeHint": "You can also use just the sync code, with the server address {{server}}:",
+      "copy": "Copy link",
+      "copied": "Copied"
+    },
+    "addDevice": {
+      "title": "Add a device",
+      "description": "In SPEXT on the other computer, choose \"Join an existing sync\" and paste this pairing link.",
+      "button": "Show pairing link"
+    },
+    "devices": {
+      "title": "Devices",
+      "refresh": "Refresh",
+      "thisDevice": "This device",
+      "revoked": "Revoked",
+      "unverified": "Unverified device",
+      "unverifiedHint": "This device's info isn't encrypted with your sync key; the server may have added it. Revoke it if you don't recognize it.",
+      "lastSeen": "Last synced: {{time}}",
+      "revoke": "Revoke",
+      "lost": "Lost device",
+      "revokeExplain": "After revoking, this device can't sync anymore. Data it already downloaded stays on it.",
+      "revokeConfirm": "Revoke",
+      "lostExplain": "Revoke this device and switch to a new sync key: the server's data is re-encrypted with the new key and the old key stops working. Your other devices must join again with the new pairing link.",
+      "lostConfirm": "Revoke and change key"
+    },
+    "rotated": {
+      "title": "Sync key changed",
+      "rejoin": "Your other devices will say the sync space is closed: stop sync on them and join again with the pairing link below (their local data is kept)."
+    },
+    "stop": {
+      "title": "Stop syncing",
+      "description": "This device stops syncing. All data on this computer is kept.",
+      "button": "Stop syncing",
+      "wipe": "Also delete the data on the server",
+      "wipeWarning": "This can't be undone: no device will be able to get this data from the server again.",
+      "wipeButton": "Next",
+      "wipeConfirm": "Stop and delete server data",
+      "confirm": "Stop syncing"
+    },
+    "advanced": {
+      "title": "Advanced",
+      "insecure": "Allow unencrypted http:// connections",
+      "insecureWarning": "Only turn this on for a local network you trust. Your data is still end-to-end encrypted, but an unencrypted connection lets others on the network see the traffic and forge responses."
+    },
+    "diagnostics": {
+      "title": "Diagnostics",
+      "lastReport": "Last run: pulled {{pulled}}, merged {{applied}}, uploaded {{pushed}}, failed {{failed}}, quarantined {{quarantined}}, deferred {{deferred}}, rejected {{rejected}}, too large {{tooLarge}}",
+      "collection": "Data",
+      "synced": "Synced",
+      "deleted": "Deleted",
+      "forgotten": "Cleaned up here",
+      "pendingPush": "To upload",
+      "pending": "Waiting to merge:",
+      "recentErrors": "Recent errors:"
+    },
+    "collections": {
+      "entry": "History",
+      "entry_edit": "Edits",
+      "term": "Lexicon",
+      "pair": "Corrections",
+      "accepted": "Accepted suggestions",
+      "mode": "Modes",
+      "prompt": "Prompts",
+      "term_usage": "Term usage",
+      "pair_count": "Correction counts",
+      "pair_example": "Correction examples"
+    },
+    "history": {
+      "remote": "From another device (recordings aren't synced)"
+    },
+    "notice": {
+      "stoppedTitle": "Sync paused",
+      "stopped": "Sync hit a problem that needs you. Open the Sync page to see it."
+    },
+    "errors": {
+      "not_configured": "Sync isn't set up yet.",
+      "unauthorized": "The server doesn't accept this device's credentials.",
+      "revoked": "This device has been revoked.",
+      "space_closed": "This sync space is closed (the key may have been changed, or the server was wiped).",
+      "invite_required": "The server needs an invite code, or the invite code is wrong.",
+      "quota": "The server is out of storage.",
+      "protocol": "The server's sync protocol isn't compatible with this app.",
+      "cancelled": "Sync was interrupted.",
+      "network": "Can't reach the server. Will retry automatically.",
+      "rate_limited": "Too many requests. Will retry automatically.",
+      "server_error": "The server had an error. Will retry automatically.",
+      "server_refused": "The server refused the request.",
+      "bad_response": "The server sent something this app can't read.",
+      "db": "Couldn't read or write the local database.",
+      "docs": "Couldn't read or write local modes or prompts.",
+      "bad_server": "Invalid server address: only https://, or http:// on this computer.",
+      "clock_ahead": "This computer's clock is far ahead of the server's.",
+      "server_full": "The server has reached its data limit.",
+      "server_rewound": "The server's data is older than this device remembers (it may have been restored from a backup).",
+      "key_unavailable": "Couldn't read the sync key from the system keychain.",
+      "key_store_failed": "Couldn't save the sync key to the system keychain.",
+      "wrong_space": "This sync code belongs to a different sync space.",
+      "bad_code": "The sync code is invalid. Check for typos.",
+      "bad_link": "The pairing link is incomplete or damaged.",
+      "already_enabled": "Sync is already on.",
+      "no_pending_join": "Nothing to confirm. Preview again.",
+      "not_running": "The sync service isn't running. Restart the app.",
+      "unexpected": "Something unexpected went wrong.",
+      "unknown": "An unknown error occurred."
+    },
+    "fix": {
+      "unauthorized": "Stop sync, then join again with a pairing link.",
+      "revoked": "If you didn't do this, someone revoked it from another device. Stop sync and join again with a new pairing link.",
+      "space_closed": "Get a new pairing link from \"Add a device\" on another device, stop sync here, and join again.",
+      "invite_required": "Ask the server's admin for an invite code.",
+      "quota": "Ask the server's admin for more space, or delete history you don't need on another device.",
+      "protocol": "Update all devices and the server to the same version.",
+      "bad_server": "Check the address. For http:// on a local network, turn it on under Advanced.",
+      "clock_ahead": "Set the system clock to update automatically, then click Sync now.",
+      "server_full": "Delete history you don't need on another device, or ask the server's admin to raise the limit.",
+      "server_rewound": "Automatic sync stopped so nothing is lost. Stop sync and join again; this device's data will be uploaded again.",
+      "bad_response": "Check that the address points to a SPEXT sync server.",
+      "key_unavailable": "Click Retry and allow access in the system prompt. If that fails, restore with the sync code from \"Add a device\" on another device."
+    }
   }
 }

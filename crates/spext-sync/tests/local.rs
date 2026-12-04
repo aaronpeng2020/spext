@@ -684,3 +684,105 @@ fn a_history_db_without_the_handy_table_is_refused() {
     let r = LocalDb::open(&dir.path().join("spext.db"), Box::new(LexiconAdapter));
     assert!(r.is_err());
 }
+
+fn trigger_names(conn: &Connection) -> Vec<String> {
+    conn.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .unwrap()
+}
+
+#[test]
+fn old_triggers_are_dropped_and_rebuilt_when_the_version_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("spext.db");
+    let store = Store::open(&path).unwrap();
+    let lex = LocalDb::open(&path, Box::new(LexiconAdapter)).unwrap();
+    let current = trigger_names(&lex.conn);
+    assert!(current.len() > 5);
+    // 模拟「老版本建的库」：多一个旧触发器、版本号是 0、甚至没有版本列
+    lex.conn
+        .execute_batch(
+            "CREATE TABLE junk (x);
+             CREATE TRIGGER spext_sync_old_thing AFTER INSERT ON lexicon BEGIN INSERT INTO junk VALUES (1); END;
+             ALTER TABLE spext_sync_ctl DROP COLUMN triggers;",
+        )
+        .unwrap();
+    drop(lex);
+    let lex = LocalDb::open(&path, Box::new(LexiconAdapter)).unwrap();
+    assert_eq!(
+        trigger_names(&lex.conn),
+        current,
+        "旧的触发器删掉，按当前版本重建"
+    );
+    let v: i64 = lex
+        .conn
+        .query_row("SELECT triggers FROM spext_sync_ctl", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(v, i64::from(spext_sync::local::lexicon::TRIGGERS_VERSION));
+    store.add_term("新词", Source::Manual).unwrap();
+    let junk: i64 = lex
+        .conn
+        .query_row("SELECT COUNT(*) FROM junk", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(junk, 0);
+    // 版本对得上时不动（再开一次不重建：触发器个数、版本都一样）
+    drop(lex);
+    let lex = LocalDb::open(&path, Box::new(LexiconAdapter)).unwrap();
+    assert_eq!(trigger_names(&lex.conn), current);
+}
+
+#[test]
+fn stopping_drops_the_triggers_and_rejoining_keeps_entry_ids() {
+    let mut s = MiniServer::default();
+    let mut a = Dev::new("a");
+    let mut b = Dev::new("b");
+    a.add_entry("handy-100.wav", 100, "留着的");
+    a.add_entry("handy-200.wav", 200, "停着时清理的");
+    a.store.add_term("老词", Source::Manual).unwrap();
+    a.sync(&mut s);
+    b.sync(&mut s);
+    let rows_before = s.rows.len();
+    // a 停止同步：触发器没了，之后写库什么都不记
+    hooks::uninstall(&a.hist).unwrap();
+    hooks::uninstall(&a.lex.conn).unwrap();
+    assert!(trigger_names(&a.hist).is_empty());
+    assert!(trigger_names(&a.lex.conn).is_empty());
+    a.store.add_term("停着时加的", Source::Manual).unwrap();
+    a.hist
+        .execute(
+            "DELETE FROM transcription_history WHERE file_name = 'handy-200.wav'",
+            [],
+        )
+        .unwrap();
+    hooks::entry_deleted(&a.hist, "handy-200.wav").unwrap();
+    for conn in [&a.hist, &a.lex.conn] {
+        let n: i64 = conn
+            .query_row("SELECT COUNT(*) FROM spext_sync_dirty", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 0, "停着时什么都不记");
+    }
+    // 再加入同一个空间：触发器建回来，停着时清理掉的记成本机忘掉（不传播），停着时加的词推上去，
+    // 历史条目还是原来的同步 id（服务端不多出重复的条目）
+    a.lex.enable("space", NOW, Enroll::Auto).unwrap();
+    a.his.enable("space", NOW, Enroll::Auto).unwrap();
+    assert!(!trigger_names(&a.hist).is_empty());
+    a.sync(&mut s);
+    b.sync(&mut s);
+    let terms: Vec<String> = b.terms().into_iter().map(|t| t.0).collect();
+    assert!(terms.contains(&"停着时加的".to_string()));
+    assert_eq!(b.entries().len(), 2, "本机忘掉的不传播");
+    assert_eq!(
+        s.rows.len(),
+        rows_before + 1,
+        "只多了新词（手动加的词没有使用次数）"
+    );
+    assert_eq!(a.entries().len(), 1);
+    // 之后照常同步
+    a.store.add_term("又开了", Source::Manual).unwrap();
+    a.sync(&mut s);
+    b.sync(&mut s);
+    assert!(b.terms().iter().any(|t| t.0 == "又开了"));
+}

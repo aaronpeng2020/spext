@@ -34,6 +34,8 @@ pub enum NoticeSource {
     Dictation,
     File,
     Model,
+    /// SPEXT: background sync (M5)
+    Sync,
 }
 
 /// The frontend maps each code to its text in `src/lib/notices.ts`.
@@ -63,6 +65,8 @@ pub enum NoticeCode {
     TranslateCopied,
     /// SPEXT: text translation failed; nothing was changed.
     TranslateFailed,
+    /// SPEXT: background sync hit an error the user has to handle; automatic sync is paused.
+    SyncStopped,
 }
 
 impl NoticeCode {
@@ -85,7 +89,8 @@ impl NoticeCode {
             | Self::OnlineAsrFallback
             | Self::FixLastCopied
             | Self::TranslationFailed
-            | Self::TranslateCopied => NoticeLevel::Warning,
+            | Self::TranslateCopied
+            | Self::SyncStopped => NoticeLevel::Warning,
         }
     }
 
@@ -112,6 +117,7 @@ impl NoticeCode {
             Self::TranslationFailed | Self::TranslateCopied | Self::TranslateFailed => {
                 crate::spext::translate_text::tray_title(self, strings)
             }
+            Self::SyncStopped => crate::spext::sync::tray_title(strings),
         }
     }
 }

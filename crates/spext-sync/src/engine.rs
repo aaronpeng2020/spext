@@ -1787,6 +1787,7 @@ impl Engine {
     }
 
     /// 退出同步。`wipe_server`：清空并关闭服务端的同步空间（所有设备都会停止同步）。
+    /// 本机数据不动；两个库里的同步触发器删掉（见 [`crate::local::uninstall`]）。
     pub fn leave(&mut self, wipe_server: bool) -> Result<()> {
         if wipe_server {
             match self.session()?.api.delete_space() {
@@ -1801,8 +1802,9 @@ impl Engine {
                 log::warn!("left sync with {n} old sync space(s) still open on the server");
             }
         }
+        // 删掉触发器：停止同步后本机写库不再记任何东西（再加入时 `enable` 会建回来）
         for db in &self.dbs {
-            db.disable()?;
+            db.uninstall()?;
         }
         self.state.execute_batch(
             "DELETE FROM pending; DELETE FROM docs; DELETE FROM old_spaces;
