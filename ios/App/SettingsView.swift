@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Settings: an entry for each part of SPEXT. Recognition works now; correction, lexicon,
-/// sync and translation come in work packages 3 and 4 and say so.
+/// Settings: an entry for each part of SPEXT. Sync and translation come in work package 4
+/// and say so.
 struct SettingsView: View {
     @Environment(DictationController.self) private var dictation
 
@@ -12,12 +12,14 @@ struct SettingsView: View {
                     Label("settings.recognition", systemImage: "waveform")
                 }
                 .accessibilityIdentifier("settings.recognition")
-                NavigationLink { ComingSoon(title: "settings.correction", detail: "settings.correction.detail") } label: {
+                NavigationLink { CorrectionSettingsView() } label: {
                     Label("settings.correction", systemImage: "text.badge.checkmark")
                 }
-                NavigationLink { ComingSoon(title: "settings.lexicon", detail: "settings.lexicon.detail") } label: {
+                .accessibilityIdentifier("settings.correction")
+                NavigationLink { LexiconView() } label: {
                     Label("settings.lexicon", systemImage: "character.book.closed")
                 }
+                .accessibilityIdentifier("settings.lexicon")
                 NavigationLink { ComingSoon(title: "settings.translation", detail: "settings.translation.detail") } label: {
                     Label("settings.translation", systemImage: "globe")
                 }
@@ -56,19 +58,44 @@ struct SettingsView: View {
 
 private struct RecognitionSettings: View {
     @Environment(DictationController.self) private var dictation
+    @Environment(ModelDownloader.self) private var models
     @State private var choice = SpextSettings().recognizer
     @State private var language = SpextSettings().language
+    @State private var highAccuracy = SpextSettings().highAccuracy
 
     var body: some View {
         List {
             Section {
                 Picker("settings.recognition.engine", selection: $choice) {
+                    Text("engine.local").tag(RecognizerChoice.local)
                     Text("engine.appleSpeech").tag(RecognizerChoice.appleSpeech)
+                    Text("engine.online").tag(RecognizerChoice.online)
+                    #if DEBUG || targetEnvironment(simulator)
                     Text("engine.placeholder").tag(RecognizerChoice.placeholder)
+                    #endif
                 }
                 .pickerStyle(.inline)
+                .accessibilityIdentifier("settings.recognition.engine")
             } footer: {
                 Text("settings.recognition.footer")
+            }
+            if choice == .local {
+                Section {
+                    NavigationLink { ModelsView() } label: {
+                        LabeledContent("settings.models", value: modelSummary)
+                    }
+                    .accessibilityIdentifier("settings.models")
+                    Toggle("settings.recognition.highAccuracy", isOn: $highAccuracy)
+                } footer: {
+                    Text("settings.recognition.highAccuracy.footer")
+                }
+            }
+            Section {
+                NavigationLink { OnlineRecognitionSettings() } label: {
+                    LabeledContent("settings.online", value: String(localized: SpextSettings().onlineASR.isEnabled ? "common.on" : "common.off", bundle: .spext))
+                }
+            } footer: {
+                Text("settings.online.footer")
             }
             Section("settings.recognition.language") {
                 Picker("settings.recognition.language", selection: $language) {
@@ -77,11 +104,6 @@ private struct RecognitionSettings: View {
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
-            }
-            Section {
-                LabeledContent("settings.recognition.ownModels", value: String(localized: "common.comingSoon", bundle: .spext))
-            } footer: {
-                Text("settings.recognition.ownModels.footer")
             }
         }
         .navigationTitle("settings.recognition")
@@ -93,6 +115,16 @@ private struct RecognitionSettings: View {
             SpextSettings().language = value
             dictation.prepareModel()
         }
+        .onChange(of: highAccuracy) { _, value in
+            SpextSettings().highAccuracy = value
+            dictation.prepareModel()
+        }
+    }
+
+    private var modelSummary: String {
+        let installed = LocalModel.all.filter { models.state(of: $0) == .installed }
+        if installed.isEmpty { return String(localized: "settings.models.none", bundle: .spext) }
+        return installed.map { $0.kind == .senseVoice ? "SenseVoice" : "Qwen3-ASR" }.joined(separator: ", ")
     }
 }
 

@@ -1,3 +1,4 @@
+import SpextCore
 import XCTest
 
 /// SPEXT's own parts: the dictation pipeline, history, the keyboard layout, insertion
@@ -29,8 +30,12 @@ final class DictationPipelineTests: XCTestCase {
         }
     }
 
+    private func openHistory() throws -> SQLiteHistoryStore {
+        SQLiteHistoryStore(store: try HistoryStore.open(path: directory.appendingPathComponent("history.db").path))
+    }
+
     func testRecognizesCorrectsAndKeepsHistory() async throws {
-        let store = JSONHistoryStore(url: directory.appendingPathComponent("history.json"))
+        let store = try openHistory()
         let pipeline = DictationPipeline(recognizer: Fixed(text: "ship it"), corrector: Uppercasing(), history: store)
         let outcome = try await pipeline.run(directory.appendingPathComponent("a.wav"), seconds: 2.5, source: .keyboard)
         XCTAssertEqual(outcome.text, "SHIP IT")
@@ -38,13 +43,12 @@ final class DictationPipelineTests: XCTestCase {
         let entries = try store.recent(limit: 10)
         XCTAssertEqual(entries.count, 1)
         XCTAssertEqual(entries.first?.text, "SHIP IT")
-        XCTAssertEqual(entries.first?.heard, "ship it")
-        XCTAssertEqual(entries.first?.source, .keyboard)
-        XCTAssertEqual(entries.first?.seconds, 2.5)
+        XCTAssertEqual(entries.first?.original, "SHIP IT", "a corrector without a record reports its text as the rule text")
+        XCTAssertEqual(entries.first?.id, outcome.entryID)
     }
 
     func testNothingHeardEndsQuietlyAndKeepsNoHistory() async throws {
-        let store = JSONHistoryStore(url: directory.appendingPathComponent("history.json"))
+        let store = try openHistory()
         let pipeline = DictationPipeline(recognizer: Fixed(text: "  "), corrector: PassthroughCorrector(), history: store)
         do {
             _ = try await pipeline.run(directory.appendingPathComponent("a.wav"), seconds: 1, source: .app)
@@ -63,18 +67,19 @@ final class DictationPipelineTests: XCTestCase {
         XCTAssertEqual(result.engine, PlaceholderRecognizer(language: "en-US").engineName)
     }
 
-    func testHistoryKeepsTheNewestFirstUpToItsCapacity() throws {
-        let store = JSONHistoryStore(url: directory.appendingPathComponent("history.json"), capacity: 3)
+    func testHistoryListsNewestFirstDeletesAndClears() throws {
+        let store = try openHistory()
         for index in 0..<5 {
-            try store.append(HistoryEntry(
-                createdAt: Date(timeIntervalSince1970: TimeInterval(index)),
-                text: "entry \(index)", heard: "entry \(index)", engine: "Test", language: "en-US", source: .app, seconds: 1
+            _ = try store.append(DictationRecord(
+                createdAt: Date(timeIntervalSince1970: TimeInterval(1_800_000_000 + index)),
+                ruleText: "entry \(index)", corrected: nil, prompt: nil, correctionRequested: false,
+                language: "en-US", mode: nil, correction: nil, recognition: .local(model: "test")
             ))
         }
-        let entries = try store.recent(limit: 10)
+        let entries = try store.recent(limit: 3)
         XCTAssertEqual(entries.map(\.text), ["entry 4", "entry 3", "entry 2"])
         try store.delete(id: entries[1].id)
-        XCTAssertEqual(try store.recent(limit: 10).map(\.text), ["entry 4", "entry 2"])
+        XCTAssertEqual(try store.recent(limit: 10).map(\.text), ["entry 4", "entry 2", "entry 1", "entry 0"])
         try store.clear()
         XCTAssertTrue(try store.recent(limit: 10).isEmpty)
     }

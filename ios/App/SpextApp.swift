@@ -1,7 +1,10 @@
+import SpextCore
 import SwiftUI
 
 @main
 struct SpextApp: App {
+    @UIApplicationDelegateAdaptor(SpextAppDelegate.self) private var delegate
+    @Environment(\.scenePhase) private var scenePhase
     @State private var model = AppModel()
 
     var body: some Scene {
@@ -10,8 +13,25 @@ struct SpextApp: App {
                 .environment(model)
                 .environment(model.dictation)
                 .environment(model.setup)
+                .environment(model.models)
                 .onOpenURL { model.handle($0) }
         }
+        .onChange(of: scenePhase) { _, phase in
+            model.sceneChanged(phase)
+        }
+    }
+}
+
+/// iOS relaunches SPEXT in the background to finish model downloads.
+final class SpextAppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        guard identifier == BackgroundDownloadTransport.identifier else {
+            completionHandler()
+            return
+        }
+        BackgroundDownloadTransport.backgroundCompletion = completionHandler
+        _ = BackgroundDownloadTransport.shared
     }
 }
 
@@ -27,6 +47,7 @@ final class AppModel {
 
     let dictation: DictationController
     let setup: KeyboardSetupMonitor
+    let models: ModelDownloader
     let settings = SpextSettings()
     var tab: Tab = .home
     var showsOnboarding: Bool
@@ -49,6 +70,25 @@ final class AppModel {
         }
         dictation = DictationController.shared
         setup = KeyboardSetupMonitor()
+        let modelStore = ModelStore.shared() ?? ModelStore(
+            directory: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("Models", isDirectory: true)
+        )
+        models = ModelDownloader(store: modelStore, transport: BackgroundDownloadTransport.shared)
+        #if DEBUG && targetEnvironment(simulator)
+        SimulatorDemo.installModelsIfAsked(into: modelStore)
+        SimulatorDemo.configureLLMIfAsked()
+        #endif
+        let dictation = dictation
+        models.onModelsChanged = {
+            LocalRecognizers.shared.unloadAll()
+            dictation.prepareModel()
+        }
+        // Work package 2's history.json, once; then words from history into the lexicon.
+        Task.detached(priority: .utility) {
+            SpextStores.shared.migrateLegacyHistory()
+            AppModel.ingestHistory()
+        }
         // An existing user (keyboard ready, microphone allowed) skips onboarding, as in hex.
         if !settings.onboardingCompleted, setup.keyboardReady, setup.microphoneAllowed,
            !arguments.contains("--reset-onboarding") {
@@ -60,10 +100,31 @@ final class AppModel {
         #endif
         openScreen = arguments.firstIndex(of: "--open").flatMap { $0 + 1 < arguments.count ? arguments[$0 + 1] : nil }
         switch openScreen {
-        case "settings", "preview": tab = .settings
+        case "settings", "preview", "models", "correction", "lexicon": tab = .settings
         case "history": tab = .history
         default: break
         }
+    }
+
+    /// The app going to the background lets go of the shared databases (iOS ends a suspended
+    /// process holding a lock in the App Group); coming back picks up the keyboard's dictations.
+    func sceneChanged(_ phase: ScenePhase) {
+        switch phase {
+        case .background:
+            SpextStores.shared.closeAll()
+        case .active:
+            Task.detached(priority: .utility) { AppModel.ingestHistory() }
+        default:
+            break
+        }
+    }
+
+    /// Words that keep coming up in history go into the lexicon (the desktop does it after each
+    /// dictation; a watermark makes it cheap to repeat). Loads jieba's dictionary: the app only.
+    nonisolated static func ingestHistory() {
+        guard SpextSettings().useLexicon, let lexicon = SpextStores.shared.lexicon,
+              let history = SpextStores.shared.history else { return }
+        _ = try? lexicon.ingestHistory(history: history)
     }
 
     func completeOnboarding() {
@@ -128,12 +189,17 @@ private struct SettingsStack: View {
                 .navigationDestination(for: String.self) { page in
                     switch page {
                     case "preview": KeyboardPreviewPage()
+                    case "models": ModelsView()
+                    case "correction": CorrectionSettingsView()
+                    case "lexicon": LexiconView()
                     default: EmptyView()
                     }
                 }
         }
         .onAppear {
-            if let screen = app.openScreen, screen == "preview", path.isEmpty { path = [screen] }
+            if let screen = app.openScreen, ["preview", "models", "correction", "lexicon"].contains(screen), path.isEmpty {
+                path = [screen]
+            }
         }
     }
 }

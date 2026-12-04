@@ -42,5 +42,7 @@
 	</dict>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>SPEXT turns what you say into text. Audio is transcribed on this iPhone and deleted once it's transcribed.</string>
+	<key>SPEXTAppIdentifierPrefix</key>
+	<string>$(AppIdentifierPrefix)</string>
 </dict>
 </plist>

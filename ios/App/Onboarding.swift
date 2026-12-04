@@ -1,18 +1,19 @@
 import SwiftUI
 
-/// First run: what SPEXT is, adding the keyboard with Full Access, the microphone, and a
-/// try. Hex's order (the desktop's pages); buttons say Continue, never Allow, before iOS's
+/// First run: what SPEXT is, adding the keyboard with Full Access, the microphone, the speech
+/// model (can be skipped; Apple's recognition stands in until it's downloaded), and a try. Hex's order (the desktop's pages); buttons say Continue, never Allow, before iOS's
 /// own prompt (App Review 5.1.1(iv)).
 struct OnboardingView: View {
     @Environment(AppModel.self) private var app
     @Environment(KeyboardSetupMonitor.self) private var setup
+    @Environment(ModelDownloader.self) private var models
     /// Screenshots: `--onboarding-page 1` opens the keyboard page.
     @State private var page = ProcessInfo.processInfo.arguments.firstIndex(of: "--onboarding-page")
         .flatMap { index in ProcessInfo.processInfo.arguments.dropFirst(index + 1).first.flatMap(Int.init) } ?? 0
 
     var body: some View {
         VStack(spacing: 0) {
-            ProgressView(value: Double(page + 1), total: 4)
+            ProgressView(value: Double(page + 1), total: 5)
                 .padding(.horizontal, 24)
                 .padding(.top, 12)
             Group {
@@ -20,6 +21,7 @@ struct OnboardingView: View {
                 case 0: welcome
                 case 1: keyboard
                 case 2: microphone
+                case 3: speechModel
                 default: tryIt
                 }
             }
@@ -85,6 +87,48 @@ struct OnboardingView: View {
                     page = 3
                 }
             }
+        }
+    }
+
+    private var speechModel: some View {
+        let model = LocalModel.senseVoiceSmall
+        let state = models.state(of: model)
+        return VStack(alignment: .leading, spacing: 16) {
+            Text("onboarding.model.title").font(.title.bold())
+            Text("onboarding.model.body").font(.body)
+            VStack(alignment: .leading, spacing: 8) {
+                StatusRow(title: "engine.senseVoice", done: state == .installed, status: modelStatus(state))
+                if let fraction = state.fraction {
+                    ProgressView(value: fraction)
+                }
+            }
+            .padding()
+            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+            Text("onboarding.model.later").font(.footnote).foregroundStyle(.secondary)
+            Spacer()
+            if state == .installed || state.isActive {
+                primaryButton("common.continue", id: "onboarding.continue.model") { page = 4 }
+            } else {
+                Button("onboarding.model.skip") { page = 4 }
+                    .buttonStyle(.bordered)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("onboarding.skip.model")
+                primaryButton(LocalizedStringKey(String(format: String(localized: "onboarding.model.download %@", bundle: .spext),
+                                                        ByteCountFormatter.string(fromByteCount: model.size, countStyle: .file))),
+                              id: "onboarding.download.model") {
+                    models.start(model)
+                }
+            }
+        }
+    }
+
+    private func modelStatus(_ state: ModelDownloadState) -> LocalizedStringKey {
+        switch state {
+        case .installed: "onboarding.model.installed"
+        case .downloading, .verifying: "onboarding.model.downloading"
+        case .paused: "onboarding.model.paused"
+        case .failed: "onboarding.model.failed"
+        case .notDownloaded: "onboarding.model.notDownloaded"
         }
     }
 
@@ -168,6 +212,7 @@ struct AppMark: View {
 /// The setup steps with their live status: Home's "Finish setup" and the keyboard's Open SPEXT.
 struct SetupChecklist: View {
     @Environment(KeyboardSetupMonitor.self) private var setup
+    @Environment(ModelDownloader.self) private var models
     @Environment(\.dismiss) private var dismiss
     var showsDone = false
 

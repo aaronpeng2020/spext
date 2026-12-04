@@ -60,8 +60,10 @@ ios/SpextCore/        Swift 包：SpextCore（生成的绑定 + URLSessionTransp
 ios/scripts/          build-core.sh、build-asr.sh（两个 XCFramework）、test-core.sh（模拟器测试）、link-check.sh（真机切片链接检查）、
                       patches/（transcribe.cpp 的补丁）
 ios/（其余）          SPEXT 的 iPhone 应用和键盘（M6；XcodeGen 的 project.yml，最低 iOS 18，生成的 SPEXT.xcodeproj 不入库）：
-                      App/（主应用：引导、首页、历史、设置、听写控制器和热会话）、Keyboard/（键盘扩展：键盘控制器、键盘内 WebView 录音）、
-                      Shared/（App Group 协议 Bridge/、录音 Audio/、识别 / 校正 / 历史的协议和实现 Engines/、键盘界面 KeyboardUI/）、
+                      App/（主应用：引导、首页、历史、设置（识别模型下载 ModelDownloader、校正、线上识别、个人词库）、听写控制器和热会话）、
+                      Keyboard/（键盘扩展：键盘控制器（模式按钮、撤销校正、键盘内用哪个识别）、键盘内 WebView 录音）、
+                      Shared/（App Group 协议 Bridge/、录音 Audio/、键盘界面 KeyboardUI/、Engines/：识别（本机 transcribe.cpp、Apple、线上、
+                      选哪个 RecognitionPlanner 和键盘内存门槛）、校正 SpextCorrector、SQLite 历史和迁移、模式 Modes、钥匙串 SecretStore、模型目录）、
                       Activity/ 和 Widgets/（实时活动、控制中心按钮）、Resources/（中英文文字、占位图标）、Tests/（不要宿主的单元测试）、UITests/；
                       听写底层取自 hex（MIT，LICENSE-hex，来源和提交号见 ios/README.md）；Config/Signing.xcconfig 放开发者 Team，不入库
 server/               同步的参考服务端 spext-sync-server（Rust + hyper + SQLite，只存密文；Dockerfile、README.md 是部署说明）
@@ -135,10 +137,11 @@ bash ios/scripts/test-core.sh    # 模拟器里跑 Swift 测试（自己建 SPEX
                                  # 识别的模型测试：加 SPEXT_ASR_MODELS=<放 GGUF 的目录> SPEXT_ASR_MANIFEST=<ASCEND manifest.jsonl>
 bash ios/scripts/link-check.sh   # 真机切片链接进最小的应用 + 键盘扩展（XcodeGen，不签名），报体积
 cd src-tauri && cargo clippy     # Rust lint
-cd ios && xcodegen generate      # 生成 iOS 工程（brew install xcodegen；要 Xcode 27）
+cd ios && xcodegen generate      # 生成 iOS 工程（brew install xcodegen；要 Xcode 27；先跑 build-core.sh、build-asr.sh）
 cd ios && xcodebuild -project SPEXT.xcodeproj -scheme SPEXT -destination 'generic/platform=iOS Simulator' build
                                  # iOS 模拟器构建，不用签名；真机目标只编译：-destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
 cd ios && tools/run-unit-tests.sh <模拟器 UDID>   # iOS 单元测试（simctl spawn xctest，不启动应用、不要调试器）；
+                                 # 真模型的识别测试：前面加 SIMCTL_CHILD_SPEXT_TEST_MODELS=~/.cache/spext-eval/models SIMCTL_CHILD_SPEXT_TEST_AUDIO=~/.cache/spext-eval/data/ascend；
                                  # 模拟器用 xcrun simctl create 自己建，别动别人的
 ```
 

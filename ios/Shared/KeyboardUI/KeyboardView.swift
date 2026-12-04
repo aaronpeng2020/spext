@@ -48,6 +48,17 @@ private struct CandidateBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
+            if !model.modeName.isEmpty, !model.stage.isBusy {
+                Button(action: model.onToggleMode) {
+                    Label(model.modeName, systemImage: model.modeCorrects ? "text.badge.checkmark" : "waveform")
+                        .labelStyle(.titleAndIcon)
+                        .lineLimit(1)
+                }
+                .font(.footnote.weight(.medium))
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .accessibilityIdentifier("keyboard.mode")
+            }
             if let notice = model.notice {
                 Text(notice.text)
                     .font(.footnote)
@@ -67,6 +78,14 @@ private struct CandidateBar: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
+                Spacer()
+            } else if model.undoAvailable {
+                Button(action: model.onUndoCorrection) {
+                    Label(String(localized: "keyboard.undoCorrection", bundle: .spext), systemImage: "arrow.uturn.backward")
+                        .lineLimit(1)
+                }
+                .font(.footnote)
+                .accessibilityIdentifier("keyboard.undoCorrection")
                 Spacer()
             } else if let offered = model.offeredDictation {
                 Button {

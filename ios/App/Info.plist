@@ -48,6 +48,8 @@
 	<string>Before iOS 26, SPEXT uses Apple's on-device speech recognition to turn what you say into text.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
+	<key>SPEXTAppIdentifierPrefix</key>
+	<string>$(AppIdentifierPrefix)</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

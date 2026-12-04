@@ -8,11 +8,13 @@
 //! - [`autocomplete`]：联想的取窗口、提示词、清理、按词切分、个人化检索（[`autocomplete::Retriever`] 对象）。
 //! - [`lexicon`]：个人词库（`spext.db`），[`lexicon::Lexicon`] 对象。
 //! - [`history`]：历史（`history.db`，和桌面端同样的表），[`history::HistoryStore`] 对象。
+//! - [`asr`]：线上识别的请求体、超时、返回解析（HTTP 由 Swift 发）。纯函数。
 //! - [`sync`]：同步引擎，[`sync::SyncClient`] 对象；HTTP 由 Swift 实现 [`sync::HttpTransport`]。
 //!
 //! 线程：所有对象都是 `Send + Sync`（内部加锁），可以从任意线程调；碰数据库和网络的方法会阻塞，
 //! 不要在主线程调。数据库连接懒打开，`close()` 释放（iOS 挂起前调，见 docs/m6.md「两个进程」）。
 
+pub mod asr;
 pub mod autocomplete;
 pub mod correction;
 pub mod history;
