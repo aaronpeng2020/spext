@@ -24,3 +24,8 @@ src-tauri/src/catalog/catalog.json
 docs/
 eval/
 prototypes/
+
+# iOS (ios/): Xcode writes the asset catalogs its own way; build output and the generated project
+ios/build
+ios/*.xcodeproj
+ios/**/*.xcassets

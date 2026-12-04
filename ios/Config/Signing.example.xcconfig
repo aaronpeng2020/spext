@@ -1,0 +1,8 @@
+// Copy to Signing.xcconfig (git ignores it) to build SPEXT for your own iPhone.
+// Your Team ID: Xcode › Settings › Accounts, or developer.apple.com › Membership.
+DEVELOPMENT_TEAM = ABCDE12345
+
+// Bundle IDs and the App Group must be unique to your Team. If ai.spext.ios is taken (it
+// is, by the project's own Team once it registers it), change the prefix in project.yml
+// (bundleIdPrefix and each PRODUCT_BUNDLE_IDENTIFIER), the three .entitlements files and
+// Shared/SpextIdentifiers.swift together. See docs/m6.md › 需要主人做的事.

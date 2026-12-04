@@ -1,0 +1,6 @@
+/* Siri and Shortcuts phrases for SpextShortcutsProvider. */
+
+"Dictate with ${applicationName}" = "用${applicationName}听写";
+"Start ${applicationName} dictation" = "开始${applicationName}听写";
+"Warm ${applicationName} keyboard" = "让${applicationName}键盘待命";
+"Start ${applicationName} session" = "开始${applicationName}会话";

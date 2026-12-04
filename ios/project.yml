@@ -1,0 +1,192 @@
+# SPEXT for iPhone. Generate the Xcode project with XcodeGen (`xcodegen generate`), as hex's
+# ios/project.yml does; the generated SPEXT.xcodeproj is not committed. See README.md.
+name: SPEXT
+options:
+  minimumXcodeGenVersion: 2.46.0
+  bundleIdPrefix: ai.spext
+  deploymentTarget:
+    iOS: "18.0"
+  developmentLanguage: en
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: 6.0
+    MARKETING_VERSION: 0.1.0
+    CURRENT_PROJECT_VERSION: 1
+    TARGETED_DEVICE_FAMILY: "1"
+    LOCALIZATION_PREFERS_STRING_CATALOGS: NO
+    SWIFT_EMIT_LOC_STRINGS: NO
+targets:
+  SPEXT:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - Shared
+      - Activity
+      - path: Resources
+        excludes:
+          - "**/AppShortcuts.strings"
+      - path: Resources/en.lproj/AppShortcuts.strings
+      - path: Resources/zh-Hans.lproj/AppShortcuts.strings
+    dependencies:
+      - target: SPEXTKeyboard
+        embed: true
+      - target: SPEXTWidgets
+        embed: true
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: SPEXT
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: en
+        CFBundleAllowMixedLocalizations: true
+        CFBundleLocalizations: [en, zh-Hans]
+        CFBundleURLTypes:
+          - CFBundleTypeRole: Editor
+            CFBundleURLName: ai.spext.ios.keyboard-session
+            CFBundleURLSchemes:
+              - spext
+        NSMicrophoneUsageDescription: SPEXT turns what you say into text. Audio is transcribed on this iPhone and deleted once it's transcribed.
+        NSSpeechRecognitionUsageDescription: Before iOS 26, SPEXT uses Apple's on-device speech recognition to turn what you say into text.
+        NSSupportsLiveActivities: true
+        ITSAppUsesNonExemptEncryption: false
+        UIBackgroundModes:
+          - audio
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+    settings:
+      base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_ENTITLEMENTS: App/SPEXT.entitlements
+        GENERATE_INFOPLIST_FILE: NO
+        PRODUCT_BUNDLE_IDENTIFIER: ai.spext.ios
+        PRODUCT_NAME: SPEXT
+  SPEXTKeyboard:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Keyboard
+      - Shared
+      - path: Resources
+        excludes:
+          - "**/AppShortcuts.strings"
+          - "Assets.xcassets"
+    info:
+      path: Keyboard/Info.plist
+      properties:
+        CFBundleDisplayName: SPEXT
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: en
+        CFBundleAllowMixedLocalizations: true
+        NSMicrophoneUsageDescription: SPEXT turns what you say into text. Audio is transcribed on this iPhone and deleted once it's transcribed.
+        NSExtension:
+          NSExtensionAttributes:
+            IsASCIICapable: true
+            PrefersRightToLeft: false
+            PrimaryLanguage: mul
+            RequestsOpenAccess: true
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
+    settings:
+      base:
+        APPLICATION_EXTENSION_API_ONLY: YES
+        CODE_SIGN_ENTITLEMENTS: Keyboard/SPEXTKeyboard.entitlements
+        GENERATE_INFOPLIST_FILE: NO
+        PRODUCT_BUNDLE_IDENTIFIER: ai.spext.ios.keyboard
+        PRODUCT_NAME: SPEXTKeyboard
+        SKIP_INSTALL: YES
+  SPEXTWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widgets
+      - Activity
+      - Shared/SpextIdentifiers.swift
+      - Shared/SpextBundle.swift
+      - path: Resources
+        excludes:
+          - "**/AppShortcuts.strings"
+          - "Assets.xcassets"
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: SPEXT
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: en
+        CFBundleAllowMixedLocalizations: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        APPLICATION_EXTENSION_API_ONLY: YES
+        CODE_SIGN_ENTITLEMENTS: Widgets/SPEXTWidgets.entitlements
+        GENERATE_INFOPLIST_FILE: NO
+        PRODUCT_BUNDLE_IDENTIFIER: ai.spext.ios.widgets
+        PRODUCT_NAME: SPEXTWidgets
+        SKIP_INSTALL: YES
+  # Hostless: the bundle compiles the code it tests, so `xcrun simctl spawn <device> xctest`
+  # runs it with no app to launch and no debugger to attach (tools/run-unit-tests.sh).
+  SPEXTTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Tests
+      - Shared
+      - Activity
+      - path: App
+        includes:
+          - AudioBackend.swift
+          - DictationController.swift
+          - DictationController+State.swift
+          - LiveActivityCoordinator.swift
+          - SpextIntents.swift
+          - KeyboardSetupMonitor.swift
+          - SimulatorDemo.swift
+      - path: Resources
+        excludes:
+          - "Assets.xcassets"
+          - "**/AppShortcuts.strings"
+      - path: Resources/en.lproj/AppShortcuts.strings
+      - path: Resources/zh-Hans.lproj/AppShortcuts.strings
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: ai.spext.ios.tests
+  SPEXTUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - UITests
+    dependencies:
+      - target: SPEXT
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: ai.spext.ios.uitests
+        TEST_TARGET_NAME: SPEXT
+schemes:
+  SPEXT:
+    build:
+      targets:
+        SPEXT: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      # No debugger: tests start without LLDB attaching (some CI and sandboxed shells refuse it).
+      debugEnabled: false
+      gatherCoverageData: false
+      targets:
+        - SPEXTTests
+        - SPEXTUITests
+    archive:
+      config: Release
