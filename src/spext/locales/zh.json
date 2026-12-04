@@ -891,5 +891,11 @@
       "bad_response": "检查服务器地址是不是指到了 SPEXT 同步服务。",
       "key_unavailable": "点「重试」，在系统弹窗里允许访问；还不行的话，用别的设备「添加设备」里的同步码恢复。"
     }
+  },
+  "secrets": {
+    "notice": {
+      "unavailableTitle": "读不到 API Key",
+      "unavailable": "SPEXT 把 API Key 存在系统钥匙串里，这次没能读取（可能点了「拒绝」，或者更新后系统要重新授权）。用到 API Key 的功能（云端 LLM 校正和翻译、线上识别）暂时用不了，Key 没有丢。恢复：重启 SPEXT，在系统弹框里选「始终允许」；或者在设置里重新填写 API Key。"
+    }
   }
 }

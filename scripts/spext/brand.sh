@@ -60,7 +60,8 @@ fi
 
 echo "== 清单"
 {
-  find src-tauri/icons -type f | sort
+  # 只记二进制文件：Windows 上 git 可能把 .xml 换成 CRLF，哈希就对不上了
+  find src-tauri/icons -type f \( -name '*.png' -o -name '*.icns' -o -name '*.ico' \) | sort
   ls src-tauri/resources/{tray_*,handy,handy_warning,recording,transcribing}.png
   echo "$IOS_ICON"
 } | while read -r f; do

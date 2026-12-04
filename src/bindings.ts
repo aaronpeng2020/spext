@@ -2408,7 +2408,11 @@ export type NoticeCode = "TranscriptionFailed" | "PasteFailed" | "PasteBlockedEl
 /**
  * SPEXT: background sync hit an error the user has to handle; automatic sync is paused.
  */
-"SyncStopped"
+"SyncStopped" | 
+/**
+ * SPEXT: the API keys in the system's secure storage can't be read or saved.
+ */
+"ApiKeysUnavailable"
 export type NoticeLevel = 
 /**
  * Nothing came out, or Handy can't do its job.

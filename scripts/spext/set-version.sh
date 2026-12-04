@@ -47,10 +47,10 @@ check() {
   got=$(sed -n 's/^    MARKETING_VERSION: //p' ios/project.yml)
   [[ $got == "$(ios_marketing "$want")" ]] || { echo "ios/project.yml MARKETING_VERSION: $got" >&2; bad=1; }
   if [[ $bad != 0 ]]; then
-    echo "版本号不一致（应为 $want），用 scripts/spext/set-version.sh $want 统一" >&2
+    echo "版本号不一致（应为 ${want}），用 scripts/spext/set-version.sh $want 统一" >&2
     return 1
   fi
-  echo "版本号一致：$want（iOS $(ios_marketing "$want") ($(sed -n 's/^    CURRENT_PROJECT_VERSION: //p' ios/project.yml))）"
+  echo "版本号一致：${want}（iOS $(ios_marketing "$want") ($(sed -n 's/^    CURRENT_PROJECT_VERSION: //p' ios/project.yml))）"
 }
 
 case ${1:-} in
@@ -64,7 +64,7 @@ case ${1:-} in
 esac
 
 v=$1
-valid "$v" || { echo "版本号格式不对：$v（例：2.0.0、2.0.0-beta.1、2.0.0-rc.1）" >&2; exit 1; }
+valid "$v" || { echo "版本号格式不对：${v}（例：2.0.0、2.0.0-beta.1、2.0.0-rc.1）" >&2; exit 1; }
 build=${2:-$(ios_build "$v")}
 
 perl -0pi -e "s/^(  \"version\": )\"[^\"]*\"/\${1}\"$v\"/m" src-tauri/tauri.conf.json package.json

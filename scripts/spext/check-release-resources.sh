@@ -30,11 +30,11 @@ check_resources_dir() {
   [[ $platform == windows ]] && exe=llama-server.exe
   local server="$res/spext-llm/$exe"
   if [[ ! -f $server ]]; then
-    fail "缺 llama-server：$server（先跑 crates/spext-llm/build-llama-server.sh，Windows 用 .ps1）"
+    fail "缺 llama-server：${server}（先跑 crates/spext-llm/build-llama-server.sh，Windows 用 .ps1）"
   elif [[ ! -s $server ]]; then
     fail "llama-server 是空文件：$server"
   else
-    ok "llama-server $(du -h "$server" | cut -f1 | tr -d ' ')"
+    ok "llama-server $(wc -c <"$server" | tr -d ' ') 字节"
     if [[ $platform == mac ]]; then
       if command -v lipo >/dev/null; then
         local arch
@@ -54,7 +54,7 @@ check_resources_dir() {
   if [[ -f $version_file ]]; then
     local stamp
     stamp=$(tr -d '\r' <"$version_file")
-    if [[ $stamp == "$LLAMA_TAG "* ]]; then ok "llama-server 版本：$stamp"; else fail "llama-server 版本不对：$stamp（应为 $LLAMA_TAG）"; fi
+    if [[ $stamp == "$LLAMA_TAG "* ]]; then ok "llama-server 版本：$stamp"; else fail "llama-server 版本不对：${stamp}（应为 ${LLAMA_TAG}）"; fi
   else
     fail "缺 $version_file"
   fi
@@ -76,18 +76,19 @@ check_resources_dir() {
 check_brand() {
   local manifest="$ROOT/assets/brand/generated.sha256"
   if [[ ! -f $manifest ]]; then
-    fail "缺 $manifest（跑 scripts/spext/brand.sh 生成）"
+    fail "缺 ${manifest}（跑 scripts/spext/brand.sh 生成）"
     return
   fi
   local bad=0 n=0 path want
   while read -r want path; do
+    path=${path%$'\r'}
     [[ -z $path ]] && continue
     n=$((n + 1))
     if [[ ! -f "$ROOT/$path" ]]; then
       fail "缺图标 $path"
       bad=1
     elif [[ $(sha256 "$ROOT/$path") != "$want" ]]; then
-      fail "图标和 assets/brand 生成的不一致：$path（跑 scripts/spext/brand.sh）"
+      fail "图标和 assets/brand 生成的不一致：${path}（跑 scripts/spext/brand.sh）"
       bad=1
     fi
   done <"$manifest"
@@ -97,13 +98,13 @@ check_brand() {
 check_version() {
   local got=$1 want=$2
   [[ -z $want ]] && return
-  if [[ $got == "$want" ]]; then ok "版本 $got"; else fail "版本不对：$got（应为 $want）"; fi
+  if [[ $got == "$want" ]]; then ok "版本 $got"; else fail "版本不对：${got}（应为 ${want}）"; fi
 }
 
 mode=${1:-source}
 case $mode in
   source)
-    echo "检查源码树里发布要带的资源（$ROOT）"
+    echo "检查源码树里发布要带的资源（${ROOT}）"
     platform=mac
     is_windows && platform=windows
     check_resources_dir "$ROOT/src-tauri/resources" "$platform"
@@ -136,7 +137,7 @@ case $mode in
     fi
     ;;
   *)
-    echo "未知模式：$mode（source / app / dir）" >&2
+    echo "未知模式：${mode}（source / app / dir）" >&2
     exit 2
     ;;
 esac

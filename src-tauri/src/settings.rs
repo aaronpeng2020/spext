@@ -1162,14 +1162,14 @@ pub fn get_settings(app: &AppHandle) -> AppSettings {
         }
 
         if updated {
-            store.set("settings", serde_json::to_value(&settings).unwrap());
+            store.set("settings", crate::spext::secrets::settings_for_disk(&settings));
         }
 
         settings
     } else {
         let mut default_settings = get_default_settings();
         crate::spext::apply_new_install_defaults(&mut default_settings);
-        store.set("settings", serde_json::to_value(&default_settings).unwrap());
+        store.set("settings", crate::spext::secrets::settings_for_disk(&default_settings));
         default_settings
     };
 
@@ -1178,7 +1178,13 @@ pub fn get_settings(app: &AppHandle) -> AppSettings {
         | crate::spext::correction::upgrade_prompt(&mut settings)
         | crate::spext::local_llm::ensure_provider(&mut settings)
     {
-        store.set("settings", serde_json::to_value(&settings).unwrap());
+        store.set("settings", crate::spext::secrets::settings_for_disk(&settings));
+    }
+
+    // SPEXT: API keys live in the system's secure storage (the file keeps empty
+    // strings); fill them back in, and move plaintext keys left by older versions
+    if crate::spext::secrets::fill_settings(app, &mut settings) {
+        store.set("settings", crate::spext::secrets::settings_for_disk(&settings));
     }
 
     settings
@@ -1501,7 +1507,7 @@ pub fn write_settings(app: &AppHandle, settings: AppSettings) {
         .store(crate::portable::store_path(SETTINGS_STORE_PATH))
         .expect("Failed to initialize store");
 
-    store.set("settings", serde_json::to_value(&settings).unwrap());
+    store.set("settings", crate::spext::secrets::settings_for_disk(&settings));
 }
 
 pub fn get_bindings(app: &AppHandle) -> HashMap<String, ShortcutBinding> {

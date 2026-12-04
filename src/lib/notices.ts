@@ -89,6 +89,11 @@ const NOTICE_DISPLAY: Record<NoticeCode, NoticeDisplay> = {
     title: "spext.sync.notice.stoppedTitle",
     explanation: (t) => t("spext.sync.notice.stopped"),
   },
+  // SPEXT: API keys in secure storage (M7)
+  ApiKeysUnavailable: {
+    title: "spext.secrets.notice.unavailableTitle",
+    explanation: (t) => t("spext.secrets.notice.unavailable"),
+  },
 };
 
 export const noticeDisplay = (code: NoticeCode) => NOTICE_DISPLAY[code];

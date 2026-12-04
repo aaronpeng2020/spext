@@ -891,5 +891,11 @@
       "bad_response": "Check that the address points to a SPEXT sync server.",
       "key_unavailable": "Click Retry and allow access in the system prompt. If that fails, restore with the sync code from \"Add a device\" on another device."
     }
+  },
+  "secrets": {
+    "notice": {
+      "unavailableTitle": "API keys unavailable",
+      "unavailable": "SPEXT keeps API keys in the system keychain and couldn't read them this time (access may have been denied, or the system wants you to allow it again after an update). Features that need an API key (cloud LLM correction and translation, online recognition) won't work for now; your keys are not lost. To fix it, restart SPEXT and choose \"Always Allow\" when asked, or enter the API key again in Settings."
+    }
   }
 }

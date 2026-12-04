@@ -6,7 +6,7 @@
 //! 纯逻辑（识别方式的解析、编码、请求体、结果解析）在 `spext_core::asr`。设计见 docs/m1.md 工作包 6。
 //!
 //! 设置存在设置文件的独立键 `spext_asr` 下，不改 Handy 的 `AppSettings`。API 密钥和 Handy 的
-//! LLM 密钥一样存在设置文件里，类型同为 `SecretMap`（日志、Debug 输出里打码）。
+//! LLM 密钥一样类型是 `SecretMap`（日志、Debug 输出里打码）；Key 本身存系统安全存储，设置文件里是空串（M7，见 `spext::secrets`）。
 
 use crate::audio_toolkit::text::OutputLanguageEvidence;
 use crate::language_detection::{LanguageDecision, LanguageSource};
@@ -171,19 +171,28 @@ pub fn load(app: &AppHandle) -> AsrSettings {
     let Ok(store) = super::settings_store(app) else {
         return AsrSettings::default();
     };
-    store
+    let mut settings: AsrSettings = store
         .get(STORE_KEY)
         .and_then(|v| {
             serde_json::from_value(v)
                 .map_err(|e| warn!("Invalid online recognition settings, using defaults: {e}"))
                 .ok()
         })
-        .unwrap_or_default()
+        .unwrap_or_default();
+    // Key 在系统安全存储里（M7，见 spext::secrets）；老版本留下的明文顺便搬走
+    if super::secrets::fill_asr(&mut settings.api_keys) {
+        if let Err(e) = save(app, &settings) {
+            warn!("Moving online recognition keys to secure storage failed: {e}");
+        }
+    }
+    settings
 }
 
 fn save(app: &AppHandle, settings: &AsrSettings) -> Result<(), String> {
     let store = super::settings_store(app)?;
-    let value = serde_json::to_value(settings).map_err(|e| e.to_string())?;
+    let mut disk = settings.clone();
+    *disk.api_keys = super::secrets::stash_asr(&settings.api_keys);
+    let value = serde_json::to_value(&disk).map_err(|e| e.to_string())?;
     store.set(STORE_KEY, value);
     store
         .save()
@@ -290,7 +299,11 @@ pub fn save_asr_provider(
 ) -> Result<AsrProvider, String> {
     let _guard = lock();
     let mut settings = load(&app);
+    let cleared = api_key.as_deref().is_some_and(|k| k.trim().is_empty());
     let saved = upsert_in(&mut settings, provider, api_key)?;
+    if cleared {
+        super::secrets::forget_asr_key(&saved.id);
+    }
     save(&app, &settings)?;
     Ok(saved)
 }
@@ -302,6 +315,7 @@ pub fn delete_asr_provider(app: AppHandle, id: String) -> Result<(), String> {
     let _guard = lock();
     let mut settings = load(&app);
     delete_in(&mut settings, &id);
+    super::secrets::forget_asr_key(&id);
     save(&app, &settings)
 }
 
