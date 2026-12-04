@@ -456,8 +456,16 @@ jobs:
 
       - name: Create a simulator
         run: |
-          runtime=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable)] | last | .identifier')
-          device=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select(.name | test("^iPhone [0-9]+ Pro$"))] | last | .identifier')
+          # 先定运行时（版本最高的），再从它支持的机型里挑最新的 iPhone Pro：
+          # 分开挑的话，镜像里装了更新的机型定义而运行时还没跟上时会报 Incompatible device。
+          picked=$(xcrun simctl list runtimes -j | jq -r '
+            [.runtimes[] | select(.platform == "iOS" and .isAvailable)]
+            | sort_by(.version | split(".") | map(tonumber)) | last
+            | .identifier + " " + ([.supportedDeviceTypes[] | select(.name | test("^iPhone [0-9]+ Pro$"))]
+                | sort_by(.name | capture("(?<n>[0-9]+)").n | tonumber) | last | .identifier)')
+          runtime=${picked%% *}
+          device=${picked##* }
+          echo "runtime=$runtime device=$device"
           udid=$(xcrun simctl create "SPEXT CI" "$device" "$runtime")
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid" -b
