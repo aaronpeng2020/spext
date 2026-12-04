@@ -19,7 +19,8 @@ fail() { echo "  ✗ $*" >&2; errors=$((errors + 1)); }
 ok() { echo "  ✓ $*"; }
 
 sha256() {
-  if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi
+  # 从 stdin 读：GNU sha256sum 遇到带反斜杠的路径（Windows 的 D:\a\_temp）会在哈希前面加 "\"
+  if command -v sha256sum >/dev/null; then sha256sum <"$1" | cut -d' ' -f1; else shasum -a 256 <"$1" | cut -d' ' -f1; fi
 }
 
 is_windows() { case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) return 0 ;; *) return 1 ;; esac; }
@@ -49,6 +50,11 @@ check_resources_dir() {
       # GGML_BACKEND_DL：ggml 和 CPU 后端是同目录的 DLL，缺了 llama-server 起不来
       ls "$res/spext-llm/"ggml*.dll >/dev/null 2>&1 || fail "缺 ggml 的 DLL：$res/spext-llm/ggml*.dll"
       ls "$res/spext-llm/"ggml-cpu*.dll >/dev/null 2>&1 || fail "缺 ggml 的 CPU 后端：$res/spext-llm/ggml-cpu*.dll"
+      # BUILD_SHARED_LIBS：llama-server.exe 只是个约 10 KB 的壳，服务器代码在 llama-server-impl.dll
+      local dll
+      for dll in llama.dll llama-server-impl.dll llama-common.dll mtmd.dll; do
+        [[ -f "$res/spext-llm/$dll" ]] || fail "缺 llama-server 的 DLL：$res/spext-llm/$dll"
+      done
     fi
   fi
   [[ -f "$res/spext-llm/LICENSE-llama.cpp.txt" ]] || fail "缺 llama.cpp 的许可证：$res/spext-llm/LICENSE-llama.cpp.txt"
