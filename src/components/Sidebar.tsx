@@ -20,6 +20,7 @@ import {
   AutocompleteSettingsPage,
   AutocompleteSidebarIcon,
 } from "@/spext/autocomplete/AutocompleteSettings";
+import { SyncSettingsPage, SyncSidebarIcon } from "@/spext/sync/SyncSettings";
 import HandyHand from "./icons/HandyHand";
 import { useSettings } from "../hooks/useSettings";
 import {
@@ -78,6 +79,12 @@ export const SECTIONS_CONFIG = {
     labelKey: "sidebar.history",
     icon: History,
     component: HistorySettings,
+    enabled: () => true,
+  },
+  sync: {
+    labelKey: "spext.sync.sidebar",
+    icon: SyncSidebarIcon,
+    component: SyncSettingsPage,
     enabled: () => true,
   },
   models: {

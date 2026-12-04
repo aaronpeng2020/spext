@@ -227,6 +227,25 @@ pub fn latin_terms(text: &str, settings: &AppSettings) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// 同步（M5）合并进别的设备的词库改动后：重建索引。
+pub fn reload() {
+    if let Some(state) = state() {
+        rebuild(state);
+    }
+}
+
+/// 同步（M5）合并进别的设备的历史后：在后台统计新的历史（和每次听写后一样）。
+pub fn after_sync() {
+    if state().is_none() || !current_settings().learn_from_history {
+        return;
+    }
+    std::thread::spawn(|| {
+        if let Err(e) = ingest_new_history() {
+            warn!("Lexicon: history scan after sync failed: {e}");
+        }
+    });
+}
+
 /// 保存一条历史后调用：过几秒（等 Handy 把这条写进历史表）在后台统计新的输入。
 pub fn after_dictation() {
     if state().is_none() || !current_settings().learn_from_history {

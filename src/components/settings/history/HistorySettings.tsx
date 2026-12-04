@@ -24,6 +24,11 @@ import { notify } from "@/stores/noticeStore";
 import { HistoryModeTag } from "@/spext/modes/HistoryModeTag";
 // SPEXT: search, filters, edits (M2 work package 2)
 import { listen } from "@tauri-apps/api/event";
+import {
+  noAudioKey,
+  SYNC_CHANGED_EVENT,
+  syncChangedHistory,
+} from "@/spext/sync/syncLogic";
 import { HistoryToolbar } from "@/spext/history/HistoryToolbar";
 import {
   HistoryEditor,
@@ -214,8 +219,13 @@ export const HistorySettings: React.FC = () => {
   // SPEXT: "fix last" or "paste original" edited an entry
   useEffect(() => {
     const unlisten = listen("spext-history-edited", () => loadPage());
+    // SPEXT: entries synced in from another device (M5)
+    const unlistenSync = listen<string[]>(SYNC_CHANGED_EVENT, (e) => {
+      if (syncChangedHistory(e.payload)) loadPage();
+    });
     return () => {
       unlisten.then((fn) => fn());
+      unlistenSync.then((fn) => fn());
     };
   }, [loadPage]);
 
@@ -386,6 +396,7 @@ export const HistorySettings: React.FC = () => {
                     [entry.file_name]: {
                       file_name: entry.file_name,
                       audio: prev[entry.file_name]?.audio ?? true,
+                      remote: prev[entry.file_name]?.remote ?? false,
                       edited_text: edited,
                       edit_source: edited === null ? null : "history",
                     },
@@ -602,7 +613,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
               title={
                 hasAudio
                   ? t("settings.history.retranscribe")
-                  : t("spext.history.audioGone")
+                  : t(noAudioKey(extra))
               }
             >
               <RotateCcw width={16} height={16} />
@@ -695,7 +706,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
       {hasAudio ? (
         <AudioPlayer onLoadRequest={handleLoadAudio} className="w-full" />
       ) : (
-        <p className="text-xs text-ink-3">{t("spext.history.audioGone")}</p>
+        <p className="text-xs text-ink-3">{t(noAudioKey(extra))}</p>
       )}
     </div>
   );

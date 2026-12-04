@@ -70,6 +70,8 @@ pub struct SpextEntryExtra {
     pub edit_source: Option<String>,
     /// 录音文件还在（录音按期限清理后为 false：不显示播放器，不能重新转写）
     pub audio: bool,
+    /// 这条是别的设备同步过来的（录音不同步，所以没有录音；M5）
+    pub remote: bool,
 }
 
 #[derive(Serialize, Debug, Clone, Type)]
@@ -198,8 +200,19 @@ pub(crate) fn page_in(
             file_name: entry.file_name.clone(),
             edited_text,
             edit_source,
+            remote: false,
         });
         entries.push(entry);
+    }
+    // 没有录音的里面，哪些是别的设备同步过来的（同步关着时是空的）
+    let no_audio: Vec<String> = extras
+        .iter()
+        .filter(|x| !x.audio)
+        .map(|x| x.file_name.clone())
+        .collect();
+    let remote = super::sync::remote_entries(conn, &no_audio);
+    for x in &mut extras {
+        x.remote = remote.contains(&x.file_name);
     }
     Ok(SpextHistoryPage {
         entries,

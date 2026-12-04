@@ -235,6 +235,8 @@ fn initialize_core_logic(app_handle: &AppHandle) {
     crate::spext::retention::init(app_handle);
     // SPEXT: the autocomplete engine (M3; its model is another llama-server, started on demand)
     crate::spext::autocomplete::init(app_handle);
+    // SPEXT: multi-device sync (M5); does nothing until the user turns it on
+    crate::spext::sync::init(app_handle);
 
     // Note: Shortcuts are NOT initialized here.
     // The frontend is responsible for calling the `initialize_shortcuts` command
@@ -881,6 +883,23 @@ pub fn run(cli_args: CliArgs) {
             spext::lexicon::import_lexicon,
             spext::lexicon::set_lexicon_pair_disabled,
             spext::entries::get_spext_history_page,
+            spext::sync::sync_get_state,
+            spext::sync::sync_default_device_name,
+            spext::sync::sync_start,
+            spext::sync::sync_preview_join,
+            spext::sync::sync_confirm_join,
+            spext::sync::sync_cancel_join,
+            spext::sync::sync_now,
+            spext::sync::sync_upload_existing,
+            spext::sync::sync_pairing,
+            spext::sync::sync_devices,
+            spext::sync::sync_revoke,
+            spext::sync::sync_lost_device,
+            spext::sync::sync_stop,
+            spext::sync::sync_set_allow_insecure,
+            spext::sync::sync_retry_key,
+            spext::sync::sync_restore_key,
+            spext::sync::sync_diagnostics,
             spext::entries::save_history_edit,
             spext::entries::clear_history_edit,
             spext::retention::get_history_retention,
@@ -1277,6 +1296,8 @@ pub fn run(cli_args: CliArgs) {
             }
             show_main_window(app);
         }
+        // SPEXT: let the sync thread push what's pending (at most a few seconds)
+        tauri::RunEvent::Exit => crate::spext::sync::shutdown(),
         // No transcription teardown on exit: transcribe.cpp runs only in the
         // worker process, which exits by itself as soon as this process's end
         // of its stdin closes, even if it is hung. Waiting on an unload here

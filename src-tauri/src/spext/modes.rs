@@ -408,6 +408,8 @@ fn save(app: &AppHandle, modes: &[Mode]) {
             if let Err(e) = store.save() {
                 warn!("Failed to save modes: {e}");
             }
+            // M5：模式不在数据库里，告诉同步线程有改动
+            super::sync::nudge();
         }
         Err(e) => warn!("Failed to serialize modes: {e}"),
     }
@@ -435,6 +437,63 @@ fn load_locked(app: &AppHandle) -> Vec<Mode> {
 pub fn load(app: &AppHandle) -> Vec<Mode> {
     let _guard = lock();
     load_locked(app)
+}
+
+/// 同步（M5）：别的设备改了模式，整份换成合并后的（`spext::sync::docs` 已经保留了本机的启用、触发方式、识别方式）。
+pub(crate) fn replace_from_sync(app: &AppHandle, modes: Vec<Mode>) {
+    if modes.is_empty() {
+        return;
+    }
+    let _guard = lock();
+    save(app, &modes);
+}
+
+/// 同步（M5）合并完模式之后：别的设备新建的自定义模式在本机加一个空快捷键的 binding（和新建模式一样），
+/// 删掉的模式注销快捷键、去掉 binding。
+pub(crate) fn after_sync(app: &AppHandle) {
+    let modes = load(app);
+    let mut settings = settings::get_settings(app);
+    let mut changed = false;
+    for m in modes.iter().filter(|m| is_custom_mode_id(&m.id)) {
+        match settings.bindings.get_mut(&m.id) {
+            Some(b) if b.name != m.name => {
+                b.name = m.name.clone();
+                changed = true;
+            }
+            Some(_) => {}
+            None => {
+                settings.bindings.insert(
+                    m.id.clone(),
+                    ShortcutBinding {
+                        id: m.id.clone(),
+                        name: m.name.clone(),
+                        description: String::new(),
+                        default_binding: String::new(),
+                        current_binding: String::new(),
+                    },
+                );
+                changed = true;
+            }
+        }
+    }
+    let gone: Vec<String> = settings
+        .bindings
+        .keys()
+        .filter(|id| is_custom_mode_id(id) && !modes.iter().any(|m| &m.id == *id))
+        .cloned()
+        .collect();
+    for id in gone {
+        if let Some(binding) = settings.bindings.remove(&id) {
+            if !binding.current_binding.trim().is_empty() {
+                let _ = crate::shortcut::unregister_shortcut(app, binding);
+            }
+            changed = true;
+        }
+    }
+    if changed {
+        settings::write_settings(app, settings);
+    }
+    crate::secure_input::reconcile_fallback(app);
 }
 
 /// 给 Handy 注册快捷键的地方用：这个 binding 该不该注册。

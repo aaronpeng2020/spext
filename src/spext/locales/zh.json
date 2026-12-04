@@ -700,5 +700,196 @@
       "fallback": "翻译失败：{{reason}}",
       "tooltip": "语音翻译"
     }
+  },
+  "sync": {
+    "sidebar": "同步",
+    "title": "多端同步",
+    "intro": "在你的几台电脑之间同步历史、改后文本、译文、个人词库、学到的改正、接受过的联想、模式和提示词。",
+    "introE2e": "端到端加密：数据在本机加密后才上传，服务器只存密文，看不到内容。",
+    "introServer": "服务器由你自己部署（一个小程序，或者 Cloudflare Workers），SPEXT 不提供公共服务器。",
+    "introWhat": "录音、快捷键、麦克风、模型这类和设备有关的设置不同步。",
+    "setupDoc": "怎么部署同步服务器",
+    "deviceName": "这台设备的名字",
+    "cancel": "取消",
+    "server": "服务器：{{host}}",
+    "pending": "待上传 {{count}} 条",
+    "syncNow": "立即同步",
+    "uploadExisting": "上传本机已有的数据",
+    "clockSkew": "这台电脑的时间和服务器差了约 {{minutes}} 分钟，请把系统时间设成自动同步。",
+    "oldSpaceOpen": "旧的同步空间还没关掉：丢失的设备也许还能读到换密钥之前的数据。请在别的设备上再试一次「设备丢了」，或者联系服务器管理员清掉旧空间。",
+    "address": {
+      "empty": "请填服务器地址。",
+      "scheme": "地址要以 https:// 开头。",
+      "insecure": "不加密的 http:// 只能连本机；局域网里的服务器要在「高级」里打开。"
+    },
+    "start": {
+      "title": "开始同步",
+      "description": "这台是第一台设备：生成新的同步密钥，在服务器上开一个同步空间。",
+      "server": "服务器地址",
+      "invite": "邀请码（服务器要求时填）",
+      "button": "开始同步",
+      "busy": "正在连接…"
+    },
+    "join": {
+      "title": "加入已有的同步",
+      "description": "在已经开了同步的设备上点「添加设备」，把配对链接或同步码粘贴到这里。",
+      "paste": "配对链接或同步码",
+      "previewButton": "预览",
+      "previewing": "正在检查…",
+      "server": "服务器",
+      "https": "（HTTPS 加密连接）",
+      "http": "（不加密的 HTTP）",
+      "localRecords": "这台设备上有 {{count}} 条数据，加入后会和别的设备合并。",
+      "willUpload": "本机已有的数据会加密后上传，别的设备都能看到。",
+      "sameSpace": "这台设备以前加入过这个同步空间。",
+      "insecure": "连接不加密：数据本身仍是加密的，但同一网络里的人能看到你在和哪台服务器通信。",
+      "trust": "只加入你自己的同步：拿到配对链接的人能读写你的全部数据。",
+      "skipUpload": "先不上传本机已有的数据（以后可以在同步页上传）",
+      "confirm": "加入",
+      "joining": "正在加入…"
+    },
+    "status": {
+      "off": "没有开同步",
+      "syncing": "正在同步…",
+      "retrying": "暂时连不上，稍后自动重试",
+      "stopped": "同步已暂停，需要你处理",
+      "keyUnavailable": "读不到同步密钥",
+      "syncedAt": "上次同步：{{time}}",
+      "notYet": "还没有同步过"
+    },
+    "progress": {
+      "pull": "正在下载 {{done}} / {{total}}",
+      "push": "已上传 {{done}}，还剩 {{total}}"
+    },
+    "key": {
+      "explain": "同步的设置还在，只是读不到系统钥匙串里的密钥（应用更新后系统可能会重新问一次）。",
+      "retry": "重试",
+      "restore": "或者粘贴同步码恢复（在别的设备「添加设备」里能看到）",
+      "restoreButton": "恢复"
+    },
+    "pairing": {
+      "warning": "不要发给别人：拿到它的人能读写你的全部数据。",
+      "show": "显示配对信息",
+      "hide": "隐藏",
+      "qrAlt": "配对二维码",
+      "scan": "用另一台设备扫码，或者复制下面的链接。",
+      "codeHint": "也可以只用同步码，服务器地址填 {{server}}：",
+      "copy": "复制链接",
+      "copied": "已复制"
+    },
+    "addDevice": {
+      "title": "添加设备",
+      "description": "在另一台电脑的 SPEXT 里选「加入已有的同步」，粘贴这里的配对链接。",
+      "button": "显示配对链接"
+    },
+    "devices": {
+      "title": "设备",
+      "refresh": "刷新",
+      "thisDevice": "这台设备",
+      "revoked": "已撤销",
+      "unverified": "无法验证的设备",
+      "unverifiedHint": "这台设备的信息不是用你的同步密钥加密的，可能是服务器自己加的。不认识就撤销它。",
+      "lastSeen": "最近同步：{{time}}",
+      "revoke": "撤销",
+      "lost": "设备丢了",
+      "revokeExplain": "撤销后这台设备不能再同步。它已经下载的数据还在它上面。",
+      "revokeConfirm": "确认撤销",
+      "lostExplain": "撤销这台设备，并换一个新的同步密钥：服务器上的数据用新密钥重新加密，旧密钥作废。别的设备都要用新的配对链接重新加入。",
+      "lostConfirm": "撤销并换密钥"
+    },
+    "rotated": {
+      "title": "已换新的同步密钥",
+      "rejoin": "别的设备会提示同步空间已关闭：在那些设备上停止同步，再用下面的配对链接重新加入（本机数据不会丢）。"
+    },
+    "stop": {
+      "title": "停止同步",
+      "description": "这台设备不再同步；本机的数据都留着。",
+      "button": "停止同步",
+      "wipe": "同时清空服务器上的数据",
+      "wipeWarning": "清空后无法恢复，所有设备都不能再从服务器拿到这些数据。",
+      "wipeButton": "下一步",
+      "wipeConfirm": "确认停止并清空服务器",
+      "confirm": "确认停止"
+    },
+    "advanced": {
+      "title": "高级",
+      "insecure": "允许不加密的 http:// 连接",
+      "insecureWarning": "只在你信任的局域网里打开。数据本身仍是端到端加密的，但不加密的连接能被同一网络里的人看到流量、伪造响应。"
+    },
+    "diagnostics": {
+      "title": "诊断",
+      "lastReport": "上次：拉取 {{pulled}}、合并 {{applied}}、上传 {{pushed}}、失败 {{failed}}、隔离 {{quarantined}}、推迟 {{deferred}}、被拒 {{rejected}}、太大 {{tooLarge}}",
+      "collection": "数据",
+      "synced": "已同步",
+      "deleted": "已删除",
+      "forgotten": "本机已清理",
+      "pendingPush": "待上传",
+      "pending": "待合并：",
+      "recentErrors": "最近的错误："
+    },
+    "collections": {
+      "entry": "历史",
+      "entry_edit": "改后文本",
+      "term": "词库",
+      "pair": "改正",
+      "accepted": "接受的联想",
+      "mode": "模式",
+      "prompt": "提示词",
+      "term_usage": "词的使用次数",
+      "pair_count": "改正次数",
+      "pair_example": "改正的样例"
+    },
+    "history": {
+      "remote": "来自别的设备（录音不同步）"
+    },
+    "notice": {
+      "stoppedTitle": "同步已暂停",
+      "stopped": "同步遇到需要你处理的问题，打开「同步」页看看。"
+    },
+    "errors": {
+      "not_configured": "还没有设置同步。",
+      "unauthorized": "服务器不认这台设备的凭证。",
+      "revoked": "这台设备已经被撤销。",
+      "space_closed": "这个同步空间已经关闭（可能换过密钥，或者被清空了）。",
+      "invite_required": "服务器要求邀请码，或者邀请码不对。",
+      "quota": "服务器上的存储空间用完了。",
+      "protocol": "服务器的同步协议版本和这个应用不兼容。",
+      "cancelled": "同步被中断了。",
+      "network": "连不上服务器，稍后会自动重试。",
+      "rate_limited": "请求太频繁，稍后会自动重试。",
+      "server_error": "服务器出错了，稍后会自动重试。",
+      "server_refused": "服务器拒绝了这个请求。",
+      "bad_response": "服务器返回的内容看不懂。",
+      "db": "读写本机的库出错了。",
+      "docs": "读写本机的模式或提示词出错了。",
+      "bad_server": "服务器地址不对：只能用 https://，或者本机的 http://。",
+      "clock_ahead": "这台电脑的时间比服务器快太多。",
+      "server_full": "服务器上的数据超过了上限。",
+      "server_rewound": "服务器上的数据比这台设备记得的还旧（可能从备份恢复过）。",
+      "key_unavailable": "读不到系统钥匙串里的同步密钥。",
+      "key_store_failed": "同步密钥存不进系统钥匙串。",
+      "wrong_space": "这个同步码不属于当前的同步空间。",
+      "bad_code": "同步码不对，请检查有没有抄错。",
+      "bad_link": "配对链接不完整或已损坏。",
+      "already_enabled": "已经开着同步了。",
+      "no_pending_join": "没有待确认的加入，请重新预览。",
+      "not_running": "同步服务没有在运行，请重启应用。",
+      "unexpected": "出了意外的错误。",
+      "unknown": "出了未知的错误。"
+    },
+    "fix": {
+      "unauthorized": "停止同步后用配对链接重新加入。",
+      "revoked": "如果不是你撤销的，说明有人用另一台设备撤销了它。停止同步后用新的配对链接重新加入。",
+      "space_closed": "在别的设备上点「添加设备」拿新的配对链接，停止同步后重新加入。",
+      "invite_required": "问服务器管理员要邀请码。",
+      "quota": "让服务器管理员加大空间，或者在别的设备上清理不要的历史。",
+      "protocol": "把所有设备和服务器升级到同一个版本。",
+      "bad_server": "检查服务器地址；局域网里的 http:// 要在「高级」里打开。",
+      "clock_ahead": "把系统时间设成自动同步，然后点「立即同步」。",
+      "server_full": "在别的设备上清理不要的历史，或者让服务器管理员调高上限。",
+      "server_rewound": "为了不丢数据，自动同步停了。停止同步后重新加入，本机的数据会再传上去。",
+      "bad_response": "检查服务器地址是不是指到了 SPEXT 同步服务。",
+      "key_unavailable": "点「重试」，在系统弹窗里允许访问；还不行的话，用别的设备「添加设备」里的同步码恢复。"
+    }
   }
 }

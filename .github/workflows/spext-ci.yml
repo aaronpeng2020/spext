@@ -50,6 +50,7 @@ jobs:
             ./src-tauri -> target
             ./crates/spext-core -> target
             ./crates/spext-llm -> target
+            ./server -> target
           key: spext-ci
 
       # Windows x64 上 transcribe-cpp 会编译 ggml 的 Vulkan 后端，需要 Vulkan SDK（和上游 build.yml 一致）
@@ -158,6 +159,12 @@ jobs:
           Get-ChildItem "$env:GITHUB_WORKSPACE/src-tauri/transcribe-libs" | Select-Object -ExpandProperty Name
           Add-Content $env:GITHUB_PATH "$env:GITHUB_WORKSPACE\src-tauri\transcribe-libs"
           if ($env:VULKAN_SDK) { Add-Content $env:GITHUB_PATH "$env:VULKAN_SDK\Bin" }
+
+      # 应用的同步测试（src-tauri/src/spext/sync/tests.rs）要起真的参考服务端（127.0.0.1、随机端口）；
+      # 先编好，测试里再 cargo build 一次只是检查，不会重编
+      - name: Build sync server (for app sync tests)
+        working-directory: server
+        run: cargo build --locked --bin spext-sync-server
 
       - name: cargo test
         working-directory: src-tauri

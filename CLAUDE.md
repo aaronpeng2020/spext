@@ -20,7 +20,7 @@ SPEXT v2 是开源 AI 输入助手。桌面端 Fork 自 [Handy](https://github.c
 ```
 src/                  前端（React + TS + Tailwind，i18n 在 src/i18n/locales/）
   spext/              SPEXT 自己的前端代码：品牌常量、换名、模式、校正设置、词库、历史页的搜索和编辑（history/）、
-                      「修正上一句」的编辑框（fix/，单独的窗口页面）、联想补全的设置页和诊断面板（autocomplete/）、翻译的目标语言选择、文字翻译设置、历史里的译文（translate/）、自己的界面文字（locales/）
+                      「修正上一句」的编辑框（fix/，单独的窗口页面）、联想补全的设置页和诊断面板（autocomplete/）、翻译的目标语言选择、文字翻译设置、历史里的译文（translate/）、同步页（sync/：SyncSettings.tsx 和纯逻辑 syncLogic.ts）、自己的界面文字（locales/）
 src-tauri/            Rust 后端和 Tauri 配置（tauri.conf.json）
   src/managers/       音频、模型、转写、历史等核心逻辑
   src/commands/       给前端调用的 Tauri 命令
@@ -30,7 +30,9 @@ src-tauri/            Rust 后端和 Tauri 配置（tauri.conf.json）
                       联想接到别的应用里（assist：设置 → 控制器、启停、命令；assist_mac：读输入框、灰字窗口、按键拦截、写入；
                       Windows 的实现在 crates/spext-assist-win）、
                       翻译（translate：设置、语音翻译模式的流程、历史里的译文表；translate_text：文字翻译的快捷键动作；
-                      translate_mac：macOS 读选区、模拟复制、粘贴替换）
+                      translate_mac：macOS 读选区、模拟复制、粘贴替换；
+                      多端同步（sync/：后台同步线程和调度 service.rs、密钥存系统钥匙串 secret.rs、同步设置 settings.rs、
+                      模式和提示词的同步 docs.rs、Tauri 命令和应用接入 mod.rs、集成测试 tests.rs）
   resources/spext-llm/  随应用分发的 llama-server（不入库，由 crates/spext-llm/build-llama-server.* 编译生成）
 tests/                Playwright 端到端测试
 scripts/              上游的辅助脚本
@@ -52,7 +54,7 @@ crates/spext-llm/     本机内置 LLM（不依赖 Tauri）：模型目录（校
                       按需启动的进程（managed.rs）、流式可取消的 /completion 客户端（completion.rs）；编译 llama-server 的脚本
 server/               同步的参考服务端 spext-sync-server（Rust + hyper + SQLite，只存密文；Dockerfile、README.md 是部署说明）
   workers/            同一个协议的 Cloudflare Workers + D1 版服务端（TypeScript；README.md 是部署说明，scripts/with-local-worker.sh 起本地 Worker 跑一致性测试）
-docs/                 SPEXT 的文档（PLAN.md、phase0/、m1.md ～ m5.md、sync-protocol.md、upstream.md）
+docs/                 SPEXT 的文档（PLAN.md、phase0/、m1.md ～ m5.md、sync-protocol.md、sync-setup.md（同步的用户文档）、upstream.md）
 eval/                 SPEXT 的评测脚本（音频和模型不入库）；eval/correction/ 是 LLM 校正的文本测试集（含同音词用例、模拟词库、
                       学习闭环的训练句 learning_cases.jsonl）；
                       eval/hotword_score.py 是热词实验的算分；eval/autocomplete/ 是联想补全的评测（阶段 0 + --backend app）；
@@ -113,6 +115,7 @@ cd server && SPEXT_SYNC_RANDOM_SEEDS=300 SPEXT_SYNC_RANDOM_STEPS=400 cargo test 
 cd server && cargo test --release --test scale -- --ignored --nocapture   # 5 万条历史的首次同步耗时、流量、服务端库大小
 cd crates/spext-sync && SPEXT_SYNC_TEST_SERVER=http://127.0.0.1:8787 cargo test --test conformance   # 对任何服务端跑协议一致性检查
 cd server && cargo run --release -- --listen 127.0.0.1:8787 --db /tmp/s.db   # 本机起参考服务端（部署见 server/README.md）
+cd src-tauri && cargo test --lib spext::sync   # 应用的同步：起真的参考服务端（会先 cargo build server/，或设 SPEXT_SYNC_SERVER_BIN）
 cd src-tauri && cargo clippy     # Rust lint
 ```
 

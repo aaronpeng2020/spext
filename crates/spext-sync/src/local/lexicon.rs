@@ -19,6 +19,9 @@ use super::{
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 
+/// 触发器的版本（见 [`crate::local::install`]）。改了 [`Adapter::triggers`] 就加一。
+pub const TRIGGERS_VERSION: u32 = 1;
+
 pub const TERM: &str = "term";
 pub const TERM_USAGE: &str = "term_usage";
 pub const PAIR: &str = "pair";
@@ -419,6 +422,24 @@ impl Adapter for LexiconAdapter {
                 "spext.db schema version {version} < 3 (open it with spext_core::lexicon::Store first)"
             )));
         }
+        Ok(())
+    }
+
+    fn triggers_version(&self) -> u32 {
+        TRIGGERS_VERSION
+    }
+
+    fn reconcile(&self, conn: &Connection) -> Result<()> {
+        // 触发器不在时清掉的被接受的联想：照 `spext_sync_accepted_del` 记成本机忘掉
+        conn.execute(
+            "UPDATE spext_sync_rows SET gone = 1 WHERE coll = ?1 AND deleted = 0
+               AND key NOT IN (SELECT id FROM autocomplete_accepted)",
+            [ACCEPTED],
+        )?;
+        Ok(())
+    }
+
+    fn triggers(&self) -> String {
         let sep = SEP_SQL;
         let term_k = "SELECT NEW.term_key AS k";
         let old_term_k = "SELECT OLD.term_key AS k WHERE OLD.term_key != NEW.term_key";
@@ -520,18 +541,18 @@ impl Adapter for LexiconAdapter {
         let mut sql = String::new();
         for (name, event, table, body) in triggers {
             sql.push_str(&format!(
-                "CREATE TRIGGER IF NOT EXISTS spext_sync_{name} AFTER {event} ON {table} {WHEN_ACTIVE} BEGIN {body} END;\n"
+                "CREATE TRIGGER spext_sync_{name} AFTER {event} ON {table} {WHEN_ACTIVE} BEGIN {body} END;\n"
             ));
         }
         // 清除被接受的联想 = 本机忘掉
         sql.push_str(&format!(
-            "CREATE TRIGGER IF NOT EXISTS spext_sync_accepted_del AFTER DELETE ON autocomplete_accepted {WHEN_LOCAL}
+            "CREATE TRIGGER spext_sync_accepted_del AFTER DELETE ON autocomplete_accepted {WHEN_LOCAL}
              BEGIN
                UPDATE spext_sync_rows SET gone = 1 WHERE coll = '{ACCEPTED}' AND key = OLD.id AND deleted = 0;
                DELETE FROM spext_sync_dirty WHERE coll = '{ACCEPTED}' AND key = OLD.id AND tomb = 0;
              END;\n"
         ));
-        conn.execute_batch(&sql)
+        sql
     }
 
     fn enroll(&self, conn: &Connection) -> Result<()> {

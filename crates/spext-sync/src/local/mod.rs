@@ -31,7 +31,8 @@ CREATE TABLE IF NOT EXISTS spext_sync_ctl (
     applying INTEGER NOT NULL DEFAULT 0,
     hlc INTEGER NOT NULL DEFAULT 0,
     fake_now INTEGER,
-    space TEXT NOT NULL DEFAULT ''
+    space TEXT NOT NULL DEFAULT '',
+    triggers INTEGER NOT NULL DEFAULT 0
 );
 INSERT OR IGNORE INTO spext_sync_ctl (id) VALUES (1);
 CREATE TABLE IF NOT EXISTS spext_sync_dirty (
@@ -156,8 +157,16 @@ pub trait Adapter: Send {
     fn delete_wins(&self, _coll: &str) -> bool {
         false
     }
-    /// 建自己的表（如果应用还没建）和触发器。可以重复调用。
+    /// 建自己的表（如果应用还没建）、检查应用的表齐不齐。可以重复调用。触发器在 [`Adapter::triggers`] 里。
     fn install(&self, conn: &Connection) -> Result<()>;
+    /// 这个库的触发器（`CREATE TRIGGER` 语句，名字都以 `spext_sync_` 开头）。
+    fn triggers(&self) -> String;
+    /// 触发器的版本：改了 [`Adapter::triggers`] 就加一，老库里的旧触发器会被删掉重建（见 [`install`]）。
+    fn triggers_version(&self) -> u32;
+    /// 重建触发器之前对一遍账：触发器不在的这段时间（停止同步期间）本机删掉的行，照触发器本来会做的记成「本机忘掉」。
+    fn reconcile(&self, _conn: &Connection) -> Result<()> {
+        Ok(())
+    }
     /// 第一次开同步、换同步空间时：把还没有版本的行都标成脏，版本按行自己的更新时间。
     fn enroll(&self, conn: &Connection) -> Result<()>;
     fn load(&self, conn: &Connection, coll: &str, key: &str) -> Result<Loaded>;
@@ -268,10 +277,90 @@ pub fn describe_error(e: &rusqlite::Error) -> String {
     }
 }
 
-/// 只建表和触发器，不打开同步（给应用在启动时调，见 [`crate::hooks`]）。
+/// 这个库里同步用的触发器（名字以 `spext_sync_` 开头）。
+fn sync_triggers(conn: &Connection) -> Result<Vec<String>> {
+    conn.prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'spext\\_sync\\_%' ESCAPE '\\'",
+    )?
+    .query_map([], |r| r.get(0))?
+    .collect()
+}
+
+fn has_ctl_column(conn: &Connection, column: &str) -> Result<bool> {
+    conn.query_row(
+        "SELECT COUNT(*) > 0 FROM pragma_table_info('spext_sync_ctl') WHERE name = ?1",
+        [column],
+        |r| r.get(0),
+    )
+}
+
+/// 建同步表和触发器，不打开同步（[`LocalDb::open`]、[`LocalDb::enable`] 会调）。可以重复调用。
+///
+/// 触发器带版本（`spext_sync_ctl.triggers`）：版本和个数都对得上就不动；否则在一个事务里
+/// **先删掉这个库里所有 `spext_sync_` 开头的触发器**、对一遍账（[`Adapter::reconcile`]），再按当前版本建。
+/// 这样以后改了触发器，老用户的库里不会留着旧的。
 pub fn install(conn: &Connection, adapter: &dyn Adapter) -> Result<()> {
     conn.execute_batch(COMMON_SQL)?;
-    adapter.install(conn)
+    // 加版本列之前建的库
+    if !has_ctl_column(conn, "triggers")? {
+        conn.execute_batch(
+            "ALTER TABLE spext_sync_ctl ADD COLUMN triggers INTEGER NOT NULL DEFAULT 0",
+        )?;
+    }
+    adapter.install(conn)?;
+    let sql = adapter.triggers();
+    let want = sql.matches("CREATE TRIGGER ").count();
+    let version: i64 = conn.query_row(
+        "SELECT triggers FROM spext_sync_ctl WHERE id = 1",
+        [],
+        |r| r.get(0),
+    )?;
+    let have = sync_triggers(conn)?;
+    if version == i64::from(adapter.triggers_version()) && have.len() == want {
+        return Ok(());
+    }
+    let tx = conn.unchecked_transaction()?;
+    for name in &have {
+        tx.execute_batch(&format!("DROP TRIGGER IF EXISTS \"{name}\";"))?;
+    }
+    adapter.reconcile(&tx)?;
+    tx.execute_batch(&sql)?;
+    tx.execute(
+        "UPDATE spext_sync_ctl SET triggers = ?1 WHERE id = 1",
+        params![adapter.triggers_version()],
+    )?;
+    tx.commit()
+}
+
+/// 停止同步：删掉触发器（之后本机写库不再记任何东西）、关掉同步、清掉待推送。
+///
+/// 留着的：条目的同步 id（再开同步时同一条历史还是同一个 id，服务端上不会变成两条）、删除标记和「本机忘掉」的记录。
+/// 别的版本记录删掉：再开同步时这些行按自己的更新时间重新算版本（和第一次开同步一样「最近改过的赢」），
+/// 停着期间改过的也能推上去。库里没有同步表时什么都不做。
+pub fn uninstall(conn: &Connection) -> Result<()> {
+    let installed: bool = conn.query_row(
+        "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = 'spext_sync_ctl'",
+        [],
+        |r| r.get(0),
+    )?;
+    if !installed {
+        return Ok(());
+    }
+    let tx = conn.unchecked_transaction()?;
+    for name in sync_triggers(&tx)? {
+        tx.execute_batch(&format!("DROP TRIGGER IF EXISTS \"{name}\";"))?;
+    }
+    if !has_ctl_column(&tx, "triggers")? {
+        tx.execute_batch(
+            "ALTER TABLE spext_sync_ctl ADD COLUMN triggers INTEGER NOT NULL DEFAULT 0",
+        )?;
+    }
+    tx.execute_batch(
+        "UPDATE spext_sync_ctl SET enabled = 0, applying = 0, space = '', triggers = 0 WHERE id = 1;
+         DELETE FROM spext_sync_dirty;
+         DELETE FROM spext_sync_rows WHERE gone = 0 AND deleted = 0;",
+    )?;
+    tx.commit()
 }
 
 impl LocalDb {
@@ -336,6 +425,11 @@ impl LocalDb {
         Ok(())
     }
 
+    /// 停止同步：删掉触发器，见 [`uninstall`]。
+    pub fn uninstall(&self) -> Result<()> {
+        uninstall(&self.conn)
+    }
+
     /// 关掉同步：触发器不再记。元数据留着（再开时用）。
     pub fn disable(&self) -> Result<()> {
         self.conn
@@ -346,6 +440,8 @@ impl LocalDb {
     /// 开同步并对准同步空间。按 `mode` 把已有数据重新标成脏（见 [`Enroll`]）：
     /// 有版本的按原来的版本，没版本的按行自己的更新时间。返回同步空间是否变了。
     pub fn enable(&mut self, space: &str, now_ms: i64, mode: Enroll) -> Result<bool> {
+        // 停止同步时触发器被删掉了（[`uninstall`]），再开时先建回来
+        install(&self.conn, self.adapter.as_ref())?;
         let changed = self.space()? != space;
         let tx = self.conn.transaction()?;
         Self::enroll_in(&tx, self.adapter.as_ref(), changed, now_ms, mode)?;

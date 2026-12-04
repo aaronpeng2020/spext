@@ -52,6 +52,9 @@ const RETIRE_SQL: &str = "INSERT INTO spext_sync_entry_retired (file_name, id)
        SELECT file_name, id FROM spext_sync_entry_ids WHERE file_name = {F};
      DELETE FROM spext_sync_entry_ids WHERE file_name = {F};";
 
+/// 触发器的版本（见 [`crate::local::install`]）。改了 [`Adapter::triggers`] 就加一。
+pub const TRIGGERS_VERSION: u32 = 1;
+
 /// Handy 的列（同步哪些）。`id`（本机自增）不同步。
 const HANDY_COLUMNS: &[&str] = &[
     "file_name",
@@ -493,19 +496,41 @@ impl Adapter for HistoryAdapter {
                 )));
             }
         }
-        conn.execute_batch(SPEXT_TABLES)?;
+        conn.execute_batch(SPEXT_TABLES)
+    }
+
+    fn triggers_version(&self) -> u32 {
+        TRIGGERS_VERSION
+    }
+
+    fn reconcile(&self, conn: &Connection) -> Result<()> {
+        // 触发器不在时被删掉的历史行：照 `spext_sync_th_del` 做（记成本机忘掉、挪走同步 id）。
+        // 用户的删除这时候也没有记删除标记（同步停着，`hooks::entry_deleted` 不记），只能当本机忘掉。
+        conn.execute_batch(&format!(
+            "UPDATE spext_sync_rows SET gone = 1 WHERE coll IN ('{ENTRY}', '{ENTRY_EDIT}') AND deleted = 0
+               AND key IN (SELECT id FROM spext_sync_entry_ids
+                           WHERE file_name NOT IN (SELECT file_name FROM transcription_history));
+             INSERT INTO spext_sync_entry_retired (file_name, id)
+               SELECT file_name, id FROM spext_sync_entry_ids
+               WHERE file_name NOT IN (SELECT file_name FROM transcription_history);
+             DELETE FROM spext_sync_entry_ids
+               WHERE file_name NOT IN (SELECT file_name FROM transcription_history);"
+        ))
+    }
+
+    fn triggers(&self) -> String {
         let mut sql = String::new();
         let entry = mark_sql(ENTRY, &id_of("NEW.file_name"));
         for (name, event) in [("ins", "INSERT"), ("upd", "UPDATE")] {
             sql.push_str(&format!(
-                "CREATE TRIGGER IF NOT EXISTS spext_sync_th_{name} AFTER {event} ON transcription_history {WHEN_ACTIVE}
+                "CREATE TRIGGER spext_sync_th_{name} AFTER {event} ON transcription_history {WHEN_ACTIVE}
                  BEGIN {} {entry} END;\n",
                 ensure_id_sql("NEW.file_name")
             ));
         }
         // 行没了 = 本机忘掉（不传播）
         sql.push_str(&format!(
-            "CREATE TRIGGER IF NOT EXISTS spext_sync_th_del AFTER DELETE ON transcription_history {WHEN_LOCAL}
+            "CREATE TRIGGER spext_sync_th_del AFTER DELETE ON transcription_history {WHEN_LOCAL}
              BEGIN
                UPDATE spext_sync_rows SET gone = 1 WHERE coll IN ('{ENTRY}', '{ENTRY_EDIT}')
                  AND key = (SELECT id FROM spext_sync_entry_ids WHERE file_name = OLD.file_name) AND deleted = 0
@@ -534,7 +559,7 @@ impl Adapter for HistoryAdapter {
                 ("del", "DELETE", "OLD"),
             ] {
                 sql.push_str(&format!(
-                    "CREATE TRIGGER IF NOT EXISTS spext_sync_{table}_{name} AFTER {event} ON {table} {WHEN_ACTIVE}
+                    "CREATE TRIGGER spext_sync_{table}_{name} AFTER {event} ON {table} {WHEN_ACTIVE}
                      BEGIN {} END;\n",
                     mark_sql(ENTRY, &id_of(&format!("{row}.file_name")))
                 ));
@@ -543,12 +568,12 @@ impl Adapter for HistoryAdapter {
         let edit = mark_sql(ENTRY_EDIT, &id_of("NEW.file_name"));
         for (name, event) in [("ins", "INSERT"), ("upd", "UPDATE")] {
             sql.push_str(&format!(
-                "CREATE TRIGGER IF NOT EXISTS spext_sync_edits_{name} AFTER {event} ON spext_entry_edits {WHEN_ACTIVE}
+                "CREATE TRIGGER spext_sync_edits_{name} AFTER {event} ON spext_entry_edits {WHEN_ACTIVE}
                  BEGIN {} {edit} END;\n",
                 ensure_id_sql("NEW.file_name")
             ));
         }
-        conn.execute_batch(&sql)
+        sql
     }
 
     fn enroll(&self, conn: &Connection) -> Result<()> {

@@ -1480,6 +1480,132 @@ async getSpextHistoryPage(cursor: number | null, limit: number, filter: HistoryF
     else return { status: "error", error: e  as any };
 }
 },
+async syncGetState() : Promise<SyncView> {
+    return await TAURI_INVOKE("sync_get_state");
+},
+async syncDefaultDeviceName() : Promise<string> {
+    return await TAURI_INVOKE("sync_default_device_name");
+},
+async syncStart(server: string, invite: string | null, deviceName: string) : Promise<Result<SyncView, SyncErrorView>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("sync_start", { server, invite, deviceName }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async syncPreviewJoin(text: string, server: string | null, deviceName: string) : Promise<Result<JoinPreviewView, SyncErrorView>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("sync_preview_join", { text, server, deviceName }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async syncConfirmJoin(uploadExisting: boolean) : Promise<Result<SyncView, SyncErrorView>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("sync_confirm_join", { uploadExisting }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async syncCancelJoin() : Promise<Result<SyncView, SyncErrorView>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("sync_cancel_join") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async syncNow() : Promise<Result<SyncView, SyncErrorView>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("sync_now") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async syncUploadExisting() : Promise<Result<SyncView, SyncErrorView>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("sync_upload_existing") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async syncPairing() : Promise<Result<PairingView, SyncErrorView>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("sync_pairing") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async syncDevices() : Promise<Result<DeviceItem[], SyncErrorView>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("sync_devices") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async syncRevoke(id: string) : Promise<Result<SyncView, SyncErrorView>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("sync_revoke", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async syncLostDevice(id: string | null) : Promise<Result<RotationView, SyncErrorView>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("sync_lost_device", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async syncStop(wipeServer: boolean) : Promise<Result<SyncView, SyncErrorView>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("sync_stop", { wipeServer }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async syncSetAllowInsecure(allow: boolean) : Promise<Result<SyncView, SyncErrorView>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("sync_set_allow_insecure", { allow }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async syncRetryKey() : Promise<Result<SyncView, SyncErrorView>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("sync_retry_key") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async syncRestoreKey(code: string) : Promise<Result<SyncView, SyncErrorView>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("sync_restore_key", { code }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async syncDiagnostics() : Promise<Result<DiagnosticsView, SyncErrorView>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("sync_diagnostics") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 /**
  * 历史面板里保存一条的修改。
  */
@@ -1884,6 +2010,15 @@ export type ChineseScript =
  */
 "traditional_hk"
 export type ClipboardHandling = "dont_modify" | "copy_to_clipboard"
+export type CollectionStat = { coll: string; 
+/**
+ * 本机有同步记录的条数（含删除标记）
+ */
+synced: number; deleted: number; 
+/**
+ * 本机忘掉的（按保留期清理掉的历史、本机清除的联想）
+ */
+forgotten: number; pending_push: number }
 /**
  * 存进历史的校正结果。
  */
@@ -1913,6 +2048,16 @@ export type CorrectionSettings = {
  */
 timeout_ms: number }
 export type CustomSounds = { start: boolean; stop: boolean }
+export type DeviceItem = { id: string; verified: boolean; name: string; platform: string; last_seen_ms: number; revoked: boolean; this_device: boolean }
+export type DiagnosticsView = { collections: CollectionStat[]; 
+/**
+ * 待处理的远端记录，按种类（`wait` 等父记录、`failed` 写不进本地库、`future` 版本超前、`unknown`、`blob`）
+ */
+pending: ([string, number])[]; 
+/**
+ * 最近的错误（时间、错误码、说明），新的在前
+ */
+recent_errors: ([number, string, string])[] }
 /**
  * 编辑框里显示的。
  */
@@ -1978,6 +2123,15 @@ export type ImplementationChangeResult = { success: boolean;
  * List of binding IDs that were reset to defaults due to incompatibility
  */
 reset_bindings: string[] }
+export type JoinPreviewView = { server: string; host: string; secure: boolean; 
+/**
+ * 本机已经在这个同步空间里了
+ */
+same_space: boolean; 
+/**
+ * 本机有多少条记录会上传并合并
+ */
+local_records: number }
 export type KeyboardDiagnosticReport = { secure_input_enabled: boolean; culprit_pid: number | null; culprit_name: string | null; 
 /**
  * Counts only — key identity is deliberately never captured.
@@ -2250,7 +2404,11 @@ export type NoticeCode = "TranscriptionFailed" | "PasteFailed" | "PasteBlockedEl
 /**
  * SPEXT: text translation failed; nothing was changed.
  */
-"TranslateFailed"
+"TranslateFailed" | 
+/**
+ * SPEXT: background sync hit an error the user has to handle; automatic sync is paused.
+ */
+"SyncStopped"
 export type NoticeLevel = 
 /**
  * Nothing came out, or Handy can't do its job.
@@ -2265,7 +2423,11 @@ export type NoticeLevel =
  * overlay: a file job finishes while the user is doing something else, and
  * `Model` is a switch the user made in Settings or the tray.
  */
-export type NoticeSource = "dictation" | "file" | "model"
+export type NoticeSource = "dictation" | "file" | "model" | 
+/**
+ * SPEXT: background sync (M5)
+ */
+"sync"
 export type NoticesChanged = { 
 /**
  * Every active notice, newest first.
@@ -2285,6 +2447,19 @@ export type OverlayPosition = "top" | "bottom"
  */
 export type OverlayStyle = "none" | "minimal" | "live" | "wave"
 export type PaginatedHistory = { entries: HistoryEntry[]; has_more: boolean }
+export type PairingView = { 
+/**
+ * 配对链接（二维码里就是它）
+ */
+link: string; 
+/**
+ * 同步码（不能扫码时手输，和服务器地址一起）
+ */
+code: string; server: string; 
+/**
+ * 二维码（SVG，本机生成）
+ */
+qr_svg: string }
 export type PasteMethod = "ctrl_v" | "direct" | "none" | "shift_insert" | "ctrl_shift_v" | "external_script"
 export type PermissionAccess = "allowed" | "denied" | "unknown"
 /**
@@ -2301,6 +2476,11 @@ export type PostProcessApiFormat =
  */
 "anthropic"
 export type PostProcessProvider = { id: string; label: string; base_url: string; allow_base_url_edit?: boolean; models_endpoint?: string | null; supports_structured_output?: boolean; api_format?: PostProcessApiFormat }
+export type ProgressView = { 
+/**
+ * `pull` / `push`
+ */
+phase: string; done: number; total: number }
 /**
  * Recording phase events for windows that follow along (onboarding's Try it).
  */
@@ -2324,10 +2504,20 @@ export type RecordingPhase =
 "cancelled"
 export type RecordingRetentionPeriod = "never" | "preserve_limit" | "days_3" | "weeks_2" | "months_3"
 export type RecordingStateEvent = { phase: RecordingPhase }
+export type ReportView = { at_ms: number; pulled: number; applied: number; pushed: number; deferred: number; rejected: number; failed: number; quarantined: number; too_large: number; removed_files: number; bytes_up: number; bytes_down: number }
 /**
  * A retired ONNX model found on disk.
  */
 export type RetiredModel = { id: string; name: string; size_mb: number; replacement_repo: string }
+export type RotationView = { pairing: PairingView; 
+/**
+ * 旧的同步空间已经清空并关掉了（为假时丢失的设备还能读到旧数据，之后每次同步重试）
+ */
+old_space_closed: boolean; 
+/**
+ * 新空间还没推完（之后自动接着推）
+ */
+error: SyncErrorView | null }
 export type SecretMap = Partial<{ [key in string]: string }>
 export type SecureInputStatus = { 
 /**
@@ -2396,7 +2586,11 @@ edit_source: string | null;
 /**
  * 录音文件还在（录音按期限清理后为 false：不显示播放器，不能重新转写）
  */
-audio: boolean }
+audio: boolean; 
+/**
+ * 这条是别的设备同步过来的（录音不同步，所以没有录音；M5）
+ */
+remote: boolean }
 export type SpextHistoryPage = { entries: HistoryEntry[]; extras: SpextEntryExtra[]; has_more: boolean; 
 /**
  * 有筛选时匹配的总条数（没有筛选时为空，不数）
@@ -2434,6 +2628,37 @@ export type StreamTextEvent = { committed: string; tentative: string }
  * Semantic kind of "working" phase, used to localize the spinner label.
  */
 export type StreamWorkKind = "transcribing" | "polishing"
+export type SyncErrorView = { 
+/**
+ * 错误码（界面按它选文案），见 [`error_code`]
+ */
+code: string; 
+/**
+ * 过一会儿会自动重试
+ */
+transient: boolean; 
+/**
+ * 给诊断看的原始说明（英文，不含密钥）
+ */
+detail: string | null }
+export type SyncView = { 
+/**
+ * `off` 没开 / `idle` 开着 / `syncing` 正在同步 / `retrying` 上次失败了、会自动重试 /
+ * `stopped` 遇到要用户处理的错误、自动同步停了 / `key_unavailable` 读不到钥匙串里的同步密钥
+ */
+state: string; server: string; host: string; secure: boolean; device_name: string; last_sync_ms: number | null; pending_push: number; error: SyncErrorView | null; 
+/**
+ * 本机减服务器的时间（毫秒）
+ */
+clock_skew_ms: number; 
+/**
+ * 换密钥后还没关掉的旧同步空间
+ */
+old_spaces_open: number; upload_pending: boolean; allow_insecure_http: boolean; progress: ProgressView | null; last_report: ReportView | null; 
+/**
+ * 本机在同步空间里的设备 id（不是秘密；历史页判断「来自别的设备」用）
+ */
+device_id: string }
 /**
  * UI appearance mode. `System` follows the OS `prefers-color-scheme`; `Light`
  * and `Dark` force one of the two palettes Handy already ships.

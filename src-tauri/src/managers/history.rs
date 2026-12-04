@@ -161,7 +161,7 @@ impl HistoryManager {
 
     /// Bring the schema up to date. A newer Handy's database opens as is:
     /// migrations only add columns, and every query names its columns.
-    fn apply_migrations(conn: &mut Connection) -> Result<()> {
+    pub(crate) fn apply_migrations(conn: &mut Connection) -> Result<()> {
         match Migrations::new(MIGRATIONS.to_vec()).to_latest(conn) {
             Err(rusqlite_migration::Error::MigrationDefinition(
                 MigrationDefinitionError::DatabaseTooFarAhead,
@@ -701,6 +701,8 @@ impl HistoryManager {
                     // Continue with database deletion even if file deletion fails
                 }
             }
+            // SPEXT: a deletion by the user reaches the other synced devices (M5)
+            crate::spext::sync::entry_deleted(&conn, &entry.file_name);
         }
 
         // Delete from database

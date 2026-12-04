@@ -42,6 +42,7 @@ pub mod mirror;
 pub mod modes;
 pub mod overlay;
 pub mod retention;
+pub mod sync;
 pub mod translate;
 #[cfg(target_os = "macos")]
 pub mod translate_mac;

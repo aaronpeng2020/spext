@@ -23,6 +23,12 @@ pub fn install_lexicon(conn: &Connection) -> Result<()> {
     local::install(conn, &LexiconAdapter)
 }
 
+/// 停止同步：删掉这个库里的同步触发器（之后本机写库不再记任何东西），见 [`crate::local::uninstall`]。
+/// 库里没有同步表时什么都不做。[`crate::Engine::leave`] 已经会调，应用打开过引擎又没加入（预览后取消）时自己调。
+pub fn uninstall(conn: &Connection) -> Result<()> {
+    local::uninstall(conn)
+}
+
 /// 用户在历史面板里删了一条（不是按保留期清理）：到处都删。删行之前或之后调都行。
 pub fn entry_deleted(conn: &Connection, file_name: &str) -> Result<()> {
     if !installed(conn)? {

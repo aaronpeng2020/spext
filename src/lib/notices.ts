@@ -84,6 +84,11 @@ const NOTICE_DISPLAY: Record<NoticeCode, NoticeDisplay> = {
     title: "spext.translate.notice.failedTitle",
     explanation: (t) => t("spext.translate.notice.failed"),
   },
+  // SPEXT: sync (M5)
+  SyncStopped: {
+    title: "spext.sync.notice.stoppedTitle",
+    explanation: (t) => t("spext.sync.notice.stopped"),
+  },
 };
 
 export const noticeDisplay = (code: NoticeCode) => NOTICE_DISPLAY[code];
