@@ -2,7 +2,8 @@
 // ios/HEXShared/KeyboardBridge.swift @ d482f61. See ios/LICENSE-hex.
 // SPEXT: identifiers renamed; dictation style, typing-log stages, translation and learning
 // fields removed. TestFlight build numbers in comments are hex's builds. Work package 3: the
-// snapshot carries the result's `original` and `entryID` (Undo correction).
+// snapshot carries the result's `original` and `entryID` (Undo correction). Work package 4:
+// and `note` (`translated` / `translation_failed`, so the keyboard labels Undo or says why).
 import Foundation
 
 nonisolated enum KeyboardDictationState: String, Codable, Sendable {
@@ -181,6 +182,8 @@ nonisolated struct KeyboardSnapshot: Codable, Equatable, Sendable {
     let original: String?
     /// The result's history entry.
     let entryID: String?
+    /// `translated` (the result is a translation) or `translation_failed` (the original went in).
+    let note: String?
     let message: String?
     /// When `message` was written (wall clock). The keyboard says it only for
     /// `messageShownFor` after that; nil (an earlier build's) reads as long past.
@@ -199,6 +202,7 @@ nonisolated struct KeyboardSnapshot: Codable, Equatable, Sendable {
         transcript: String? = nil,
         original: String? = nil,
         entryID: String? = nil,
+        note: String? = nil,
         message: String? = nil,
         messageAt: TimeInterval? = nil
     ) {
@@ -214,6 +218,7 @@ nonisolated struct KeyboardSnapshot: Codable, Equatable, Sendable {
         self.transcript = transcript
         self.original = original
         self.entryID = entryID
+        self.note = note
         self.message = message
         self.messageAt = messageAt
     }
@@ -287,6 +292,7 @@ nonisolated struct KeyboardSnapshot: Codable, Equatable, Sendable {
             transcript: transcript,
             original: original,
             entryID: entryID,
+            note: note,
             message: message,
             messageAt: messageAt
         )
@@ -323,7 +329,8 @@ nonisolated struct KeyboardSnapshot: Codable, Equatable, Sendable {
             resultExpiresAt: resultExpiresAt,
             transcript: transcript,
             original: original,
-            entryID: entryID
+            entryID: entryID,
+            note: note
         )
     }
 

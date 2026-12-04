@@ -4,7 +4,8 @@
 // interruptions and system intents are hex's; speech-model downloads, languages, styles,
 // cleanup, translation, formatting, typing logs and snapshot fixtures are removed, and
 // transcription goes through `DictationPipeline` (recognize → correct → history). Work package 3:
-// the keyboard's result carries the original and the history entry (Undo correction).
+// the keyboard's result carries the original and the history entry (Undo correction), and work
+// package 4's translation note.
 // "TestFlight build N" in comments is one of hex's builds.
 import AVFAudio
 import Foundation
@@ -748,7 +749,8 @@ final class DictationController {
                         transcript: formatted,
                         expiresAt: self.now() + Self.resultDeliveryTTL,
                         original: outcome.canUndoCorrection ? outcome.original : nil,
-                        entryID: outcome.entryID
+                        entryID: outcome.entryID,
+                        note: outcome.note
                     )
                     self.setKeyboardMessage(nil)
                 }
@@ -996,6 +998,7 @@ final class DictationController {
                 transcript: keyboardResult?.transcript,
                 original: keyboardResult?.original,
                 entryID: keyboardResult?.entryID,
+                note: keyboardResult?.note,
                 message: displayedMessage?.text,
                 messageAt: displayedMessage?.at
             )

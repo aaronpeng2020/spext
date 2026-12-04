@@ -92,7 +92,7 @@ private struct ModelRow: View {
                 ProgressView().progressViewStyle(.linear)
                 Text("models.verifying").font(.caption).foregroundStyle(.secondary)
             case .failed(let failure):
-                Text(LocalizedStringKey("models.failed.\(failure.rawValue)")).font(.caption).foregroundStyle(.red)
+                Text(LocalizedStringKey.dynamic("models.failed.\(failure.rawValue)")).font(.caption).foregroundStyle(.red)
             case .installed, .notDownloaded:
                 EmptyView()
             }
@@ -252,7 +252,10 @@ struct CorrectionSettingsView: View {
         let store = ModeStore()
         var prompts = store.prompts
         if let index = prompts.firstIndex(where: { $0.id == SpextPrompt.correctID }) ?? prompts.indices.first {
-            prompts[index].prompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? defaultCorrectionRules() : prompt
+            let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? defaultCorrectionRules() : prompt
+            // Only a real change is saved (and synced).
+            guard prompts[index].prompt != text else { return }
+            prompts[index].prompt = text
         }
         store.setPrompts(prompts)
     }

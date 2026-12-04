@@ -54,16 +54,21 @@ crates/spext-llm/     本机内置 LLM（不依赖 Tauri）：模型目录（校
                       按需启动的进程（managed.rs）、流式可取消的 /completion 客户端（completion.rs）；编译 llama-server 的脚本
 crates/spext-ffi/     给 iOS 的 UniFFI 绑定（M6 工作包 1，不依赖 Tauri）：correction、translate、autocomplete、lexicon、
                       history（iOS 自己的 history.db，表结构和桌面端相同）、sync（HTTP 回调给 Swift）；uniffi-bindgen 可执行文件；
-                      tests/ 里是多进程同时写、和桌面端的库经参考服务端互相同步的测试
+                      tests/ 里是多进程同时写、和桌面端的库经参考服务端互相同步的测试；ios_desktop.rs 是 iOS 同步互通测试里的「桌面端设备」
+                      （ios/tools/run-interop.sh 带环境变量调用，平时什么都不做）
 ios/SpextCore/        Swift 包：SpextCore（生成的绑定 + URLSessionTransport 等便利层）、SpextASR（transcribe.cpp 的 Swift 接口）；
                       Frameworks/ 和 Sources/SpextCore/Generated/ 是构建产物，不入库
 ios/scripts/          build-core.sh、build-asr.sh（两个 XCFramework）、test-core.sh（模拟器测试）、link-check.sh（真机切片链接检查）、
                       patches/（transcribe.cpp 的补丁）
 ios/（其余）          SPEXT 的 iPhone 应用和键盘（M6；XcodeGen 的 project.yml，最低 iOS 18，生成的 SPEXT.xcodeproj 不入库）：
-                      App/（主应用：引导、首页、历史、设置（识别模型下载 ModelDownloader、校正、线上识别、个人词库）、听写控制器和热会话）、
-                      Keyboard/（键盘扩展：键盘控制器（模式按钮、撤销校正、键盘内用哪个识别）、键盘内 WebView 录音）、
+                      App/（主应用：引导、首页、历史（搜索、筛选、各个版本、编辑和学习）、设置（识别模型下载 ModelDownloader、校正、线上识别、个人词库、
+                      翻译和模式 ModesView、联想 AutocompleteSettingsView）、听写控制器和热会话；App/Sync/：多端同步，只在主应用——SyncService 引擎和调度、
+                      SyncKeyStore 钥匙串、SyncLogic 纯逻辑、SyncView、QRCode、SyncBackground 后台刷新）、
+                      Keyboard/（键盘扩展：键盘控制器（模式按钮、撤销校正、键盘内用哪个识别）、键盘内 WebView 录音、KeyboardExtras（模式切换、文字翻译、联想））、
                       Shared/（App Group 协议 Bridge/、录音 Audio/、键盘界面 KeyboardUI/、Engines/：识别（本机 transcribe.cpp、Apple、线上、
-                      选哪个 RecognitionPlanner 和键盘内存门槛）、校正 SpextCorrector、SQLite 历史和迁移、模式 Modes、钥匙串 SecretStore、模型目录）、
+                      选哪个 RecognitionPlanner 和键盘内存门槛）、校正 SpextCorrector、语音翻译 VoiceTranslator、文字翻译 TextTranslation、
+                      SQLite 历史和迁移、历史查询 HistoryQuery、编辑和学习 Learning（含键盘撤销的学习队列）、模式 Modes 和它们的同步文档 ModeDocs、
+                      钥匙串 SecretStore、模型目录；Autocomplete/：候选栏联想的设置和隐私判断、/v1/completions 客户端、状态机、控制器）、
                       Activity/ 和 Widgets/（实时活动、控制中心按钮）、Resources/（中英文文字、占位图标）、Tests/（不要宿主的单元测试）、UITests/；
                       听写底层取自 hex（MIT，LICENSE-hex，来源和提交号见 ios/README.md）；Config/Signing.xcconfig 放开发者 Team，不入库
 server/               同步的参考服务端 spext-sync-server（Rust + hyper + SQLite，只存密文；Dockerfile、README.md 是部署说明）
@@ -140,6 +145,8 @@ cd src-tauri && cargo clippy     # Rust lint
 cd ios && xcodegen generate      # 生成 iOS 工程（brew install xcodegen；要 Xcode 27；先跑 build-core.sh、build-asr.sh）
 cd ios && xcodebuild -project SPEXT.xcodeproj -scheme SPEXT -destination 'generic/platform=iOS Simulator' build
                                  # iOS 模拟器构建，不用签名；真机目标只编译：-destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
+cd ios && tools/run-interop.sh <模拟器 UDID>   # iOS 同步互通：参考服务端（127.0.0.1 随机端口）+ Rust 的「桌面端设备」+ 模拟器里的 InteropTests、
+                                 # SyncServiceTests（先跑过 run-unit-tests.sh 编好测试包，或 BUILD=1）
 cd ios && tools/run-unit-tests.sh <模拟器 UDID>   # iOS 单元测试（simctl spawn xctest，不启动应用、不要调试器）；
                                  # 真模型的识别测试：前面加 SIMCTL_CHILD_SPEXT_TEST_MODELS=~/.cache/spext-eval/models SIMCTL_CHILD_SPEXT_TEST_AUDIO=~/.cache/spext-eval/data/ascend；
                                  # 模拟器用 xcrun simctl create 自己建，别动别人的

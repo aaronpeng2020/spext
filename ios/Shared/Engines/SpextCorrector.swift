@@ -15,14 +15,36 @@ nonisolated struct CorrectionResult: Equatable, Sendable {
     var record: CorrectionRecordValue?
     /// The system message sent (history's `post_process_prompt`).
     var prompt: String?
+    /// A translation mode's outcome (`spext_entry_translations`), nil otherwise.
+    var translation: TranslationRecordValue?
 
-    init(text: String, changed: Bool, ruleText: String? = nil, record: CorrectionRecordValue? = nil, prompt: String? = nil) {
+    init(text: String, changed: Bool, ruleText: String? = nil, record: CorrectionRecordValue? = nil, prompt: String? = nil,
+         translation: TranslationRecordValue? = nil) {
         self.text = text
         self.changed = changed
         self.ruleText = ruleText ?? text
         self.record = record
         self.prompt = prompt
+        self.translation = translation
     }
+
+    /// Whether the LLM's text went in (history keeps it as `post_processed_text`).
+    var llmTextUsed: Bool {
+        if let translation { return translation.status == VoiceTranslator.translated || translation.corrected }
+        return record.map { $0.status != "fallback" } ?? false
+    }
+}
+
+/// History's `spext_entry_translations` row, the desktop's `TranslationRecord`.
+nonisolated struct TranslationRecordValue: Equatable, Sendable {
+    var target: String
+    var sourceLang: String?
+    /// `translated` / `same_language` / `fallback`
+    var status: String
+    var reason: String?
+    var latencyMs: UInt64?
+    /// The original went in corrected (same language, or after a translation that couldn't be used).
+    var corrected: Bool
 }
 
 /// History's `spext_entry_corrections` row.
@@ -134,6 +156,8 @@ nonisolated struct SpextCorrector: TextCorrecting {
         var budgetMs: Int
         /// False in a keyboard without Full Access: no request leaves the iPhone.
         var networkAllowed: Bool
+        /// A translation's base budget (ms), 0 for spext-core's default.
+        var translationBaseMs: Int = 0
     }
 
     let options: Options
@@ -149,20 +173,31 @@ nonisolated struct SpextCorrector: TextCorrecting {
         let heard = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let options = self.options
         let lexicon = lexiconAllowed() ? self.lexicon : nil
+        let translating = options.mode.isTranslation
         // 1–2: the rule layer, then the lexicon's replacements (both quick; the lexicon may
         // load jieba's dictionary the first time, so off the caller's thread).
-        let (rule, hints) = (try? await Spext.background { () -> (String, [Hint]) in
+        let (rule, hints, terms) = (try? await Spext.background { () -> (String, [Hint], [String]) in
             var rule = applyRules(text: heard, removeFillers: options.removeFillers)
             if let lexicon, let replaced = try? lexicon.applyReplacements(text: rule) {
                 rule = replaced.text
             }
             let wantsHints = options.mode.postProcess && options.endpoint.isConfigured && options.networkAllowed
             let hints = wantsHints ? ((try? lexicon?.hints(ruleText: rule)) ?? []) : []
-            return (rule, hints)
-        }) ?? (heard, [])
+            let terms = translating ? ((try? lexicon?.latinTermsIn(text: rule)) ?? []) : []
+            return (rule, hints, terms)
+        }) ?? (heard, [], [])
+        if translating, let target = options.mode.targetLanguage, !rule.isEmpty {
+            return await VoiceTranslator(corrector: self).run(rule: rule, heard: heard, target: target, hints: hints, lexiconTerms: terms)
+        }
         guard options.mode.postProcess else {
             return CorrectionResult(text: rule, changed: rule != heard, ruleText: rule)
         }
+        return await correctWithLLM(rule: rule, heard: heard, hints: hints, budgetMs: options.budgetMs)
+    }
+
+    /// The correction request (and the output check), from the rule layer's text.
+    func correctWithLLM(rule: String, heard: String, hints: [Hint], budgetMs: Int) async -> CorrectionResult {
+        let options = self.options
         let request = buildCorrectionRequest(rules: options.rules, transcript: rule, hints: hints)
         let reply: LlmReply
         var latency: UInt64?
@@ -170,7 +205,7 @@ nonisolated struct SpextCorrector: TextCorrecting {
             reply = .notConfigured
         } else {
             let started = Date()
-            reply = await llm.complete(options.endpoint, request: request, budgetMs: options.budgetMs)
+            reply = await llm.complete(options.endpoint, request: request, budgetMs: budgetMs)
             latency = UInt64(Date().timeIntervalSince(started) * 1000)
         }
         let outcome = finishCorrection(ruleText: rule, systemPrompt: request.system, reply: reply)

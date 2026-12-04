@@ -4,7 +4,9 @@
 // held dictation or an offered one, the warm-session commands and the cold-start URL. The
 // view is SPEXT's own (`KeyboardView`). Work package 3: the mode button, Undo correction,
 // which recognizer runs here (`RecognitionPlanner`), closing the shared databases on hide, and a
-// simulator-only auto dictation (`simulator-autodictate`).
+// simulator-only auto dictation (`simulator-autodictate`). Work package 4: translation modes
+// and text translation, continuations (`KeyboardExtras`), and Undo correction queued for the
+// app to learn from.
 
 import AVFAudio
 import SpextCore
@@ -28,11 +30,15 @@ final class KeyboardViewController: UIInputViewController {
     private var offered: (id: String, text: String, held: Bool)?
     /// The last corrected dictation, while Undo correction can still put its original back.
     private var lastCorrection: LastCorrection?
+    private lazy var extras = KeyboardExtras(controller: self, model: model)
+    private var lastDocument: UUID?
 
     struct LastCorrection {
         let inserted: String
         let original: String
         let entryID: String?
+        /// The inserted text is a translation (Undo puts the original language back; nothing is learned).
+        let translated: Bool
         let document: UUID?
         let at: Date
     }
@@ -82,7 +88,8 @@ final class KeyboardViewController: UIInputViewController {
         isShown = true
         reportFullAccess(force: true)
         updateTraits()
-        refreshMode()
+        extras.willAppear()
+        lastDocument = textDocumentProxy.documentIdentifier
         syncFromBridge()
         pollTimer?.invalidate()
         pollTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 15, repeats: true) { [weak self] _ in
@@ -142,6 +149,7 @@ final class KeyboardViewController: UIInputViewController {
         pollTimer?.invalidate()
         pollTimer = nil
         clearUndo()
+        extras.willDisappear()
         // iOS ends a suspended extension that holds a lock on a file in the App Group.
         SpextStores.shared.closeAll()
     }
@@ -155,6 +163,10 @@ final class KeyboardViewController: UIInputViewController {
         super.textDidChange(textInput)
         updateTraits()
         model.refreshAutoShift()
+        if textDocumentProxy.documentIdentifier != lastDocument {
+            lastDocument = textDocumentProxy.documentIdentifier
+            extras.reset()
+        }
     }
 
     // MARK: - Model wiring
@@ -163,14 +175,26 @@ final class KeyboardViewController: UIInputViewController {
         model.onInsert = { [weak self] text in
             self?.clearUndo()
             self?.textDocumentProxy.insertText(text)
+            self?.extras.typed()
         }
         model.onDeleteBackward = { [weak self] in
             self?.clearUndo()
             self?.textDocumentProxy.deleteBackward()
+            self?.extras.deleted()
         }
-        model.onToggleMode = { [weak self] in
-            ModeStore().toggle()
-            self?.refreshMode()
+        model.onToggleMode = { [weak self] in self?.extras.toggleMode() }
+        model.onSelectMode = { [weak self] id in self?.extras.selectMode(id) }
+        model.onTranslate = { [weak self] in
+            self?.clearUndo()
+            self?.extras.translate()
+        }
+        model.onAcceptContinuation = { [weak self] in
+            self?.clearUndo()
+            self?.extras.acceptContinuation()
+        }
+        model.onAcceptContinuationWord = { [weak self] in
+            self?.clearUndo()
+            self?.extras.acceptContinuationWord()
         }
         model.onUndoCorrection = { [weak self] in self?.undoCorrection() }
         model.onGlobe = { [weak self] in self?.advanceToNextInputMode() }
@@ -244,6 +268,7 @@ final class KeyboardViewController: UIInputViewController {
     private func microphoneTouchDown() {
         let now = Date().timeIntervalSince1970
         microphonePressedAt = now
+        extras.reset()
         guard dictationAccess(now: now), !model.stage.isBusy,
               !bridge.snapshot().isAvailable(at: now), inKeyboardReason() == nil else { return }
         localDictation.arm(in: view, microphone: bridge.microphone, pressedAt: now)
@@ -291,17 +316,12 @@ final class KeyboardViewController: UIInputViewController {
         )
     }
 
-    private func refreshMode() {
-        let mode = ModeStore().active
-        model.modeName = mode.name
-        model.modeCorrects = mode.postProcess
-    }
-
     // MARK: - Undo correction
 
     private func clearUndo() {
         lastCorrection = nil
         if model.undoAvailable { model.undoAvailable = false }
+        if model.undoRestoresOriginal { model.undoRestoresOriginal = false }
     }
 
     /// Puts the original (the rule layer's text) back in place of the corrected text just
@@ -319,8 +339,11 @@ final class KeyboardViewController: UIInputViewController {
         clearUndo()
         if let entryID = last.entryID {
             let original = last.original.trimmingCharacters(in: .whitespaces)
+            let learn = !last.translated
             Task.detached(priority: .utility) {
                 try? SpextStores.shared.historyStoring?.recordUndo(id: entryID, original: original)
+                // A rejection of the LLM's change: the app learns from it (jieba stays out of the keyboard).
+                if learn { LearningQueue().enqueue(entryID) }
                 SpextStores.shared.closeAll()
             }
         }
@@ -436,7 +459,7 @@ final class KeyboardViewController: UIInputViewController {
               let resultID = snapshot.resultID,
               let transcript = snapshot.transcript,
               bridge.lastInsertedResultID != resultID else { return }
-        insertDictation(transcript, resultID: resultID, original: snapshot.original, entryID: snapshot.entryID)
+        insertDictation(transcript, resultID: resultID, original: snapshot.original, entryID: snapshot.entryID, note: snapshot.note)
         if fromKeyboard {
             localDictation.markDelivered(resultID: resultID)
             KeyboardSelfDictation().clearHandedToApp()
@@ -482,7 +505,7 @@ final class KeyboardViewController: UIInputViewController {
         model.offeredDictation = nil
     }
 
-    private func insertDictation(_ transcript: String, resultID: String, original: String? = nil, entryID: String? = nil) {
+    private func insertDictation(_ transcript: String, resultID: String, original: String? = nil, entryID: String? = nil, note: String? = nil) {
         let before = textDocumentProxy.documentContextBeforeInput
         let insertion = DictationInsertion.text(for: transcript, before: before)
         textDocumentProxy.insertText(insertion)
@@ -492,15 +515,21 @@ final class KeyboardViewController: UIInputViewController {
                 inserted: insertion,
                 original: DictationInsertion.text(for: original, before: before),
                 entryID: entryID,
+                translated: note == "translated",
                 document: textDocumentProxy.documentIdentifier,
                 at: Date()
             )
             model.undoAvailable = true
+            model.undoRestoresOriginal = note == "translated"
+        }
+        if note == "translation_failed" {
+            extras.showStatus(String(localized: "keyboard.translation.failed", bundle: .spext))
         }
         bridge.lastInsertedResultID = resultID
         if !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             bridge.recordSuccessfulDictation()
         }
         model.refreshAutoShift()
+        if !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { extras.dictated() }
     }
 }

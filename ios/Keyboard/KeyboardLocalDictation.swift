@@ -965,7 +965,8 @@ final class KeyboardLocalDictation {
                     id: resultID,
                     transcript: text,
                     original: outcome.canUndoCorrection ? outcome.original : nil,
-                    entryID: outcome.entryID
+                    entryID: outcome.entryID,
+                    note: outcome.note
                 )))
             } catch {
                 // Given up on with the keyboard gone, its recording waits for the next keyboard.

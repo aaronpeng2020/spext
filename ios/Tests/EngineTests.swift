@@ -359,8 +359,10 @@ final class ModesTests: XCTestCase {
 
     func testDefaultsMatchTheDesktop() {
         let store = ModeStore(defaults: defaults, language: "zh-Hans")
-        XCTAssertEqual(store.modes.map(\.id), ["transcribe", "transcribe_with_post_process"])
-        XCTAssertEqual(store.modes.map(\.name), ["听写", "听写并校正"])
+        // The desktop's new installs (M4 adds the translation mode, `translate::default_mode`).
+        XCTAssertEqual(store.modes.map(\.id), ["transcribe", "transcribe_with_post_process", "mode_translate_en"])
+        XCTAssertEqual(store.modes.map(\.name), ["听写", "听写并校正", "说中文出英文"])
+        XCTAssertEqual(store.modes.last?.targetLanguage, "en")
         XCTAssertEqual(store.active.id, "transcribe_with_post_process")
         XCTAssertEqual(store.prompts.first?.id, "spext_correct_zh")
         XCTAssertEqual(store.prompts.first?.prompt, defaultCorrectionRules())
@@ -369,9 +371,13 @@ final class ModesTests: XCTestCase {
 
     func testToggleAndTheStoredJSONUsesTheDesktopsFieldNames() throws {
         let store = ModeStore(defaults: defaults, language: "en")
+        XCTAssertEqual(store.toggle().id, "mode_translate_en")
+        XCTAssertTrue(store.active.isTranslation)
         XCTAssertEqual(store.toggle().id, "transcribe")
         XCTAssertFalse(store.active.postProcess)
         XCTAssertEqual(store.toggle().id, "transcribe_with_post_process")
+        // A mode that can't run here is skipped (translation without an LLM).
+        XCTAssertEqual(store.toggle { !$0.isTranslation }.id, "transcribe")
         store.setModes(store.modes)
         let data = try XCTUnwrap(defaults.data(forKey: "spext_modes"))
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])

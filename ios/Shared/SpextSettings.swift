@@ -1,4 +1,5 @@
 import Foundation
+import SpextCore
 
 /// SPEXT's own settings, in the App Group so the keyboard reads what the app chose. The
 /// warm session and microphone settings stay in `KeyboardBridge`, as hex had them. Secrets
@@ -18,6 +19,10 @@ nonisolated struct SpextSettings {
         static let modelMirror = "settings.models.mirror"
         static let wifiOnly = "settings.models.wifiOnly"
         static let modelPromptDismissed = "settings.models.promptDismissed"
+        static let translationBaseMs = "settings.translation.baseMs"
+        static let textForeignTarget = "settings.translation.textForeign"
+        static let textChineseTarget = "settings.translation.textChinese"
+        static let autocomplete = "settings.autocomplete"
     }
 
     /// The languages Settings › Recognition offers.
@@ -122,6 +127,43 @@ nonisolated struct SpextSettings {
         get { defaults?.object(forKey: Key.wifiOnly) as? Bool ?? true }
         nonmutating set { defaults?.set(newValue, forKey: Key.wifiOnly) }
     }
+
+    /// A translation's base budget (ms): 0 is spext-core's default; the budget grows with
+    /// the text (as the desktop's `base_timeout_ms`).
+    var translationBaseMs: Int {
+        get { max(0, defaults?.integer(forKey: Key.translationBaseMs) ?? 0) }
+        nonmutating set { defaults?.set(min(max(0, newValue), 30_000), forKey: Key.translationBaseMs) }
+    }
+
+    /// Text translation's direction, as the desktop's: Chinese text goes to `textForeignTarget`
+    /// (English by default), anything else to `textChineseTarget` (Simplified Chinese).
+    var textForeignTarget: String {
+        get { defaults?.string(forKey: Key.textForeignTarget).flatMap { $0.isEmpty ? nil : $0 } ?? "en" }
+        nonmutating set { defaults?.set(newValue, forKey: Key.textForeignTarget) }
+    }
+
+    var textChineseTarget: String {
+        get { defaults?.string(forKey: Key.textChineseTarget).flatMap { $0.isEmpty ? nil : $0 } ?? "zh-Hans" }
+        nonmutating set { defaults?.set(newValue, forKey: Key.textChineseTarget) }
+    }
+
+    /// The text translation target for `text`: the desktop's automatic direction.
+    func textTranslationTarget(for text: String) -> String {
+        detectLanguage(text: text).hasPrefix("zh") ? textForeignTarget : textChineseTarget
+    }
+
+    /// Candidate-bar continuations (off by default).
+    var autocomplete: AutocompleteSettings {
+        get {
+            guard let data = defaults?.data(forKey: Key.autocomplete),
+                  let decoded = try? JSONDecoder().decode(AutocompleteSettings.self, from: data) else { return AutocompleteSettings() }
+            return decoded
+        }
+        nonmutating set { defaults?.set(try? JSONEncoder().encode(newValue), forKey: Key.autocomplete) }
+    }
+
+    /// Whether the LLM endpoint is set up (correction, translation and, by default, continuations use it).
+    var llmConfigured: Bool { !llmBaseURL.isEmpty && !llmModel.isEmpty }
 
     /// Home's "Download the speech model" banner was closed.
     var modelPromptDismissed: Bool {

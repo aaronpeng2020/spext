@@ -418,8 +418,8 @@ jobs:
             ios/SpextCore/Sources/SpextCore/Generated
           key: ios-frameworks-${{ hashFiles('crates/spext-ffi/**', 'crates/spext-core/**', 'crates/spext-sync/**', 'ios/scripts/build-core.sh', 'ios/scripts/build-asr.sh', 'ios/scripts/patches/**') }}
 
+      # 没命中缓存时编 XCFramework 要 iOS 目标；同步互通测试（下面）总要编参考服务端和「桌面端设备」。
       - uses: dtolnay/rust-toolchain@stable
-        if: steps.frameworks.outputs.cache-hit != 'true'
         with:
           targets: aarch64-apple-ios, aarch64-apple-ios-sim
 
@@ -456,13 +456,17 @@ jobs:
 
       - name: Create a simulator
         run: |
-          # 先定运行时（版本最高的），再从它支持的机型里挑最新的 iPhone Pro：
-          # 分开挑的话，镜像里装了更新的机型定义而运行时还没跟上时会报 Incompatible device。
+          # 先定运行时，再从它支持的机型里挑最新的 iPhone Pro（分开挑的话，镜像里装了更新的机型定义而运行时还没跟上时
+          # 会报 Incompatible device）。只看支持 iPhone Pro 的运行时里版本最高的：镜像里有的运行时（比如
+          # iOS-27-2-iPhone19-4 这种按机型分的）列出来的机型里没有 iPhone Pro。
           picked=$(xcrun simctl list runtimes -j | jq -r '
-            [.runtimes[] | select(.platform == "iOS" and .isAvailable)]
+            [.runtimes[] | select(.platform == "iOS" and .isAvailable)
+              | {id: .identifier, version: .version,
+                 device: ([.supportedDeviceTypes[] | select(.name | test("^iPhone [0-9]+ Pro$"))]
+                   | sort_by(.name | capture("(?<n>[0-9]+)").n | tonumber) | last | .identifier?)}
+              | select(.device != null)]
             | sort_by(.version | split(".") | map(tonumber)) | last
-            | .identifier + " " + ([.supportedDeviceTypes[] | select(.name | test("^iPhone [0-9]+ Pro$"))]
-                | sort_by(.name | capture("(?<n>[0-9]+)").n | tonumber) | last | .identifier)')
+            | .id + " " + .device')
           runtime=${picked%% *}
           device=${picked##* }
           echo "runtime=$runtime device=$device"
@@ -474,6 +478,12 @@ jobs:
       - name: Unit tests
         timeout-minutes: 15
         run: tools/run-unit-tests.sh "$UDID"
+
+      # 同步互通（M6 工作包 4）：模拟器里 iOS 的同步代码和「桌面端设备」（crates/spext-ffi/tests/ios_desktop.rs）
+      # 经 127.0.0.1 上的参考服务端互相同步历史、改后文本、译文、词库、模式和提示词。
+      - name: Sync interop (iPhone ↔ desktop)
+        timeout-minutes: 20
+        run: tools/run-interop.sh "$UDID"
 
       - name: UI tests
         continue-on-error: true

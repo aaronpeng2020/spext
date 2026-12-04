@@ -13,18 +13,19 @@ MIT 许可，`Copyright (c) 2026 Christopher Langton`，原文在 [`LICENSE-hex`
 
 ## 目录
 
-| 位置                    | 内容                                                                                                                               |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `project.yml`           | XcodeGen 工程（生成的 `SPEXT.xcodeproj` 不入库）                                                                                   |
-| `Config/`               | `Base.xcconfig`；`Signing.example.xcconfig` 复制成 `Signing.xcconfig`（不入库）后填开发者 Team                                     |
-| `App/`                  | 主应用：引导、首页、历史、设置（识别模型、校正、线上识别、个人词库）、`ModelDownloader`、`DictationController`（录音和热会话）     |
-| `Keyboard/`             | 键盘扩展：`KeyboardViewController`、键盘内录音（WKWebView）、打开主应用                                                            |
-| `Shared/`               | 两边共用：`Bridge/`（App Group 通信）、`Audio/`、`Engines/`（识别、校正、历史、模式、钥匙串、模型目录）、`KeyboardUI/`（键盘视图） |
-| `Activity/`、`Widgets/` | 实时活动、控制中心组件                                                                                                             |
-| `Resources/`            | 中英文文字（`en.lproj`、`zh-Hans.lproj`）、图标（占位）                                                                            |
-| `Tests/`、`UITests/`    | 单元测试、XCUITest                                                                                                                 |
-| `SpextCore/`            | Swift 包：`SpextCore`（Rust 核心的绑定）、`SpextASR`（transcribe.cpp）；两个 XCFramework 由 `scripts/` 编出来，不入库              |
-| `tools/`                | 单元测试脚本、占位图标、整条路测试用的假 LLM（`fake-llm.py`）                                                                      |
+| 位置                    | 内容                                                                                                                                                                                                        |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `project.yml`           | XcodeGen 工程（生成的 `SPEXT.xcodeproj` 不入库）                                                                                                                                                            |
+| `Config/`               | `Base.xcconfig`；`Signing.example.xcconfig` 复制成 `Signing.xcconfig`（不入库）后填开发者 Team                                                                                                              |
+| `App/`                  | 主应用：引导、首页、历史（搜索、筛选、各个版本、编辑和学习）、设置（识别模型、校正、线上识别、个人词库、翻译和模式、联想）、`ModelDownloader`、`DictationController`（录音和热会话）                        |
+| `App/Sync/`             | 多端同步（只在主应用）：`SyncService`（引擎和调度）、`SyncKeyStore`（钥匙串）、`SyncLogic`（纯逻辑）、`SyncView`、`QRCode`、`SyncBackground`（`BGAppRefreshTask`）                                          |
+| `Keyboard/`             | 键盘扩展：`KeyboardViewController`、键盘内录音（WKWebView）、打开主应用；`KeyboardExtras`（模式切换、文字翻译、联想）                                                                                       |
+| `Shared/`               | 两边共用：`Bridge/`（App Group 通信）、`Audio/`、`Engines/`（识别、校正、语音翻译、文字翻译、历史和学习、模式和它们的同步文档、钥匙串、模型目录）、`Autocomplete/`（候选栏联想）、`KeyboardUI/`（键盘视图） |
+| `Activity/`、`Widgets/` | 实时活动、控制中心组件                                                                                                                                                                                      |
+| `Resources/`            | 中英文文字（`en.lproj`、`zh-Hans.lproj`）、图标（占位）                                                                                                                                                     |
+| `Tests/`、`UITests/`    | 单元测试、XCUITest                                                                                                                                                                                          |
+| `SpextCore/`            | Swift 包：`SpextCore`（Rust 核心的绑定）、`SpextASR`（transcribe.cpp）；两个 XCFramework 由 `scripts/` 编出来，不入库                                                                                       |
+| `tools/`                | 单元测试脚本、同步互通测试脚本（`run-interop.sh`）、占位图标、整条路测试用的假 LLM（`fake-llm.py`）                                                                                                         |
 
 ## 生成工程、构建、测试
 
@@ -55,6 +56,11 @@ tools/run-unit-tests.sh <模拟器 UDID>
 # 用真模型的识别测试（RealModelTests；没设就跳过，CI 里跳过）：
 #   SIMCTL_CHILD_SPEXT_TEST_MODELS=~/.cache/spext-eval/models \
 #   SIMCTL_CHILD_SPEXT_TEST_AUDIO=~/.cache/spext-eval/data/ascend tools/run-unit-tests.sh <UDID>
+
+# 同步互通（先跑过上一条，测试包已经编好；或者 BUILD=1）：本机起参考服务端（127.0.0.1 随机端口，用完按进程号结束），
+# Rust 写的「桌面端设备」（crates/spext-ffi/tests/ios_desktop.rs）和模拟器里的 InteropTests 轮流同步，
+# 最后跑同步页各个操作的 SyncServiceTests。KEEP=1 留下临时目录看日志
+tools/run-interop.sh <模拟器 UDID>
 
 # UI 测试（要 macOS 开发者模式，sudo DevToolsSecurity -enable；CI 里会跑）
 TEST_RUNNER_SPEXT_SCREENSHOT_DIR=/tmp/spext-shots \
@@ -92,5 +98,10 @@ xcodebuild -project SPEXT.xcodeproj -scheme SPEXT -destination 'id=<模拟器 UD
 - `--import-lexicon <文件>`：按桌面端的导入格式往词库里加词（`错词 => 对词` 一行一个）。
 - App Group 里放一个 `simulator-autodictate` 文件（内容是录几秒）：键盘下次出现时自己做一次键盘内听写（模拟器没有完全访问，
   这条路绕过了访问检查），各阶段的内存写进 `keyboard-capture-probe.log`。
-- 别的启动参数：`--reset-onboarding`、`--skip-onboarding`、`--onboarding-page N`、`--open settings|history|preview|models|correction|lexicon`、`--placeholder-recognizer`。
+- `--mode <模式 id>`：听写用这个模式（例如 `mode_translate_en`，配合假 LLM 走一遍语音翻译；`tools/fake-llm.py` 认得翻译的提示词）。
+- `--sync-link <文件>`：当作从外面打开了文件里的 `spext://sync/join` 链接（`simctl openurl` 后系统会弹「在 SPEXT 中打开？」，脚本点不了）；
+  加 `--sync-auto-confirm` 时同步页先预览、停 5 秒（截图）、再加入，代替点「预览」「加入」。
+- `--history-entry <file_name>`：和 `--open history` 一起用，直接打开那一条的详情。
+- 系统语言是中文时，`AppleKeyboards` 里只写 `ai.spext.ios.keyboard` 一个，不然输入框可能先弹出系统的拼音键盘。
+- 别的启动参数：`--reset-onboarding`、`--skip-onboarding`、`--onboarding-page N`、`--open settings|history|preview|models|correction|lexicon|sync|translation|autocomplete`、`--placeholder-recognizer`。
   上面这些除了 `--reset-onboarding`、`--skip-onboarding`、`--onboarding-page`、`--open`、`--placeholder-recognizer` 外都只在 Debug 的模拟器构建里有效。

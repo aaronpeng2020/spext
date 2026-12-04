@@ -72,6 +72,7 @@ struct LexiconView: View {
             if case .success(let url) = result { importFile(url) }
         }
         .onAppear(perform: reload)
+        .onReceive(NotificationCenter.default.publisher(for: SyncService.didMerge)) { _ in reload() }
     }
 
     @ViewBuilder private var termsSection: some View {
@@ -100,14 +101,22 @@ struct LexiconView: View {
         Section {
             if pairs.isEmpty { Text("lexicon.pairs.empty").foregroundStyle(.secondary) }
             ForEach(pairs, id: \.id) { pair in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: "\(pair.wrong) → \(pair.right)")
-                        .strikethrough(pair.disabled)
-                    Text(LocalizedStringKey("lexicon.status.\(pair.status)"))
+                NavigationLink {
+                    PairDetailView(pair: pair, edit: {
+                        editing = Editing(pairID: pair.id, wrong: pair.wrong, right: pair.right, isPair: true)
+                    }, changed: reload)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: "\(pair.wrong) → \(pair.right)")
+                            .strikethrough(pair.disabled)
+                        HStack(spacing: 6) {
+                            Text(LocalizedStringKey.dynamic("lexicon.status.\(pair.status)"))
+                            Text(verbatim: "·")
+                            Text(String(format: String(localized: "lexicon.pair.counts %lld %lld", bundle: .spext), Int64(pair.count), Int64(pair.rejected)))
+                        }
                         .font(.caption).foregroundStyle(.secondary)
+                    }
                 }
-                .contentShape(Rectangle())
-                .onTapGesture { editing = Editing(pairID: pair.id, wrong: pair.wrong, right: pair.right, isPair: true) }
                 .swipeActions {
                     Button(role: .destructive) { run { try $0.deletePair(id: pair.id) } } label: {
                         Label("common.delete", systemImage: "trash")
@@ -260,5 +269,67 @@ struct LexiconDocument: FileDocument {
 
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
         FileWrapper(regularFileWithContents: Data(text.utf8))
+    }
+}
+
+/// One correction: its status, where it came from, how often it was confirmed and rejected,
+/// and the sentences behind it ("How it was learned").
+struct PairDetailView: View {
+    let pair: LexiconPair
+    let edit: () -> Void
+    let changed: () -> Void
+    @State private var disabled: Bool
+    @Environment(\.dismiss) private var dismiss
+
+    init(pair: LexiconPair, edit: @escaping () -> Void, changed: @escaping () -> Void) {
+        self.pair = pair
+        self.edit = edit
+        self.changed = changed
+        _disabled = State(initialValue: pair.disabled)
+    }
+
+    var body: some View {
+        List {
+            Section {
+                Text(verbatim: "\(pair.wrong) → \(pair.right)").font(.title3)
+                if !pair.pinyin.isEmpty { LabeledContent("lexicon.pair.pinyin", value: pair.pinyin) }
+                LabeledContent("lexicon.pair.status") { Text(LocalizedStringKey.dynamic("lexicon.status.\(pair.status)")) }
+                LabeledContent("lexicon.pair.source") { Text(LocalizedStringKey.dynamic("lexicon.source.\(pair.source)")) }
+                LabeledContent("lexicon.pair.count", value: "\(pair.count)")
+                LabeledContent("lexicon.pair.rejected", value: "\(pair.rejected)")
+                    .accessibilityIdentifier("lexicon.pair.rejected")
+                Toggle("lexicon.pair.disabled", isOn: $disabled)
+                    .onChange(of: disabled) { _, on in
+                        let lexicon = SpextStores.shared.lexicon
+                        let id = pair.id
+                        Task {
+                            _ = try? await Spext.background { try lexicon?.setPairDisabled(id: id, disabled: on) }
+                            NotificationCenter.default.post(name: SyncService.localChange, object: nil)
+                            changed()
+                        }
+                    }
+            } footer: {
+                Text(LocalizedStringKey.dynamic("lexicon.status.\(pair.status).footer"))
+            }
+            Section("lexicon.pair.how") {
+                if pair.examples.isEmpty && pair.counterExamples.isEmpty {
+                    Text(LocalizedStringKey.dynamic("lexicon.pair.how.\(pair.source)")).foregroundStyle(.secondary)
+                }
+                ForEach(Array(pair.examples.enumerated()), id: \.offset) { _, s in
+                    Label { Text(s) } icon: { Image(systemName: "checkmark.circle").foregroundStyle(.green) }
+                }
+                ForEach(Array(pair.counterExamples.enumerated()), id: \.offset) { _, s in
+                    Label { Text(s) } icon: { Image(systemName: "arrow.uturn.backward.circle").foregroundStyle(.orange) }
+                }
+            }
+            Section {
+                Button("lexicon.pair.edit") {
+                    dismiss()
+                    edit()
+                }
+            }
+        }
+        .navigationTitle("lexicon.pair.title")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

@@ -1,7 +1,7 @@
 // Derived from hex (https://github.com/anomalyco/hex, MIT, Copyright (c) 2026 Christopher Langton),
 // ios/HEXShared/KeyboardCaptureWatch.swift @ d482f61. See ios/LICENSE-hex.
 // SPEXT: learning, typing-log and translation fields removed from `KeyboardResult`; work package 3
-// adds `original` and `entryID` (Undo correction).
+// adds `original` and `entryID` (Undo correction); work package 4 adds `note` (translation).
 import Foundation
 
 /// What the keyboard's capture page last said of its audio context and microphone track
@@ -74,13 +74,16 @@ nonisolated struct KeyboardResult: Equatable, Sendable {
     let original: String?
     /// The history entry's key, to record an undo.
     let entryID: String?
+    /// `translated` / `translation_failed` (work package 4).
+    let note: String?
 
-    init(id: String, transcript: String, expiresAt: TimeInterval? = nil, original: String? = nil, entryID: String? = nil) {
+    init(id: String, transcript: String, expiresAt: TimeInterval? = nil, original: String? = nil, entryID: String? = nil, note: String? = nil) {
         self.id = id
         self.transcript = transcript
         self.expiresAt = expiresAt
         self.original = original
         self.entryID = entryID
+        self.note = note
     }
 
     func isOfferExpired(at now: TimeInterval) -> Bool {
@@ -177,7 +180,8 @@ nonisolated enum KeyboardLocalCapturePhase: Equatable, Sendable {
                 resultID: result.id,
                 transcript: result.transcript,
                 original: result.original,
-                entryID: result.entryID
+                entryID: result.entryID,
+                note: result.note
             )
         case .failed(let message, let until):
             guard until > now else { return nil }
