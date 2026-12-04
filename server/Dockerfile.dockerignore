@@ -1,0 +1,10 @@
+# 构建上下文是仓库根目录，只要服务端和协议库的源码
+*
+!crates/spext-sync/Cargo.toml
+!crates/spext-sync/src
+!crates/spext-core/Cargo.toml
+!crates/spext-core/src
+!crates/spext-core/data
+!server/Cargo.toml
+!server/Cargo.lock
+!server/src

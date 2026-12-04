@@ -323,6 +323,21 @@ SPEXT 的代码在 `src-tauri/src/spext/{modes,hotkeys,llm,history}.rs`、`src/s
 - `process_transcription_output` 的签名或 `ProcessedTranscription` 的字段变了，确认 `spext::correction::process` 还在后处理最前面调用。
 - 上游如果给 `NoticeCode` 加了码，和我们的三个码一起保持 `level()`、`tray_title()` 的 match 完整。
 
+### 多端同步（M5 工作包 1）
+
+逻辑在 `crates/spext-sync/`（协议、加密、引擎、本地库接入）和 `server/`（参考服务端），都是新目录，**没有改任何上游文件**，也还没接进应用（工作包 2）。
+接进应用后会在 Handy 的 `history.db` 里做这些（由 `spext-sync` 在打开库时建，不走 Handy 的迁移、不改 `user_version`）：
+
+- 新表 `spext_sync_*`（同步元数据、改动记录、条目的同步 id）；
+- `transcription_history` 上的触发器 `spext_sync_th_ins` / `_upd` / `_del`（同步没开时什么都不记），以及索引 `spext_sync_th_file`（按 `file_name` 查，5 万条时没有它同步慢几十倍）。列一列不加。
+
+跟上游时要注意：
+
+- 上游给 `transcription_history` 加列：`crates/spext-sync/src/local/history.rs` 的 `HANDY_COLUMNS` 要不要加进同步记录（加了要考虑老版本客户端收到多出的字段，按协议是忽略）。
+- 上游删列或改列名：`HANDY_COLUMNS` 跟着改，否则打开库时 `install` 报错（它会检查这些列在不在）。
+- 上游自己加了按 `file_name` 的索引：可以删掉我们的 `spext_sync_th_file`，不删也只是多一个索引。
+- 上游改了删除历史的代码（`managers/history.rs` 的 `delete_entry`）：工作包 2 会在那里加一行 `spext_sync::hooks::entry_deleted`，合并时保留。
+
 ### 切断上游的发布通道
 
 | 文件 | 改动 | 原因 |

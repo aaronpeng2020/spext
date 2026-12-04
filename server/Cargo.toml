@@ -1,0 +1,30 @@
+[package]
+name = "spext-sync-server"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "SPEXT 同步协议的参考服务端：只存密文和序号，SQLite，一个可执行文件（见 server/README.md、docs/sync-protocol.md）"
+publish = false
+
+[dependencies]
+# 协议的线上格式（和客户端共用）
+spext-sync = { path = "../crates/spext-sync" }
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+subtle = "2"
+base64 = "0.22"
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+bytes = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "signal", "time", "sync"] }
+
+[dev-dependencies]
+spext-core = { path = "../crates/spext-core" }
+tempfile = "3"
+
+[profile.release]
+strip = true
+lto = "thin"

@@ -1,0 +1,592 @@
+//! 本地库的接入：在应用的 SQLite 库里加同步元数据表和触发器，读出本地改动、把远端的记录合并进来。
+//!
+//! 每个库里加三张表（都是 `spext_sync_` 开头，不改任何已有表的列）：
+//!
+//! - `spext_sync_ctl`：一行。`enabled` 同步开没开、`applying` 引擎正在写（触发器不记）、`hlc` 这个库的时钟、
+//!   `fake_now` 测试里注入的时间、`space` 上次推到哪个同步空间。
+//! - `spext_sync_dirty(coll, key, ver, tomb)`：本地改过、还没推上去的记录。触发器写，推送成功后删。
+//!   `tomb = 1` 是显式的删除（用户删了一条历史），不管行还在不在都推删除标记。
+//! - `spext_sync_rows(coll, key, ver, dev, deleted, gone)`：本地这份记录的版本（推上去的或合并进来的）。
+//!   `gone = 1`：本机忘掉了（按保留期清理掉的历史），以后别的设备改了它也不拉回来。
+//!
+//! 各个库的表怎么读、怎么写在 [`history`] 和 [`lexicon`] 里，它们实现 [`Adapter`]。
+
+pub mod history;
+pub mod lexicon;
+
+use crate::hlc;
+use rusqlite::{params, Connection, OptionalExtension};
+use serde_json::Value;
+use std::path::Path;
+
+/// 主键里多个部分之间的分隔符（U+001F）。
+pub const SEP: char = '\u{1f}';
+
+pub type Result<T> = std::result::Result<T, rusqlite::Error>;
+
+const COMMON_SQL: &str = "
+CREATE TABLE IF NOT EXISTS spext_sync_ctl (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    enabled INTEGER NOT NULL DEFAULT 0,
+    applying INTEGER NOT NULL DEFAULT 0,
+    hlc INTEGER NOT NULL DEFAULT 0,
+    fake_now INTEGER,
+    space TEXT NOT NULL DEFAULT ''
+);
+INSERT OR IGNORE INTO spext_sync_ctl (id) VALUES (1);
+CREATE TABLE IF NOT EXISTS spext_sync_dirty (
+    coll TEXT NOT NULL,
+    key TEXT NOT NULL,
+    ver INTEGER NOT NULL,
+    tomb INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (coll, key)
+);
+CREATE INDEX IF NOT EXISTS spext_sync_dirty_ver ON spext_sync_dirty (ver);
+CREATE TABLE IF NOT EXISTS spext_sync_rows (
+    coll TEXT NOT NULL,
+    key TEXT NOT NULL,
+    ver INTEGER NOT NULL,
+    dev TEXT NOT NULL,
+    deleted INTEGER NOT NULL DEFAULT 0,
+    gone INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (coll, key)
+);
+";
+
+/// 触发器的条件：同步开着、不是引擎自己在写。
+pub(crate) const WHEN_ACTIVE: &str =
+    "WHEN (SELECT enabled = 1 AND applying = 0 FROM spext_sync_ctl WHERE id = 1)";
+/// 删除类触发器的条件：不是引擎自己在写（同步关着时也要记下 gone）。
+pub(crate) const WHEN_LOCAL: &str = "WHEN (SELECT applying = 0 FROM spext_sync_ctl WHERE id = 1)";
+
+/// 现在的毫秒数（SQL 表达式，测试里用 `fake_now`）。
+pub(crate) const NOW_MS_SQL: &str = "COALESCE((SELECT fake_now FROM spext_sync_ctl WHERE id = 1), \
+     CAST((julianday('now') - 2440587.5) * 86400000.0 AS INTEGER))";
+
+/// 触发器里「把这些 key 标成脏」的语句。`keys` 是一个 `SELECT <表达式> AS k FROM ...` 子查询。
+/// 不用 `INSERT OR REPLACE`：触发它的语句如果带了冲突子句（`INSERT OR IGNORE` 之类），会盖掉触发器里的。
+pub(crate) fn mark_sql(coll: &str, keys: &str) -> String {
+    format!(
+        "UPDATE spext_sync_ctl SET hlc = MAX(hlc + 1, ({NOW_MS_SQL}) * 65536) WHERE id = 1;
+         UPDATE spext_sync_dirty SET ver = (SELECT hlc FROM spext_sync_ctl WHERE id = 1), tomb = 0
+           WHERE coll = '{coll}' AND key IN (SELECT k FROM ({keys}));
+         INSERT INTO spext_sync_dirty (coll, key, ver)
+           SELECT '{coll}', k, (SELECT hlc FROM spext_sync_ctl WHERE id = 1) FROM ({keys})
+           WHERE k IS NOT NULL AND k NOT IN (SELECT key FROM spext_sync_dirty WHERE coll = '{coll}');"
+    )
+}
+
+/// 一条 UUIDv7（SQL 表达式，触发器里给新历史条目分配同步 id 用）。
+pub(crate) fn uuid7_sql() -> String {
+    let t = format!("printf('%012x', {NOW_MS_SQL})");
+    format!(
+        "(substr({t}, 1, 8) || '-' || substr({t}, 9, 4) || '-7' || substr(lower(hex(randomblob(2))), 2) || '-' || \
+          substr('89ab', 1 + (random() & 3), 1) || substr(lower(hex(randomblob(2))), 2) || '-' || lower(hex(randomblob(6))))"
+    )
+}
+
+/// 从本地库读出来的一条记录。
+#[derive(Debug, Clone, PartialEq)]
+pub enum Loaded {
+    /// 有内容
+    Live(Value),
+    /// 删除标记
+    Tomb,
+    /// 本机忘掉了（不传播）
+    Forget,
+}
+
+/// 合并一条远端记录的结果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Applied {
+    /// 写进去了
+    Done,
+    /// 依赖的记录还没到（改后文本先于条目到了），以后再试
+    Defer,
+    /// 不用写（本机已经忘掉了这条）
+    Skip,
+}
+
+/// 合并时顺带要告诉应用的事。
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct ApplyEffects {
+    /// 被远端删掉的历史条目的录音文件名（应用要删掉本机的录音文件）
+    pub removed_files: Vec<String>,
+}
+
+/// 一个库怎么读写。
+pub trait Adapter: Send {
+    /// `history` / `lexicon`
+    fn name(&self) -> &'static str;
+    fn collections(&self) -> &'static [&'static str];
+    /// 这个集合里删除压过并发的修改（不按后写覆盖）。历史记录用：用户删掉的一条，
+    /// 不会因为另一台设备同时点了收藏又回来。
+    fn delete_wins(&self, _coll: &str) -> bool {
+        false
+    }
+    /// 建自己的表（如果应用还没建）和触发器。可以重复调用。
+    fn install(&self, conn: &Connection) -> Result<()>;
+    /// 第一次开同步、换同步空间时：把还没有版本的行都标成脏，版本按行自己的更新时间。
+    fn enroll(&self, conn: &Connection) -> Result<()>;
+    fn load(&self, conn: &Connection, coll: &str, key: &str) -> Result<Loaded>;
+    /// 写一条远端记录（`body` 为 `None` 是删除标记）。在引擎的事务里调用，触发器不会记。
+    fn apply(
+        &self,
+        conn: &Connection,
+        coll: &str,
+        key: &str,
+        body: Option<&Value>,
+        fx: &mut ApplyEffects,
+    ) -> Result<Applied>;
+}
+
+/// 一条脏记录。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Dirty {
+    pub coll: String,
+    pub key: String,
+    pub ver: u64,
+    pub tomb: bool,
+}
+
+/// 本地这份记录的版本。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RowMeta {
+    pub ver: u64,
+    pub dev: String,
+    pub deleted: bool,
+    pub gone: bool,
+}
+
+/// 一个接上同步的本地库。
+pub struct LocalDb {
+    pub conn: Connection,
+    pub adapter: Box<dyn Adapter>,
+    /// 本机在同步空间里的设备 id（比较版本时脏记录算本机的）
+    pub device: String,
+}
+
+/// 远端来的一条（已解密）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct Incoming {
+    pub coll: String,
+    pub key: String,
+    pub ver: u64,
+    pub dev: String,
+    pub body: Option<Value>,
+}
+
+/// 合并一条的结果（给引擎记账）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Merge {
+    /// 远端的新，写进来了
+    Applied,
+    /// 本地的一样新或更新，没动
+    KeptLocal,
+    /// 本机忘掉了，没写
+    Skipped,
+    /// 依赖还没到
+    Deferred,
+}
+
+/// 只建表和触发器，不打开同步（给应用在启动时调，见 [`crate::hooks`]）。
+pub fn install(conn: &Connection, adapter: &dyn Adapter) -> Result<()> {
+    conn.execute_batch(COMMON_SQL)?;
+    adapter.install(conn)
+}
+
+impl LocalDb {
+    pub fn open(path: &Path, adapter: Box<dyn Adapter>) -> Result<Self> {
+        let conn = Connection::open(path)?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        Self::with_conn(conn, adapter)
+    }
+
+    pub fn with_conn(conn: Connection, adapter: Box<dyn Adapter>) -> Result<Self> {
+        install(&conn, adapter.as_ref())?;
+        Ok(Self {
+            conn,
+            adapter,
+            device: String::new(),
+        })
+    }
+
+    pub fn handles(&self, coll: &str) -> bool {
+        self.adapter.collections().contains(&coll)
+    }
+
+    pub fn set_fake_now(&self, ms: Option<i64>) -> Result<()> {
+        self.conn.execute(
+            "UPDATE spext_sync_ctl SET fake_now = ?1 WHERE id = 1",
+            params![ms],
+        )?;
+        Ok(())
+    }
+
+    pub fn enabled(&self) -> Result<bool> {
+        self.conn
+            .query_row("SELECT enabled FROM spext_sync_ctl WHERE id = 1", [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .map(|v| v != 0)
+    }
+
+    pub fn space(&self) -> Result<String> {
+        self.conn
+            .query_row("SELECT space FROM spext_sync_ctl WHERE id = 1", [], |r| {
+                r.get(0)
+            })
+    }
+
+    pub fn clock(&self) -> Result<u64> {
+        self.conn
+            .query_row("SELECT hlc FROM spext_sync_ctl WHERE id = 1", [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .map(|v| v as u64)
+    }
+
+    /// 把时钟推到至少 `ver`。
+    pub fn observe(&self, ver: u64) -> Result<()> {
+        self.conn.execute(
+            "UPDATE spext_sync_ctl SET hlc = MAX(hlc, ?1) WHERE id = 1",
+            params![ver as i64],
+        )?;
+        Ok(())
+    }
+
+    /// 关掉同步：触发器不再记。元数据留着（再开时用）。
+    pub fn disable(&self) -> Result<()> {
+        self.conn
+            .execute("UPDATE spext_sync_ctl SET enabled = 0 WHERE id = 1", [])?;
+        Ok(())
+    }
+
+    /// 开同步并对准同步空间。空间变了（第一次开、换了密钥、服务端回退了）就把所有数据重新标成脏：
+    /// 有版本的按原来的版本（删除标记也带上，一年以内的），没版本的按行自己的更新时间。
+    pub fn enable(&mut self, space: &str, now_ms: i64, force_reenroll: bool) -> Result<bool> {
+        let current = self.space()?;
+        let changed = current != space || force_reenroll;
+        let tx = self.conn.transaction()?;
+        if changed {
+            let horizon = hlc::from_ms(now_ms - TOMBSTONE_CARRY_MS) as i64;
+            // 有版本的：按原版本重推（忘掉的不推；太老的删除标记不带）
+            tx.execute(
+                "INSERT INTO spext_sync_dirty (coll, key, ver, tomb)
+                 SELECT coll, key, ver, deleted FROM spext_sync_rows
+                 WHERE gone = 0 AND (deleted = 0 OR ver >= ?1)
+                 ON CONFLICT(coll, key) DO UPDATE SET ver = MAX(spext_sync_dirty.ver, excluded.ver),
+                    tomb = MAX(spext_sync_dirty.tomb, excluded.tomb)",
+                params![horizon],
+            )?;
+            self.adapter.enroll(&tx)?;
+            // 时钟至少要到已有的最大版本
+            tx.execute(
+                "UPDATE spext_sync_ctl SET hlc = MAX(hlc, COALESCE((SELECT MAX(ver) FROM spext_sync_dirty), 0)) WHERE id = 1",
+                [],
+            )?;
+        }
+        tx.execute(
+            "UPDATE spext_sync_ctl SET enabled = 1, space = ?1 WHERE id = 1",
+            params![space],
+        )?;
+        tx.commit()?;
+        Ok(changed)
+    }
+
+    pub fn dirty_count(&self) -> Result<u64> {
+        self.conn
+            .query_row("SELECT COUNT(*) FROM spext_sync_dirty", [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .map(|v| v as u64)
+    }
+
+    /// 取一批脏记录（按版本从旧到新）。
+    pub fn dirty_batch(&self, limit: usize, skip: &[(String, String)]) -> Result<Vec<Dirty>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT coll, key, ver, tomb FROM spext_sync_dirty ORDER BY ver LIMIT ?1",
+        )?;
+        let rows = stmt
+            .query_map(params![(limit + skip.len()) as i64], |r| {
+                Ok(Dirty {
+                    coll: r.get(0)?,
+                    key: r.get(1)?,
+                    ver: r.get::<_, i64>(2)? as u64,
+                    tomb: r.get::<_, i64>(3)? != 0,
+                })
+            })?
+            .collect::<Result<Vec<_>>>()?;
+        Ok(rows
+            .into_iter()
+            .filter(|d| !skip.iter().any(|(c, k)| *c == d.coll && *k == d.key))
+            .take(limit)
+            .collect())
+    }
+
+    pub fn meta(&self, coll: &str, key: &str) -> Result<Option<RowMeta>> {
+        self.conn
+            .prepare_cached(
+                "SELECT ver, dev, deleted, gone FROM spext_sync_rows WHERE coll = ?1 AND key = ?2",
+            )?
+            .query_row(params![coll, key], |r| {
+                Ok(RowMeta {
+                    ver: r.get::<_, i64>(0)? as u64,
+                    dev: r.get(1)?,
+                    deleted: r.get::<_, i64>(2)? != 0,
+                    gone: r.get::<_, i64>(3)? != 0,
+                })
+            })
+            .optional()
+    }
+
+    fn set_meta(
+        conn: &Connection,
+        coll: &str,
+        key: &str,
+        ver: u64,
+        dev: &str,
+        deleted: bool,
+        gone: bool,
+    ) -> Result<()> {
+        conn.prepare_cached(
+            "INSERT INTO spext_sync_rows (coll, key, ver, dev, deleted, gone) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(coll, key) DO UPDATE SET ver = excluded.ver, dev = excluded.dev,
+                deleted = excluded.deleted, gone = excluded.gone",
+        )?
+        .execute(params![coll, key, ver as i64, dev, deleted, gone])?;
+        Ok(())
+    }
+
+    /// 读出一条脏记录要推的内容。本机忘掉的直接清掉脏标记（有版本的记成 gone），返回 `None`。
+    pub fn load_for_push(&self, d: &Dirty) -> Result<Option<Loaded>> {
+        let loaded = if d.tomb {
+            Loaded::Tomb
+        } else {
+            self.adapter.load(&self.conn, &d.coll, &d.key)?
+        };
+        if loaded == Loaded::Forget {
+            self.conn.execute(
+                "UPDATE spext_sync_rows SET gone = 1 WHERE coll = ?1 AND key = ?2",
+                params![d.coll, d.key],
+            )?;
+            self.clear_dirty(&d.coll, &d.key, d.ver)?;
+            return Ok(None);
+        }
+        Ok(Some(loaded))
+    }
+
+    /// 推上去了（存下、重复、或服务端有更新的）：记下版本，清掉不比它新的脏标记。
+    pub fn mark_pushed(&self, d: &Dirty, ver: u64, dev: &str, deleted: bool) -> Result<()> {
+        Self::set_meta(&self.conn, &d.coll, &d.key, ver, dev, deleted, false)?;
+        self.clear_dirty(&d.coll, &d.key, d.ver)
+    }
+
+    /// 在一个事务里做一批本地写（推送成功后批量记版本用；逐条自动提交时每条都要落盘一次）。
+    pub fn in_tx<T>(&self, f: impl FnOnce(&Self) -> Result<T>) -> Result<T> {
+        let tx = self.conn.unchecked_transaction()?;
+        let r = f(self)?;
+        tx.commit()?;
+        Ok(r)
+    }
+
+    /// 推不上去（单条太大）：清掉脏标记，不记版本。
+    pub fn drop_dirty(&self, d: &Dirty) -> Result<()> {
+        self.clear_dirty(&d.coll, &d.key, d.ver)
+    }
+
+    fn clear_dirty(&self, coll: &str, key: &str, ver: u64) -> Result<()> {
+        self.conn
+            .prepare_cached(
+                "DELETE FROM spext_sync_dirty WHERE coll = ?1 AND key = ?2 AND ver <= ?3",
+            )?
+            .execute(params![coll, key, ver as i64])?;
+        Ok(())
+    }
+
+    /// 合并一批远端记录：一个事务，触发器不记。
+    pub fn merge_batch(
+        &mut self,
+        records: &[Incoming],
+        fx: &mut ApplyEffects,
+    ) -> Result<Vec<Merge>> {
+        let tx = self.conn.transaction()?;
+        tx.execute("UPDATE spext_sync_ctl SET applying = 1 WHERE id = 1", [])?;
+        let mut out = Vec::with_capacity(records.len());
+        let mut max_ver = 0;
+        for r in records {
+            max_ver = max_ver.max(r.ver);
+            out.push(Self::merge_one(
+                &tx,
+                self.adapter.as_ref(),
+                &self.device,
+                r,
+                fx,
+            )?);
+        }
+        tx.execute(
+            "UPDATE spext_sync_ctl SET applying = 0, hlc = MAX(hlc, ?1) WHERE id = 1",
+            params![max_ver as i64],
+        )?;
+        tx.commit()?;
+        Ok(out)
+    }
+
+    fn merge_one(
+        conn: &Connection,
+        adapter: &dyn Adapter,
+        me: &str,
+        r: &Incoming,
+        fx: &mut ApplyEffects,
+    ) -> Result<Merge> {
+        let meta = conn
+            .prepare_cached(
+                "SELECT ver, dev, gone, deleted FROM spext_sync_rows WHERE coll = ?1 AND key = ?2",
+            )?
+            .query_row(params![r.coll, r.key], |row| {
+                Ok((
+                    row.get::<_, i64>(0)? as u64,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)? != 0,
+                    row.get::<_, i64>(3)? != 0,
+                ))
+            })
+            .optional()?;
+        let dirty: Option<(u64, bool)> = conn
+            .prepare_cached("SELECT ver, tomb FROM spext_sync_dirty WHERE coll = ?1 AND key = ?2")?
+            .query_row(params![r.coll, r.key], |row| {
+                Ok((row.get::<_, i64>(0)? as u64, row.get::<_, i64>(1)? != 0))
+            })
+            .optional()?;
+        // 本地这份的版本：有脏标记时是本机还没推上去的改动，设备算本机
+        let (local_ver, local_dev, local_deleted) = match (&meta, dirty) {
+            (Some((v, d, _, del)), Some((dv, _))) if *v > dv => (*v, d.clone(), *del),
+            (_, Some((dv, tomb))) => (dv, me.to_string(), tomb),
+            (Some((v, d, _, del)), None) => (*v, d.clone(), *del),
+            (None, None) => (0, String::new(), false),
+        };
+        let gone = meta.as_ref().is_some_and(|m| m.2);
+        let deleted = r.body.is_none();
+        let newer = hlc::newer(r.ver, &r.dev, local_ver, &local_dev);
+        if adapter.delete_wins(&r.coll) && !gone && (meta.is_some() || dirty.is_some()) {
+            // 一边是删除、一边是修改：删除赢。删除标记要盖过对方的版本（服务端每条只留最新的一份，
+            // 以后新加入的设备只看得到它），所以重新打一个更新的删除标记推上去。
+            let restamp = |conn: &Connection| -> Result<()> {
+                let v = r.ver.max(local_ver) + 1;
+                conn.execute(
+                    "UPDATE spext_sync_ctl SET hlc = MAX(hlc, ?1) WHERE id = 1",
+                    params![v as i64],
+                )?;
+                conn.execute(
+                    "INSERT INTO spext_sync_dirty (coll, key, ver, tomb) VALUES (?1, ?2, ?3, 1)
+                     ON CONFLICT(coll, key) DO UPDATE SET ver = excluded.ver, tomb = 1",
+                    params![r.coll, r.key, v as i64],
+                )?;
+                Ok(())
+            };
+            if local_deleted && !deleted {
+                if newer {
+                    restamp(conn)?;
+                }
+                return Ok(Merge::KeptLocal);
+            }
+            if deleted && !local_deleted && !newer {
+                let applied = adapter.apply(conn, &r.coll, &r.key, None, fx)?;
+                debug_assert!(applied != Applied::Defer);
+                Self::set_meta(conn, &r.coll, &r.key, r.ver, &r.dev, true, false)?;
+                restamp(conn)?;
+                return Ok(Merge::Applied);
+            }
+        }
+        if !newer {
+            return Ok(Merge::KeptLocal);
+        }
+        if gone {
+            Self::set_meta(conn, &r.coll, &r.key, r.ver, &r.dev, deleted, true)?;
+            conn.execute(
+                "DELETE FROM spext_sync_dirty WHERE coll = ?1 AND key = ?2",
+                params![r.coll, r.key],
+            )?;
+            return Ok(Merge::Skipped);
+        }
+        let applied = adapter.apply(conn, &r.coll, &r.key, r.body.as_ref(), fx)?;
+        match applied {
+            Applied::Defer => Ok(Merge::Deferred),
+            Applied::Done | Applied::Skip => {
+                Self::set_meta(
+                    conn,
+                    &r.coll,
+                    &r.key,
+                    r.ver,
+                    &r.dev,
+                    deleted,
+                    applied == Applied::Skip,
+                )?;
+                conn.execute(
+                    "DELETE FROM spext_sync_dirty WHERE coll = ?1 AND key = ?2",
+                    params![r.coll, r.key],
+                )?;
+                Ok(if applied == Applied::Done {
+                    Merge::Applied
+                } else {
+                    Merge::Skipped
+                })
+            }
+        }
+    }
+}
+
+/// 换同步空间时，多老的删除标记还带到新空间去（一年）。
+pub const TOMBSTONE_CARRY_MS: i64 = 365 * 24 * 3600 * 1000;
+
+/// 依赖的父记录在本机已经是删除标记或被忘掉了（子记录不用再等它）。
+pub(crate) fn parent_gone(conn: &Connection, coll: &str, key: &str) -> Result<bool> {
+    Ok(conn
+        .prepare_cached(
+            "SELECT deleted = 1 OR gone = 1 FROM spext_sync_rows WHERE coll = ?1 AND key = ?2",
+        )?
+        .query_row(params![coll, key], |r| r.get::<_, bool>(0))
+        .optional()?
+        .unwrap_or(false))
+}
+
+/// 拼复合主键。
+pub fn join_key(parts: &[&str]) -> String {
+    parts.join(&SEP.to_string())
+}
+
+/// 拆复合主键。
+pub fn split_key(key: &str) -> Vec<&str> {
+    key.split(SEP).collect()
+}
+
+/// 给显式删除打标记（触发器之外的路径，例如用户删了一条历史）。同步没开时什么都不做。
+pub(crate) fn mark_tomb(conn: &Connection, coll: &str, key: &str) -> Result<()> {
+    let enabled: bool = conn
+        .query_row("SELECT enabled FROM spext_sync_ctl WHERE id = 1", [], |r| {
+            r.get::<_, i64>(0)
+        })
+        .optional()?
+        .is_some_and(|v| v != 0);
+    if !enabled {
+        return Ok(());
+    }
+    conn.execute(
+        &format!(
+            "UPDATE spext_sync_ctl SET hlc = MAX(hlc + 1, ({NOW_MS_SQL}) * 65536) WHERE id = 1"
+        ),
+        [],
+    )?;
+    conn.execute(
+        "INSERT INTO spext_sync_dirty (coll, key, ver, tomb)
+         VALUES (?1, ?2, (SELECT hlc FROM spext_sync_ctl WHERE id = 1), 1)
+         ON CONFLICT(coll, key) DO UPDATE SET ver = excluded.ver, tomb = 1",
+        params![coll, key],
+    )?;
+    // 用户的删除不是「本机忘掉」：之后别的设备有更新的改动时照后写覆盖处理
+    conn.execute(
+        "UPDATE spext_sync_rows SET gone = 0 WHERE coll = ?1 AND key = ?2",
+        params![coll, key],
+    )?;
+    Ok(())
+}

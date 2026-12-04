@@ -1,5 +1,6 @@
 # SPEXT 自己的检查：macOS 和 Windows 上的前端类型检查、lint、cargo check 和 Rust 测试
-# （桌面端 src-tauri、共享核心库 crates/spext-core、本机 LLM 进程管理 crates/spext-llm），
+# （桌面端 src-tauri、共享核心库 crates/spext-core、本机 LLM 进程管理 crates/spext-llm、
+# 多端同步 crates/spext-sync 和参考服务端 server/），
 # 以及本机内置 LLM 的冒烟测试：从源码编译随应用分发的 llama-server，用很小的模型在 CPU 上跑通。
 # 不需要任何密钥，不签名、不打包、不发布。
 # 上游的 Linux 检查（test.yml、code-quality.yml、playwright.yml）原样保留。
@@ -166,6 +167,40 @@ jobs:
       - name: Built-in LLM smoke test (app path)
         working-directory: src-tauri
         run: cargo test --locked --lib e2e_local_llm_smoke -- --ignored --nocapture
+
+  # 多端同步（M5 工作包 1）：crates/spext-sync（协议、加密、合并）和 server/（参考服务端）。
+  # 都不依赖 Tauri，单独编译几分钟，和 check 并行跑。服务端测试会起真的服务端进程（只听 127.0.0.1、随机端口）。
+  sync:
+    name: sync (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            ./crates/spext-sync -> target
+            ./server -> target
+          key: spext-sync
+
+      - name: spext-sync tests and clippy
+        working-directory: crates/spext-sync
+        run: |
+          cargo test --locked
+          cargo clippy --locked --all-targets -- -D warnings
+
+      - name: server tests and clippy
+        working-directory: server
+        run: |
+          cargo test --locked
+          cargo clippy --locked --all-targets -- -D warnings
 
   # 联想补全的 Windows 实现（M3 工作包 3）：在 runner 的桌面会话里真的启动记事本、打字、读、拦截、写入。
   # crates/spext-assist-win 不依赖 Tauri，单独编译只要一两分钟。
