@@ -48,7 +48,10 @@ git merge-base main handy/vX.Y.Z                  # 应该输出 vX.Y.Z 的提�
 ### 合并后检查
 
 - `.github/workflows/`：上游新加的工作流会直接生效。凡是需要密钥、会签名、打包或发布的，删掉（我们已删掉的见下表，冲突时保持删除）。
-- `src-tauri/tauri.conf.json`：确认 `plugins.updater.endpoints` 仍是空的、`pubkey` 仍是空串、`createUpdaterArtifacts` 仍是 `false`，`identifier` 仍是 `ai.spext.app`。
+- `src-tauri/tauri.conf.json`：确认 `plugins.updater.endpoints` 只有 SPEXT 自己的地址（`https://github.com/aaronpeng2020/spext/releases/latest/download/latest.json`）、`pubkey` 是 SPEXT 的公钥或空串（绝不能是 Handy 的）、`createUpdaterArtifacts` 仍是 `false`（发布流水线按需打开），`identifier` 仍是 `ai.spext.app`，`version` 是 SPEXT 的版本（上游的版本号冲突时保留我们的，用 `scripts/spext/set-version.sh --check` 核对）。
+- 图标：上游改了 `src-tauri/icons/`、`src-tauri/resources/*.png` 的，冲突时保留我们的；跑 `scripts/spext/check-release-resources.sh source`，图标和 `assets/brand/generated.sha256` 对不上就重新跑 `scripts/spext/brand.sh`。上游新加了带 Handy 图形的组件（`src/components/icons/`），换成 `src/spext/brand/` 的。
+- `src/content/release-notes/`、`public/release-notes/`：上游新加的 Handy 发布说明和截图删掉（保持删除），只留 SPEXT 自己的。
+- `settings.rs`：上游新加的 `store.set("settings", ...)` 也要用 `crate::spext::secrets::settings_for_disk`，否则 API Key 会被明文写回设置文件（`spext::secrets` 的测试 `settings_on_disk_have_no_keys` 只测这个函数本身）。
 - 全文搜 `cjpais/Handy`、`handy.computer`，看有没有新的「连回 Handy」的地方（更新、统计、反馈、捐赠入口）。
 - 新增的用户可见字符串里如果写死了 `Handy`（不走 i18n），改成引用 `APP_NAME`。
 
@@ -356,6 +359,32 @@ SPEXT 的代码在 `src-tauri/src/spext/{modes,hotkeys,llm,history}.rs`、`src/s
 `history.db` 和 `spext.db` 里的同步表、触发器只在用户打开同步后才建，停止同步时删掉触发器（见 m5.md）。
 合并上游时重点看：`delete_entry` 的结构变了，确认钩子仍在删除行**之前**、拿得到 `file_name`；`RunEvent` 的处理改了，确认 `Exit` 里还调 `shutdown`。
 
+### 发布准备（M7）
+
+SPEXT 的代码在 `assets/brand/`（图标的 SVG 源文件）、`scripts/spext/`（生成图标、检查资源、改版本号、发布说明、更新清单、第三方许可证）、`src/spext/brand/`、`src/spext/about/`、`src-tauri/src/spext/{secrets,updater}.rs`、`.github/workflows/spext-release.yml`（设计见 [m7.md](m7.md)）。上游文件的改动：
+
+| 文件 | 改动 | 原因 |
+|------|------|------|
+| `src-tauri/icons/`（全部）、`src-tauri/resources/` 的 12 个托盘 PNG | 内容换成 `scripts/spext/brand.sh` 从 `assets/brand/*.svg` 生成的；删掉 `icons/logo.png`（没有引用） | Handy 的名称和图标不在开源授权范围内。托盘图标沿用上游的文件名（`handy.png`、`tray_idle.png` ……），`tray.rs` 不用改 |
+| `src/components/icons/HandyHand.tsx`、`HandyMascot.tsx`、`HandyTextLogo.tsx` | 删除 | Handy 的手形、手套吉祥物、字标 |
+| `src/components/Sidebar.tsx`、`FileDropOverlay.tsx` | `HandyHand` 换成 `SpextMark`（`@/spext/brand/SpextMark`） | 侧栏「通用」图标、拖文件进来的提示 |
+| `src/components/shared/Mascot.tsx` | `HandyMascot` 换成 `SpextBadge`（应用图标），动画不变 | 引导页的吉祥物 |
+| `src/components/onboarding/screens/Welcome.tsx` | `HandyTextLogo` 换成 `SpextWordmark` | 引导第一屏的字标 |
+| `src/content/release-notes/0.*.md`、`public/release-notes/`、`sponsor-images/` | 删除；加 `src/content/release-notes/2.0.0.md` | Handy 的发布说明（含 Handy 的截图和 issue 链接）、Handy 赞助商的图片 |
+| `src/components/settings/about/AboutSettings.tsx` | 致谢里加 `<ThirdPartyNotices />`；取不到版本号时显示空（上游写死 `0.1.2`） | 关于页能看到第三方许可证 |
+| `src-tauri/src/settings.rs` | 5 处 `store.set("settings", serde_json::to_value(...))` 换成 `crate::spext::secrets::settings_for_disk(...)`；`get_settings` 最后调 `spext::secrets::fill_settings`，有明文时再写一次盘 | API Key 存系统安全存储，设置文件里只留空串；老用户的明文迁移 |
+| `src-tauri/src/shortcut/mod.rs` | `change_post_process_api_key_setting` 里 Key 清空时调 `spext::secrets::forget_llm_key` | 空串不当作删除（见 `spext::secrets` 的说明），清空要显式删 |
+| `src-tauri/src/notices.rs` | `NoticeCode` 加 `ApiKeysUnavailable`（Warning），托盘标题由 `spext::secrets::tray_title` 给 | 读不到钥匙串时提示怎么恢复 |
+| `src/lib/notices.ts`、`src/bindings.ts` | 新 notice 的文字；`NoticeCode` 手工加 `"ApiKeysUnavailable"`（和 tauri-specta 生成的格式一致） | 同上 |
+| `src-tauri/tauri.conf.json` | `version` → `2.0.0-beta.1`；`bundle` 加 `publisher`、`homepage`、`copyright`、`shortDescription`；`plugins.updater.endpoints` 填 SPEXT 的 `latest.json` 地址（`pubkey` 仍为空，所以更新仍关着） | 版本号；安装包和「关于本机」里的发布者信息；更新通道 |
+| `src-tauri/Cargo.toml`、`Cargo.lock` | `version` → `2.0.0-beta.1`；`description` → `SPEXT`；`authors` 加 `SPEXT contributors`（包名 `handy` 不改） | 版本号；Windows 可执行文件的描述 |
+| `package.json`、`bun.lock` | `version` → `2.0.0-beta.1`；加 `remark-gfm`（关于页渲染许可证表格） | |
+| `CONTRIBUTING.md` | 换成 SPEXT 的 | 上游的是 Handy 的功能冻结和 Discussions 流程；冲突时保留我们的 |
+| `README.md` | 重写成 SPEXT 的项目首页（另有 `README.en.md`） | |
+| `src-tauri/src/engine_supervisor/supervisor.rs` | 「应用运行中被更新或移动，请重启」的错误文字里的 Handy 换成 `spext::APP_NAME` | 这句会作为识别失败的 notice 详情显示给用户 |
+
+版本号以后一律用 `scripts/spext/set-version.sh` 改。
+
 ### 切断上游的发布通道
 
 | 文件 | 改动 | 原因 |
@@ -364,7 +393,7 @@ SPEXT 的代码在 `src-tauri/src/spext/{modes,hotkeys,llm,history}.rs`、`src/s
 | `src-tauri/src/settings.rs` | `update_checks_forced_disabled()` 加上 `crate::spext::updater_disabled()` | 走上游给 Nix 包用的「强制关闭更新」路径：前端不发起检查、托盘里去掉「检查更新」、设置里的开关锁定 |
 | `src-tauri/tauri.conf.json` | 删掉 Windows 的 `signCommand` | 那是 Handy 作者的 Azure 代码签名账号，我们的构建跑不了也不该用 |
 | `src/components/update-checker/portableInstaller.ts` | 便携版的「去下载页」地址改成本仓库的 Releases | 原来指向 Handy 的 Releases（更新关闭后走不到，防万一） |
-| `.github/workflows/` | 删掉 `release.yml`、`build.yml`、`build-test.yml`、`main-build.yml`、`pr-test-build.yml`、`nix-check.yml`；新增 `spext-ci.yml` | 前几个是打包、签名、公证、发布，需要 Handy 的密钥，推到 main 就会触发失败的构建；`nix-check` 需要 Cachix 密钥。`spext-ci.yml` 在 macOS 和 Windows 上跑类型检查、lint、`cargo check`、`cargo test`，不需要密钥 |
+| `.github/workflows/` | 删掉 `release.yml`、`build.yml`、`build-test.yml`、`main-build.yml`、`pr-test-build.yml`、`nix-check.yml`；新增 `spext-ci.yml`（M7 又加了只能手动触发的 `spext-release.yml`） | 前几个是打包、签名、公证、发布，需要 Handy 的密钥，推到 main 就会触发失败的构建；`nix-check` 需要 Cachix 密钥。`spext-ci.yml` 在 macOS 和 Windows 上跑类型检查、lint、`cargo check`、`cargo test`，不需要密钥 |
 | `.github/FUNDING.yml`、`ISSUE_TEMPLATE/`、`PULL_REQUEST_TEMPLATE.md` | 删除 | 赞助按钮、issue 模板里的链接都指向 Handy 作者和 Handy 的 Discussions；PR 模板是 Handy 的功能冻结说明 |
 | `.prettierignore` | 加 `docs/`、`eval/`、`prototypes/` | 上游的 `format:check` 会检查整个仓库，我们的文档和评测结果不按它的格式 |
 | `.gitignore`、`README.md`、`CLAUDE.md`、`LICENSE` | 合并时的冲突处理，见 PR #9 | |
@@ -377,8 +406,6 @@ SPEXT 的代码在 `src-tauri/src/spext/{modes,hotkeys,llm,history}.rs`、`src/s
 |------|------|----------|
 | `src-tauri/src/catalog/`、`managers/model.rs`：`huggingface.co/handy-computer/*`、`blob.handy.computer` | 模型下载及其镜像 | 模型文件本身，规划里明确保留。M1 加了用户可选的下载镜像（默认仍是官方地址），见上面的表 |
 | `src/components/onboarding/LinuxGuide.tsx`、`SecureInputWarning.tsx`：`handy.computer/docs/...` | 遇到 Linux 配置、macOS 安全输入问题时打开的帮助文档 | 内容对 SPEXT 同样适用，我们还没有自己的文档站；M7 官网上线后换 |
-| `src/content/release-notes/*.md` | 「更新后的新功能」弹窗内容，里面有 Handy 的 issue 链接 | 只有版本号变化后才弹；更新已关闭，暂不处理。M7 换成我们自己的发布说明 |
-| `src-tauri/icons/`、`src/components/icons/Handy*.tsx`（手套吉祥物、手形图标） | 应用图标、托盘图标、引导页插图 | 按工作包要求先不换。**注意：Handy 的 README 写明其名称、Logo、图标不在开源授权范围内，Fork 必须用自己的品牌。对外发布任何构建前必须换掉** |
 | `CONTRIBUTING.md`、`CONTRIBUTING_TRANSLATIONS.md`、`BUILD.md`、`AGENTS.md`、`flake.nix` | 上游的贡献指南、构建说明、Nix 打包 | 上游文件，原样保留减少冲突；`AGENTS.md` 中针对 Handy 仓库的 GitHub 流程不适用（CLAUDE.md 里已说明） |
 | 便携版标记文件内容 `Handy Portable Mode`、Linux 安装路径 `/usr/lib/Handy`、`handy_keys` 键盘实现名 | 内部标识 | 不是给用户看的名字，改了反而和上游的安装器、迁移逻辑对不上 |
 
@@ -386,6 +413,6 @@ SPEXT 的代码在 `src-tauri/src/spext/{modes,hotkeys,llm,history}.rs`、`src/s
 
 ## 已知的小问题
 
-- **Bundle ID 以 `.app` 结尾**：按工作包要求用了 `ai.spext.app`，Tauri 构建时会警告「以 `.app` 结尾，和 macOS 应用包的扩展名冲突，不推荐」。目前只是警告，构建和启动都正常。Bundle ID 决定应用数据目录和系统权限记录，**正式发布后再改就要做数据迁移、用户要重新授权**，所以要换（比如 `ai.spext.desktop`）最好在 M7 首次发布前定下来。
-- **可执行文件名还是 `handy`**：`SPEXT.app/Contents/MacOS/handy`，来自 Cargo 包名。Dock、菜单栏、权限弹窗里显示的是 `CFBundleName`（SPEXT），但活动监视器里进程名是 `handy`。可以用 `tauri.conf.json` 的 `mainBinaryName` 改，不用动 crate 名；要连同 Windows 安装器、命令行用法一起验证，留到 M7。
+- **Bundle ID 以 `.app` 结尾**：按工作包要求用了 `ai.spext.app`，Tauri 构建时会警告「以 `.app` 结尾，和 macOS 应用包的扩展名冲突，不推荐」。目前只是警告，构建和启动都正常。Bundle ID 决定应用数据目录和系统权限记录，**正式发布后再改就要做数据迁移、用户要重新授权**，所以要换（比如 `ai.spext.desktop`）最好在首次公开发布前定下来。M7 没有改，列在 [release-checklist.md](release-checklist.md)「需要主人决定」里。
+- **可执行文件名还是 `handy`**：`SPEXT.app/Contents/MacOS/handy`，来自 Cargo 包名。Dock、菜单栏、权限弹窗里显示的是 `CFBundleName`（SPEXT），但活动监视器里进程名是 `handy`。可以用 `tauri.conf.json` 的 `mainBinaryName` 改，不用动 crate 名；要连同 Windows 安装器、命令行用法一起验证。M7 按规矩保持不改（Windows 上进程名是 `handy.exe`，安装目录和开始菜单显示 SPEXT），同样列在 release-checklist 里。
 - **Windows 上跑 `cargo test`**：transcribe-cpp 在 Windows 上是动态库，`build.rs` 把 DLL 放在 `src-tauri/transcribe-libs/`，测试程序要把这个目录加进 `PATH` 才能启动（`spext-ci.yml` 里已处理）。Windows 构建还要 Vulkan SDK 和 SPIRV-Headers，做法同上游的 `build.yml`（已删，可在上游历史里查）。

@@ -19,12 +19,13 @@ SPEXT v2 是开源 AI 输入助手。桌面端 Fork 自 [Handy](https://github.c
 
 ```
 src/                  前端（React + TS + Tailwind，i18n 在 src/i18n/locales/）
-  spext/              SPEXT 自己的前端代码：品牌常量、换名、模式、校正设置、词库、历史页的搜索和编辑（history/）、
+  spext/              SPEXT 自己的前端代码：品牌常量、换名、品牌图形（brand/）、关于页的第三方许可证（about/）、模式、校正设置、词库、历史页的搜索和编辑（history/）、
                       「修正上一句」的编辑框（fix/，单独的窗口页面）、联想补全的设置页和诊断面板（autocomplete/）、翻译的目标语言选择、文字翻译设置、历史里的译文（translate/）、同步页（sync/：SyncSettings.tsx 和纯逻辑 syncLogic.ts）、自己的界面文字（locales/）
 src-tauri/            Rust 后端和 Tauri 配置（tauri.conf.json）
   src/managers/       音频、模型、转写、历史等核心逻辑
   src/commands/       给前端调用的 Tauri 命令
-  src/spext/          SPEXT 自己的 Rust 代码：品牌常量、开关、新安装默认值、下载镜像、模式、校正接入、撤销、本机内置 LLM、个人词库、
+  src/spext/          SPEXT 自己的 Rust 代码：品牌常量、开关、自动更新开关（updater.rs：配了公钥才打开）、
+                      API Key 存系统安全存储（secrets.rs：一个钥匙串条目、迁移明文、读不到时报 notice）、新安装默认值、下载镜像、模式、校正接入、撤销、本机内置 LLM、个人词库、
                       历史页查询和改后文本（entries）、从修改中学习（learning）、历史保留和录音清理（retention）、「修正上一句」（fix、ax）、
                       联想补全的续写引擎（autocomplete：设置、按需启动续写模型、prewarm / suggest / cancel、调试命令）、
                       联想接到别的应用里（assist：设置 → 控制器、启停、命令；assist_mac：读输入框、灰字窗口、按键拦截、写入；
@@ -35,8 +36,11 @@ src-tauri/            Rust 后端和 Tauri 配置（tauri.conf.json）
                       模式和提示词的同步 docs.rs、Tauri 命令和应用接入 mod.rs、集成测试 tests.rs）
   resources/spext-llm/  随应用分发的 llama-server（不入库，由 crates/spext-llm/build-llama-server.* 编译生成）
 tests/                Playwright 端到端测试
-scripts/              上游的辅助脚本
-.github/workflows/    spext-ci.yml（macOS + Windows）是我们的；其余是上游的 Linux 检查
+scripts/              上游的辅助脚本；scripts/spext/ 是我们的：brand.sh（从 assets/brand 的 SVG 生成全部图标）、
+                      check-release-resources.sh（发布前检查 llama-server、VAD 模型、图标）、set-version.sh（统一改版本号）、
+                      release-notes.sh、updater-manifest.sh（latest.json）、third-party-licenses.ts（生成第三方许可证清单）
+assets/brand/         SPEXT 图标的 SVG 源文件（应用图标、iOS 图标、托盘四种状态）和生成文件的 sha256 清单
+.github/workflows/    spext-ci.yml（macOS + Windows + iOS）和 spext-release.yml（只能手动触发的发布构建）是我们的；其余是上游的 Linux 检查
 crates/spext-core/    SPEXT 的共享核心库（纯 Rust，不依赖 Tauri）：校正的规则层、提示词组装、输出检查、撤销、
                       个人词库（src/lexicon/：SQLite 存储、拼音、同音候选、直接替换、热词、从历史统计、从用户的修改中学习 learn.rs；
                       data/ 是裁过的 jieba 词典）；联想补全的纯逻辑（src/autocomplete/：取窗口、提示词、清理和截断、
@@ -69,11 +73,14 @@ ios/（其余）          SPEXT 的 iPhone 应用和键盘（M6；XcodeGen 的 p
                       选哪个 RecognitionPlanner 和键盘内存门槛）、校正 SpextCorrector、语音翻译 VoiceTranslator、文字翻译 TextTranslation、
                       SQLite 历史和迁移、历史查询 HistoryQuery、编辑和学习 Learning（含键盘撤销的学习队列）、模式 Modes 和它们的同步文档 ModeDocs、
                       钥匙串 SecretStore、模型目录；Autocomplete/：候选栏联想的设置和隐私判断、/v1/completions 客户端、状态机、控制器）、
-                      Activity/ 和 Widgets/（实时活动、控制中心按钮）、Resources/（中英文文字、占位图标）、Tests/（不要宿主的单元测试）、UITests/；
+                      Activity/ 和 Widgets/（实时活动、控制中心按钮）、Resources/（中英文文字、应用图标（scripts/spext/brand.sh 生成））、Tests/（不要宿主的单元测试）、UITests/；
                       听写底层取自 hex（MIT，LICENSE-hex，来源和提交号见 ios/README.md）；Config/Signing.xcconfig 放开发者 Team，不入库
 server/               同步的参考服务端 spext-sync-server（Rust + hyper + SQLite，只存密文；Dockerfile、README.md 是部署说明）
   workers/            同一个协议的 Cloudflare Workers + D1 版服务端（TypeScript；README.md 是部署说明，scripts/with-local-worker.sh 起本地 Worker 跑一致性测试）
-docs/                 SPEXT 的文档（PLAN.md、phase0/、m1.md ～ m6.md、sync-protocol.md、sync-setup.md（同步的用户文档）、upstream.md）
+docs/                 SPEXT 的文档（PLAN.md、phase0/、m1.md ～ m7.md、sync-protocol.md、sync-setup.md（同步的用户文档）、upstream.md、
+                      user-guide.md（使用说明）、privacy.md（隐私说明，中英）、release-checklist.md（发版步骤和发版前真机验证清单）、
+                      licenses/（生成的依赖清单和许可证全文））
+根目录                README.md / README.en.md、CHANGELOG.md、THIRD_PARTY_NOTICES.md（关于页显示它）、CONTRIBUTING.md、SECURITY.md
 eval/                 SPEXT 的评测脚本（音频和模型不入库）；eval/correction/ 是 LLM 校正的文本测试集（含同音词用例、模拟词库、
                       学习闭环的训练句 learning_cases.jsonl）；
                       eval/hotword_score.py 是热词实验的算分；eval/autocomplete/ 是联想补全的评测（阶段 0 + --backend app）；
@@ -152,7 +159,19 @@ cd ios && tools/run-unit-tests.sh <模拟器 UDID>   # iOS 单元测试（simctl
                                  # 模拟器用 xcrun simctl create 自己建，别动别人的
 ```
 
-自动更新在 M7 之前是关闭的（`src-tauri/src/spext/mod.rs` 的 `updater_disabled()`），不要打开，除非已经接上 SPEXT 自己的更新地址和签名公钥。
+## 发布
+
+```bash
+scripts/spext/set-version.sh 2.0.0-beta.2        # 统一改版本号（tauri.conf.json、Cargo.toml/lock、package.json、iOS）；--check 只检查
+scripts/spext/brand.sh                           # 改了 assets/brand/*.svg 后重新生成全部图标
+scripts/spext/check-release-resources.sh source  # 打包前检查必须的资源（缺 llama-server / VAD 模型 / 图标不对就失败）
+bun scripts/spext/third-party-licenses.ts        # 加了依赖后重新生成第三方许可证清单（--check 只检查）
+gh workflow run spext-release.yml -f version=2.0.0-beta.1   # 发布构建（只打包、上传 artifact；create_draft_release 默认 false）
+```
+
+发版步骤、签名需要的 Secrets、发版前的真机验证清单见 `docs/release-checklist.md`。本机尽量不做完整的发布构建（产物很大），交给 CI。
+
+**自动更新在配公钥前保持关闭**：`spext::updater::disabled()` 在 `tauri.conf.json` 的 `plugins.updater.pubkey` 为空时返回 true。不要往里填 Handy 的公钥或地址；不要自己生成密钥对（由主人生成，步骤见 release-checklist）。
 
 ## 代码约定（来自上游 AGENTS.md）
 

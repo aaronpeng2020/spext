@@ -414,7 +414,10 @@ mod tests {
         assert_eq!(disk["groq"], "gsk-new");
         assert!(v.forget(NS_LLM, "openai").is_err());
         s.0.fail_reads.store(false, Ordering::SeqCst);
-        assert_eq!(stored(&s), BTreeMap::from([("llm:openai".into(), "sk-1".into())]));
+        assert_eq!(
+            stored(&s),
+            BTreeMap::from([("llm:openai".into(), "sk-1".into())])
+        );
 
         // 用户允许了访问、点了重试：明文搬进去，原来的还在
         v.retry();

@@ -51,7 +51,8 @@ mod tests {
             .to_string()
     }
 
-    const SPEXT: &str = "https://github.com/aaronpeng2020/spext/releases/latest/download/latest.json";
+    const SPEXT: &str =
+        "https://github.com/aaronpeng2020/spext/releases/latest/download/latest.json";
 
     #[test]
     fn current_build_keeps_updater_off_until_pubkey_is_set() {

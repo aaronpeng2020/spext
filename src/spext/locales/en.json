@@ -5,6 +5,13 @@
       "description": "SPEXT's desktop app is built on Handy",
       "details": "SPEXT is a fork of Handy by CJ Pais and contributors (MIT License). It is not an official Handy release and is not affiliated with or endorsed by the Handy project.",
       "button": "View Handy"
+    },
+    "thirdParty": {
+      "title": "Third-party licenses",
+      "description": "Licenses of the open-source projects, components and models SPEXT uses",
+      "show": "View",
+      "hide": "Hide",
+      "online": "View on GitHub"
     }
   },
   "modelMirror": {
@@ -135,7 +142,7 @@
       "baseUrl": "Base URL",
       "baseUrlDescription": "/audio/transcriptions is appended.",
       "apiKey": "API key",
-      "apiKeyDescription": "Stored in the settings file on this computer, like LLM provider keys. Leave empty if your service needs none.",
+      "apiKeyDescription": "Stored in the system keychain (Credential Manager on Windows), like LLM provider keys. Leave empty if your service needs none.",
       "model": "Model",
       "language": "Language",
       "languageOptions": {
