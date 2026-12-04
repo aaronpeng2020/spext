@@ -29,7 +29,7 @@ SPEXT 是一个覆盖 macOS、Windows 和 iPhone 的输入助手。按住快捷�
 
 ## 下载和安装
 
-测试版发布后会放在 [Releases](https://github.com/aaronpeng2020/spext/releases) 页面（现在还没有 v2 的安装包；那里的 v1.0.x 是已停止维护的旧版）。
+第一个测试版是 [2.0.0-beta.1](https://github.com/aaronpeng2020/spext/releases/tag/v2.0.0-beta.1)（2026-12-04，未签名）。它标成了预发布，所以 [Releases](https://github.com/aaronpeng2020/spext/releases) 页面上的「Latest」仍是已停止维护的旧版 v1.0.5，不要装错。
 
 | 平台                               | 安装包                               |
 | ---------------------------------- | ------------------------------------ |
