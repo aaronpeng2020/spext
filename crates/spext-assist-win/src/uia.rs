@@ -59,13 +59,16 @@ pub enum Fail {
     Failed,
 }
 
+/// 在 UIA 线程上跑的闭包（拿不到 UIA 时参数是 `None`）。
+type CallJob = Box<dyn FnOnce(Option<&IUIAutomation>) + Send>;
+
 enum Job {
     Read {
         max_before: usize,
         reply: Sender<Result<Raw, Fail>>,
     },
     /// 别的读写（文字翻译的选区，见 `selection`）：在 UIA 线程上跑一个闭包
-    Call(Box<dyn FnOnce(Option<&IUIAutomation>) + Send>),
+    Call(CallJob),
 }
 
 struct Worker {
