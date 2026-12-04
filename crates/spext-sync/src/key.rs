@@ -29,8 +29,10 @@ pub enum KeyError {
     Version(u8),
     /// 校验不对：抄错了
     Checksum,
-    /// 配对链接缺少服务端地址或密钥
+    /// 配对链接缺少服务端地址或密钥、缺版本号、参数重复、百分号编码不对
     Link,
+    /// 服务端地址不安全或不合法（不是 https://，见 [`crate::transport::check_server`]）
+    Server(String),
 }
 
 impl std::fmt::Display for KeyError {
@@ -41,7 +43,13 @@ impl std::fmt::Display for KeyError {
             KeyError::Length => write!(f, "sync key has the wrong length"),
             KeyError::Version(v) => write!(f, "sync key version {v} is not supported"),
             KeyError::Checksum => write!(f, "sync key checksum mismatch (typo?)"),
-            KeyError::Link => write!(f, "pairing link is missing the server or the key"),
+            KeyError::Link => write!(
+                f,
+                "pairing link is malformed or missing the server or the key"
+            ),
+            KeyError::Server(e) => {
+                write!(f, "pairing link has an unacceptable server address: {e}")
+            }
         }
     }
 }
@@ -188,34 +196,68 @@ impl Pairing {
         )
     }
 
-    /// 解析配对链接。只有密钥（没有服务端地址）时用 `default_server`。
+    /// 解析配对链接（协议 §2.2）。只有密钥（没有服务端地址）时用 `default_server`。
+    /// 服务端地址只收 `https://`（回环地址例外）；要收局域网的 `http://` 用 [`Pairing::parse_with`]。
+    ///
+    /// 解析成功不等于可以加入：扫到的链接可能是别人给的（装着别人的密钥和服务器），
+    /// 加入前要用 [`crate::Engine::preview_join`] 给用户看清楚、确认后再 [`crate::Engine::join`]。
     pub fn parse(text: &str, default_server: Option<&str>) -> Result<Self, KeyError> {
+        Self::parse_with(text, default_server, false)
+    }
+
+    /// 同 [`Pairing::parse`]，`allow_insecure_http` 为真时也收非回环地址的 `http://`（用户明确打开的「不安全」开关）。
+    pub fn parse_with(
+        text: &str,
+        default_server: Option<&str>,
+        allow_insecure_http: bool,
+    ) -> Result<Self, KeyError> {
         let text = text.trim();
+        let check = |server: &str| {
+            crate::transport::check_server(server, allow_insecure_http)
+                .map(|_| ())
+                .map_err(KeyError::Server)
+        };
         let Some(query) = text.strip_prefix(LINK_PREFIX) else {
             let key = SyncKey::from_code(text)?;
             let server = default_server.ok_or(KeyError::Link)?.to_string();
+            check(&server)?;
             return Ok(Pairing { server, key });
         };
+        let mut version = None;
         let mut server = None;
         let mut key = None;
         for part in query.split('&') {
             let (k, v) = part.split_once('=').unwrap_or((part, ""));
-            match k {
-                "v" => {
-                    let v: u8 = v.parse().map_err(|_| KeyError::Link)?;
-                    if v != CODE_VERSION {
-                        return Err(KeyError::Version(v));
-                    }
-                }
-                "s" => server = Some(percent_decode(v).ok_or(KeyError::Link)?),
-                "k" => key = Some(SyncKey::from_code(v)?),
-                _ => {}
+            let slot_taken = match k {
+                "v" => version.replace(v).is_some(),
+                "s" => server
+                    .replace(percent_decode(v).ok_or(KeyError::Link)?)
+                    .is_some(),
+                "k" => key.replace(v).is_some(),
+                // 不认识的参数（以后加的）忽略
+                _ => false,
+            };
+            if slot_taken {
+                // 重复的参数：哪一个算数各家实现可能不一样，一律拒绝
+                return Err(KeyError::Link);
             }
         }
-        match (server, key) {
-            (Some(server), Some(key)) if !server.is_empty() => Ok(Pairing { server, key }),
-            _ => Err(KeyError::Link),
+        let v = version.ok_or(KeyError::Link)?;
+        if v.is_empty() || v.len() > 3 || !v.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(KeyError::Link);
         }
+        let v: u8 = v.parse().map_err(|_| KeyError::Link)?;
+        if v != CODE_VERSION {
+            return Err(KeyError::Version(v));
+        }
+        let (Some(server), Some(key)) = (server, key) else {
+            return Err(KeyError::Link);
+        };
+        check(&server)?;
+        Ok(Pairing {
+            server,
+            key: SyncKey::from_code(key)?,
+        })
     }
 }
 
@@ -301,8 +343,12 @@ fn percent_decode(s: &str) -> Option<String> {
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'%' {
-            let h = std::str::from_utf8(bytes.get(i + 1..i + 3)?).ok()?;
-            out.push(u8::from_str_radix(h, 16).ok()?);
+            // 严格的两位十六进制（`from_str_radix` 会收 `+1` 这种写法）
+            let h = bytes.get(i + 1..i + 3)?;
+            if !h.iter().all(u8::is_ascii_hexdigit) {
+                return None;
+            }
+            out.push(u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok()?);
             i += 3;
         } else {
             out.push(bytes[i]);
@@ -407,7 +453,7 @@ mod tests {
     #[test]
     fn pairing_link_round_trips() {
         let p = Pairing {
-            server: "https://sync.example.com:8443/spext?x=1".into(),
+            server: "https://sync.example.com:8443/spext".into(),
             key: SyncKey::generate(),
         };
         let link = p.to_link();
@@ -421,6 +467,58 @@ mod tests {
             Pairing::parse("spext://sync/join?v=2&s=a&k=b", None),
             Err(KeyError::Version(2))
         );
+    }
+
+    #[test]
+    fn pairing_link_rejects_insecure_or_malformed_servers() {
+        let code = test_key().to_code();
+        let link = |s: &str| format!("{LINK_PREFIX}v=1&s={}&k={code}", percent_encode(s));
+        for bad in [
+            "http://evil.example.com",
+            "http://192.168.1.5:8787",
+            "ftp://evil.example.com",
+            "https://user@evil.example.com",
+            "https://sync.example.com?x=1",
+            "",
+        ] {
+            assert!(
+                matches!(Pairing::parse(&link(bad), None), Err(KeyError::Server(_))),
+                "{bad}"
+            );
+        }
+        // 局域网自部署：显式打开「不安全」开关才收
+        assert!(Pairing::parse_with(&link("http://192.168.1.5:8787"), None, true).is_ok());
+        assert!(Pairing::parse(&link("http://127.0.0.1:8787"), None).is_ok());
+        // 只有同步码时，默认服务器也要过同样的检查
+        assert!(matches!(
+            Pairing::parse(&code, Some("http://evil.example.com")),
+            Err(KeyError::Server(_))
+        ));
+    }
+
+    #[test]
+    fn pairing_link_needs_one_version_and_no_duplicates() {
+        let code = test_key().to_code();
+        let s = "https%3A%2F%2Fsync.example.com";
+        let ok = format!("{LINK_PREFIX}v=1&s={s}&k={code}");
+        assert!(Pairing::parse(&ok, None).is_ok());
+        // 不认识的参数忽略
+        assert!(Pairing::parse(&format!("{ok}&future=1"), None).is_ok());
+        for bad in [
+            format!("{LINK_PREFIX}s={s}&k={code}"),
+            format!("{LINK_PREFIX}v=&s={s}&k={code}"),
+            format!("{LINK_PREFIX}v=%31&s={s}&k={code}"),
+            format!("{LINK_PREFIX}v=+1&s={s}&k={code}"),
+            format!("{LINK_PREFIX}v=1&v=1&s={s}&k={code}"),
+            format!("{LINK_PREFIX}v=1&s={s}&s=https%3A%2F%2Fevil.example.com&k={code}"),
+            format!("{LINK_PREFIX}v=1&s={s}&k={code}&k={code}"),
+            format!("{LINK_PREFIX}v=1&s=https%3A%2F%2Fsync.example.com%2&k={code}"),
+            format!("{LINK_PREFIX}v=1&s=https%3A%2F%2Fsync.example.com%+1&k={code}"),
+            format!("{LINK_PREFIX}v=1&s=https%3A%2F%2Fsync.example.com%zz&k={code}"),
+            format!("{LINK_PREFIX}v=1&s={s}"),
+        ] {
+            assert!(Pairing::parse(&bad, None).is_err(), "{bad}");
+        }
     }
 
     #[test]

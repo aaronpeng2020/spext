@@ -6,11 +6,16 @@ use std::path::Path;
 const SCHEMA: &str = "
 PRAGMA journal_mode = WAL;
 PRAGMA synchronous = NORMAL;
+-- 删掉、覆盖的密文用零覆盖，不留在空闲页里（关闭空间、更新记录后旧版本的密文）
+PRAGMA secure_delete = ON;
+-- 检查点之后把 WAL 截到这么大：WAL 里旧的帧（含旧密文）不会一直留在文件里
+PRAGMA journal_size_limit = 4194304;
 CREATE TABLE IF NOT EXISTS spaces (
     id TEXT PRIMARY KEY,
     auth_hash BLOB NOT NULL,
     created_at INTEGER NOT NULL,
     closed INTEGER NOT NULL DEFAULT 0,
+    closed_at INTEGER NOT NULL DEFAULT 0,
     head INTEGER NOT NULL DEFAULT 0,
     bytes INTEGER NOT NULL DEFAULT 0,
     records INTEGER NOT NULL DEFAULT 0,
@@ -119,6 +124,37 @@ impl Store {
         .map(|v| v as u64)
     }
 
+    pub fn count_closed_spaces(conn: &Connection) -> rusqlite::Result<u64> {
+        conn.query_row("SELECT COUNT(*) FROM spaces WHERE closed = 1", [], |r| {
+            r.get::<_, i64>(0)
+        })
+        .map(|v| v as u64)
+    }
+
+    /// 已关闭的空间只留最近关闭的 `keep` 个（更早的连那一行一起删掉）。被删掉的空间，拿着它旧密钥的设备
+    /// 再来时会新建一个空的同步空间（只有它自己，数据照样是密文），而不是收到 410。
+    pub fn purge_closed(conn: &Connection, keep: u64) -> rusqlite::Result<usize> {
+        conn.execute(
+            "DELETE FROM spaces WHERE closed = 1 AND id NOT IN
+               (SELECT id FROM spaces WHERE closed = 1 ORDER BY closed_at DESC, rowid DESC LIMIT ?1)",
+            [keep.min(i64::MAX as u64) as i64],
+        )
+    }
+
+    /// 没撤销的设备数（设备数上限只算这些）和全部设备数（含已撤销）。
+    pub fn device_counts(conn: &Connection, space: &str) -> rusqlite::Result<(u32, u32)> {
+        conn.query_row(
+            "SELECT COALESCE(SUM(revoked = 0), 0), COUNT(*) FROM devices WHERE space = ?1",
+            [space],
+            |r| Ok((r.get::<_, i64>(0)? as u32, r.get::<_, i64>(1)? as u32)),
+        )
+    }
+
+    /// 把 WAL 写回主库并截短（关闭空间之后调：被删掉的密文不在 WAL 里留着）。
+    pub fn checkpoint(conn: &Connection) -> rusqlite::Result<()> {
+        conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+    }
+
     pub fn create_space(
         conn: &Connection,
         id: &str,
@@ -201,12 +237,12 @@ impl Store {
     }
 
     /// 清空并关闭：删掉设备和记录，留着空间那一行（`closed = 1`）和凭证的哈希，以后用这把钥匙的请求都回 `space_closed`。
-    pub fn close_space(conn: &Connection, space: &str) -> rusqlite::Result<()> {
+    pub fn close_space(conn: &Connection, space: &str, now: i64) -> rusqlite::Result<()> {
         conn.execute("DELETE FROM records WHERE space = ?1", [space])?;
         conn.execute("DELETE FROM devices WHERE space = ?1", [space])?;
         conn.execute(
-            "UPDATE spaces SET closed = 1, bytes = 0, records = 0, tombstones = 0 WHERE id = ?1",
-            [space],
+            "UPDATE spaces SET closed = 1, closed_at = ?2, bytes = 0, records = 0, tombstones = 0 WHERE id = ?1",
+            rusqlite::params![space, now],
         )?;
         Ok(())
     }

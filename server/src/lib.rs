@@ -3,5 +3,6 @@
 
 pub mod http;
 pub mod limiter;
+pub mod policy;
 pub mod service;
 pub mod store;

@@ -125,7 +125,7 @@ fn run(seed: u64, steps: usize) {
             engine.options.push_batch = 5 + i * 4;
             engine
                 .set_account(Account {
-                    server: "http://inproc".into(),
+                    server: "http://127.0.0.1".into(),
                     key: key.clone(),
                     invite: None,
                     device_name: format!("dev{i}"),

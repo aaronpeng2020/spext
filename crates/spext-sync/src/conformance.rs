@@ -228,8 +228,14 @@ pub fn run(base: &str, raw: Arc<dyn RawClient>, invite: Option<&str>) -> Vec<Che
     out.push(check("push_and_pull_round_trip", || {
         let s = c.space()?;
         let other = c.second_device(&s)?;
-        // 超过 2^53 的版本号必须原样保留（JSON 里是字符串）
-        let big = (1u64 << 60) + 12345;
+        // 超过 2^53 的版本号必须原样保留（JSON 里是字符串）。现在的 HLC 本来就超过 2^53，
+        // 用服务器时间算，免得撞上「不能超前服务器时间一天」的上界
+        let now = s.api.devices().map_err(|e| e.to_string())?.server_time;
+        let big = crate::hlc::from_ms(now) + 12345;
+        ensure(
+            big > 1 << 53,
+            "server_time is not a plausible millisecond timestamp",
+        )?;
         let r1 = random_hex();
         let r2 = random_hex();
         let resp = s
@@ -263,6 +269,75 @@ pub fn run(base: &str, raw: Arc<dyn RawClient>, invite: Option<&str>) -> Vec<Che
             after.records.len() == 1 && after.records[0].rid == r2,
             "after",
         )
+    }));
+
+    out.push(check("far_future_versions_are_refused", || {
+        let s = c.space()?;
+        let now = s.api.devices().map_err(|e| e.to_string())?.server_time;
+        let ahead = |ms: i64| crate::hlc::from_ms(now + ms);
+        // 一天以上：整批拒收（400 clock_ahead），什么都不存
+        expect_code(
+            s.api.push(vec![
+                rec(&random_hex(), ahead(3_600_000), false, b"ok"),
+                rec(
+                    &random_hex(),
+                    ahead(2 * crate::hlc::MAX_FUTURE_MS),
+                    false,
+                    b"far",
+                ),
+            ]),
+            400,
+            code::CLOCK_AHEAD,
+        )?;
+        // 2^63−1 也是一样（以前只检查不超过 2^63−1）
+        expect_code(
+            s.api
+                .push(vec![rec(&random_hex(), i64::MAX as u64, false, b"max")]),
+            400,
+            code::CLOCK_AHEAD,
+        )?;
+        let st = s.api.status().map_err(|e| e.to_string())?;
+        ensure(st.head == 0, "nothing stored")?;
+        // 快一个小时的可以（设备之间时钟有偏差是正常的）
+        let r = s
+            .api
+            .push(vec![rec(&random_hex(), ahead(3_600_000), false, b"ok")])
+            .map_err(|e| e.to_string())?;
+        ensure(
+            r.results[0].status == status::STORED,
+            format!("{:?}", r.results),
+        )
+    }));
+
+    out.push(check("malformed_path_ids_are_404", || {
+        let s = c.space()?;
+        let dev = s.api.device().to_string();
+        for (method, rest, body) in [
+            (
+                "PUT",
+                "/devices/NOT-AN-ID".to_string(),
+                Some(br#"{"info":"eA=="}"#.to_vec()),
+            ),
+            (
+                "PUT",
+                format!("/devices/{}", random_hex().to_uppercase()),
+                Some(br#"{"info":"eA=="}"#.to_vec()),
+            ),
+            ("DELETE", "/devices/xyz".to_string(), None),
+        ] {
+            let r: Result<serde_json::Value, _> = s.api.call(c.raw(&s, method, &rest, body, &dev));
+            expect_code(r, 404, code::NOT_FOUND).map_err(|e| format!("{method} {rest}: {e}"))?;
+        }
+        let r: Result<serde_json::Value, _> = s.api.call(RawRequest {
+            method: "GET",
+            path: format!("{API_PREFIX}/spaces/{}/pull", s.space.to_uppercase()),
+            headers: vec![
+                ("Authorization".into(), format!("Bearer {}", s.auth)),
+                (HEADER_DEVICE.into(), dev.clone()),
+            ],
+            body: None,
+        });
+        expect_code(r, 404, code::NOT_FOUND).map_err(|e| format!("space id: {e}"))
     }));
 
     out.push(check("duplicate_and_stale_pushes", || {

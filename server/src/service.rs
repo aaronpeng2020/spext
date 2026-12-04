@@ -63,8 +63,13 @@ pub struct Config {
     pub max_spaces: u64,
     /// 设了就要求新建同步空间时带这个邀请码
     pub invite: Option<String>,
-    /// 每个 IP 十分钟内最多认证失败几次（超过就整个 IP 限流到窗口结束）
+    /// 每个 IP 十分钟内最多认证失败几次。超过以后到窗口结束前，这个 IP **又失败的**请求回 429；
+    /// 凭证对的请求照常放行（同一个出口 IP 后面的其他人不受影响）
     pub auth_failures_per_ip: u32,
+    /// 每个 IP 每小时最多新建几个同步空间
+    pub spaces_per_ip_per_hour: u32,
+    /// 最多留多少个已关闭的空间（那一行：id 和凭证哈希，让拿旧密钥的设备收到 410）。满了删最早关闭的
+    pub max_closed_spaces: u64,
     /// 设备信息密文的上限（字节）
     pub max_device_info: usize,
 }
@@ -85,6 +90,8 @@ impl Default for Config {
             max_spaces: 1000,
             invite: None,
             auth_failures_per_ip: 30,
+            spaces_per_ip_per_hour: 10,
+            max_closed_spaces: 10_000,
             max_device_info: 4096,
         }
     }
@@ -156,11 +163,6 @@ impl Service {
 
     pub fn handle(&self, req: &Request) -> Response {
         let now = self.now();
-        if let Some(wait) = self.limiter.ip_blocked(req.ip, now) {
-            let mut r = Response::error(429, code::RATE_LIMITED, "too many failed attempts");
-            r.retry_after = Some(wait);
-            return r;
-        }
         let segs: Vec<&str> = req.path.trim_matches('/').split('/').collect();
         let m = req.method.as_str();
         match segs.as_slice() {
@@ -193,9 +195,26 @@ impl Service {
     }
 
     fn unauthorized(&self, req: &Request, now: i64) -> Response {
-        self.limiter
-            .auth_failed(req.ip, now, self.config.auth_failures_per_ip);
-        Response::error(401, code::UNAUTHORIZED, "bad credentials")
+        self.failed(
+            req,
+            now,
+            Response::error(401, code::UNAUTHORIZED, "bad credentials"),
+        )
+    }
+
+    /// 认证失败（凭证、邀请码）：记一次；这个 IP 失败太多了就回 429 代替。
+    /// 只罚失败的请求：同一个出口 IP 后面有人乱试，别人凭证对的请求照常通过。
+    fn failed(&self, req: &Request, now: i64, resp: Response) -> Response {
+        if let Some(wait) = self
+            .limiter
+            .auth_blocked(req.ip, now, self.config.auth_failures_per_ip)
+        {
+            let mut r = Response::error(429, code::RATE_LIMITED, "too many failed attempts");
+            r.retry_after = Some(wait);
+            return r;
+        }
+        self.limiter.auth_failed(req.ip, now);
+        resp
     }
 
     fn space_request(&self, req: &Request, space: &str, rest: &[&str], now: i64) -> Res<Response> {
@@ -311,14 +330,19 @@ impl Service {
             }
             Route::Close => {
                 let tx = conn.transaction().map_err(db_err)?;
-                Store::close_space(&tx, space).map_err(db_err)?;
+                Store::close_space(&tx, space, now).map_err(db_err)?;
                 tx.commit().map_err(db_err)?;
+                // 被删掉的密文不在 WAL 里留着（secure_delete 已经把主库里的空闲页清零）
+                if let Err(e) = Store::checkpoint(conn) {
+                    eprintln!("checkpoint after closing a space failed: {e}");
+                }
                 Ok(Response::json(200, &serde_json::json!({ "closed": true })))
             }
             Route::Devices => self.devices_response(conn, space, now),
             Route::Revoke(target) => {
                 if !protocol::is_id(target) {
-                    return Err(bad("malformed device id"));
+                    // 路径里的 id 格式不对：404（协议 §5）
+                    return Err(Response::error(404, code::NOT_FOUND, "no such device"));
                 }
                 if !Store::revoke_device(conn, space, target).map_err(db_err)? {
                     return Err(Response::error(404, code::NOT_FOUND, "no such device"));
@@ -371,7 +395,8 @@ impl Service {
         now: i64,
     ) -> Res<Response> {
         if !protocol::is_id(device) {
-            return Err(bad("malformed device id"));
+            // 路径里的 id 格式不对：404（协议 §5）
+            return Err(Response::error(404, code::NOT_FOUND, "no such device"));
         }
         let body: RegisterRequest =
             serde_json::from_slice(&req.body).map_err(|_| bad("malformed body"))?;
@@ -395,12 +420,14 @@ impl Service {
                     )
                 });
                 if !ok {
-                    self.limiter
-                        .auth_failed(req.ip, now, self.config.auth_failures_per_ip);
-                    return Err(Response::error(
-                        403,
-                        code::INVITE_REQUIRED,
-                        "an invite code is required to create a sync space",
+                    return Err(self.failed(
+                        req,
+                        now,
+                        Response::error(
+                            403,
+                            code::INVITE_REQUIRED,
+                            "an invite code is required to create a sync space",
+                        ),
                     ));
                 }
             }
@@ -410,6 +437,23 @@ impl Service {
                     code::TOO_MANY_SPACES,
                     "this server is full",
                 ));
+            }
+            if let Some(wait) =
+                self.limiter
+                    .space_created(req.ip, now, self.config.spaces_per_ip_per_hour)
+            {
+                let mut r = Response::error(429, code::RATE_LIMITED, "too many new sync spaces");
+                r.retry_after = Some(wait);
+                return Err(r);
+            }
+            // 建了又关、关了又建：关闭的空间那一行也有上限，满了删掉最早关闭的
+            if Store::count_closed_spaces(&tx).map_err(db_err)? >= self.config.max_closed_spaces {
+                let n = Store::purge_closed(&tx, self.config.max_closed_spaces.saturating_sub(1))
+                    .map_err(db_err)?;
+                eprintln!(
+                    "purged {n} closed sync spaces (limit {})",
+                    self.config.max_closed_spaces
+                );
             }
             Store::create_space(&tx, space, token_hash, now).map_err(db_err)?;
         }
@@ -423,8 +467,10 @@ impl Service {
             }
             Some(_) => {}
             None => {
-                let n = Store::devices(&tx, space).map_err(db_err)?.len() as u32;
-                if n >= self.config.limits.max_devices {
+                // 上限只算没撤销的设备；撤销的那一行留着（不然它能重新注册），另外总数（含撤销）不超过上限的 4 倍
+                let (active, total) = Store::device_counts(&tx, space).map_err(db_err)?;
+                let max = self.config.limits.max_devices;
+                if active >= max || total >= max.saturating_mul(4) {
                     return Err(Response::error(
                         403,
                         code::TOO_MANY_DEVICES,
@@ -464,6 +510,14 @@ impl Service {
             }
             if r.ver == 0 || r.ver > i64::MAX as u64 {
                 return Err(bad("ver out of range"));
+            }
+            // 版本号的毫秒部分不能超前服务器时间一天以上（协议 §4）：时钟拨到很远未来的设备不能把整个空间的版本号拖过去
+            if spext_sync::hlc::too_far_ahead(r.ver, now) {
+                return Err(Response::error(
+                    400,
+                    code::CLOCK_AHEAD,
+                    "ver is too far ahead of the server time; check the device clock",
+                ));
             }
             let blob = b64.decode(&r.blob).map_err(|_| bad("blob is not base64"))?;
             if blob.is_empty() {

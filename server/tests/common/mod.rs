@@ -284,3 +284,182 @@ pub fn add_entry(h: &rusqlite::Connection, file: &str, ts: i64, text: &str) {
     )
     .unwrap();
 }
+
+/// 会改响应（或者让请求失败）的网络：包在进程内的服务端外面，模拟恶意的、出故障的服务端。
+pub struct Tamper {
+    pub inner: Arc<InProc>,
+    pub f: Mutex<Box<dyn FnMut(&RawRequest, &mut RawResponse) + Send>>,
+    /// 在请求到服务端之前：返回 `Some` 就不转发，直接用这个响应（模拟请求根本没成功）
+    pub before: Mutex<Box<dyn FnMut(&RawRequest) -> Option<RawResponse> + Send>>,
+}
+
+impl Tamper {
+    pub fn new(
+        inner: Arc<InProc>,
+        f: impl FnMut(&RawRequest, &mut RawResponse) + Send + 'static,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            inner,
+            f: Mutex::new(Box::new(f)),
+            before: Mutex::new(Box::new(|_| None)),
+        })
+    }
+
+    /// 只在请求到服务端之前拦截（`before` 返回 `Some` 的请求不转发）。
+    pub fn blocking(
+        inner: Arc<InProc>,
+        before: impl FnMut(&RawRequest) -> Option<RawResponse> + Send + 'static,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            inner,
+            f: Mutex::new(Box::new(|_, _| {})),
+            before: Mutex::new(Box::new(before)),
+        })
+    }
+}
+
+/// 服务端出错的响应（503）。
+pub fn server_error() -> RawResponse {
+    RawResponse {
+        status: 503,
+        retry_after: None,
+        body: br#"{"error":"server_error","message":""}"#.to_vec(),
+    }
+}
+
+impl RawClient for Tamper {
+    fn send(&self, base: &str, req: &RawRequest) -> Result<RawResponse, String> {
+        if let Some(r) = (self.before.lock().unwrap())(req) {
+            return Ok(r);
+        }
+        let mut r = self.inner.send(base, req)?;
+        (self.f.lock().unwrap())(req, &mut r);
+        Ok(r)
+    }
+}
+
+/// 改 JSON 响应体。
+pub fn patch_json(r: &mut RawResponse, f: impl FnOnce(&mut serde_json::Value)) {
+    let mut v: serde_json::Value = serde_json::from_slice(&r.body).unwrap();
+    f(&mut v);
+    r.body = serde_json::to_vec(&v).unwrap();
+}
+
+/// 拿着同步密钥、直接往服务端推自己构造的记录的设备（「持有同步码的人」）。
+pub struct Attacker {
+    pub api: spext_sync::transport::Api,
+    pub key: spext_sync::SyncKey,
+    pub dev: [u8; 16],
+}
+
+impl Attacker {
+    pub fn new(net: Arc<dyn RawClient>, key: &spext_sync::SyncKey) -> Self {
+        let d = key.derive();
+        let mut dev = [0u8; 16];
+        dev.copy_from_slice(&spext_sync::SyncKey::generate().as_bytes()[..16]);
+        let api = spext_sync::transport::Api::new(
+            "http://127.0.0.1",
+            net,
+            &d.space_hex(),
+            &d.auth_token(),
+            &spext_sync::key::hex(&dev),
+        );
+        api.register(b"attacker").unwrap();
+        Attacker {
+            api,
+            key: key.clone(),
+            dev,
+        }
+    }
+
+    /// 用同步密钥加密一条记录（`body` 为 `None` 是删除标记）。
+    pub fn rec(
+        &self,
+        coll: &str,
+        k: &str,
+        body: Option<serde_json::Value>,
+        ver: u64,
+    ) -> spext_sync::protocol::PushRecord {
+        use spext_sync::crypto::{self, Meta, Plain};
+        let keys = self.key.derive();
+        let rid = crypto::rid(&keys, coll, k);
+        let deleted = body.is_none();
+        let blob = crypto::seal(
+            &keys,
+            &Meta {
+                rid: &rid,
+                ver,
+                device: &self.dev,
+                deleted,
+            },
+            &Plain {
+                c: coll.into(),
+                k: k.into(),
+                d: body,
+            },
+        );
+        spext_sync::protocol::PushRecord {
+            rid: spext_sync::key::hex(&rid),
+            ver,
+            deleted,
+            blob: spext_sync::transport::b64(&blob),
+        }
+    }
+
+    pub fn push(&self, recs: Vec<spext_sync::protocol::PushRecord>) {
+        self.api.push(recs).unwrap();
+    }
+}
+
+/// 现在的版本号（系统时间）。
+pub fn now_ver() -> u64 {
+    spext_sync::hlc::from_ms(now_ms())
+}
+
+pub fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64
+}
+
+/// 一条历史条目的内容（`entry` 集合）。
+pub fn entry_body(file_name: &str, text: &str) -> serde_json::Value {
+    serde_json::json!({
+        "file_name": file_name, "timestamp": 1_760_000_000, "saved": false, "title": "t",
+        "transcription_text": text, "post_processed_text": null, "post_process_prompt": null,
+        "post_process_requested": false, "source_name": null, "language": null, "language_source": null,
+        "mode": null, "correction": null, "asr": null, "translation": null
+    })
+}
+
+/// 进程内的参考服务端（内存库、系统时间）。
+pub fn in_proc() -> Arc<InProc> {
+    Arc::new(InProc::new(Arc::new(Service::new(
+        spext_sync_server::store::Store::open_in_memory().unwrap(),
+        spext_sync_server::service::Config::default(),
+        spext_sync_server::service::system_clock(),
+    ))))
+}
+
+/// 一台设备：自己的库 + 引擎，账户指向 `net`。
+pub fn device_on(
+    net: Arc<dyn RawClient>,
+    key: &spext_sync::SyncKey,
+    clock: Arc<dyn spext_sync::hlc::Clock>,
+) -> (DeviceFiles, spext_sync::Engine) {
+    let files = DeviceFiles::new();
+    let mut e = spext_sync::Engine::open(&files.paths(), net, clock, None).unwrap();
+    e.set_account(account(key, "dev")).unwrap();
+    (files, e)
+}
+
+pub fn account(key: &spext_sync::SyncKey, name: &str) -> spext_sync::Account {
+    spext_sync::Account {
+        server: "http://127.0.0.1".into(),
+        key: key.clone(),
+        invite: None,
+        device_name: name.into(),
+        platform: "test".into(),
+    }
+}
