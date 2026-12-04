@@ -37,6 +37,11 @@ pub fn get() -> &'static Dict {
     DICT.get_or_init(load)
 }
 
+/// 词典载入了没有（iOS 键盘里看内存用，见 docs/m6.md）。
+pub fn is_loaded() -> bool {
+    DICT.get().is_some()
+}
+
 fn load() -> Dict {
     let mut entries = HashMap::with_capacity(140_000);
     let mut total = 0u64;

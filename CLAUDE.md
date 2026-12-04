@@ -46,15 +46,22 @@ crates/spext-core/    SPEXT 的共享核心库（纯 Rust，不依赖 Tauri）�
 crates/spext-assist-win/  联想补全的 Windows 实现（M3 工作包 3，实验性；不依赖 Tauri，非 Windows 编译成空的）：UIA 读输入框
                       （专用 MTA 线程、带超时）、分层窗口灰字、低级键盘 / 鼠标钩子（被系统摘掉时自己重装）、SendInput 写入；文字翻译的选区读写（selection.rs）；
                       tests/desktop.rs、tests/translate_desktop.rs 是在真实桌面上跑的测试，examples/ 里是 runner 实验和兼容表探测
-crates/spext-sync/    多端同步（不依赖 Tauri，iOS 以后通过 UniFFI 用）：同步密钥和配对链接（key.rs）、逐条加密（crypto.rs）、HLC、
-                      线上格式（protocol.rs）、HTTP（transport.rs，ureq）、本地库接入（local/：触发器记改动、同步元数据表、合并；
+crates/spext-sync/    多端同步（不依赖 Tauri，iOS 经 crates/spext-ffi 用）：同步密钥和配对链接（key.rs）、逐条加密（crypto.rs）、HLC、
+                      线上格式（protocol.rs）、HTTP（transport.rs，ureq 是默认特性，iOS 关掉、改由 Swift 的 URLSession 发）、本地库接入（local/：触发器记改动、同步元数据表、合并；
                       history.rs、lexicon.rs 两个适配器）、模式和提示词这类整份 JSON（docs.rs）、同步引擎（engine.rs）、
                       应用要调的钩子（hooks.rs）、协议一致性检查（conformance.rs）；协议全文在 docs/sync-protocol.md
 crates/spext-llm/     本机内置 LLM（不依赖 Tauri）：模型目录（校正模型、续写模型）、按硬件推荐、启动和守护 llama-server、
                       按需启动的进程（managed.rs）、流式可取消的 /completion 客户端（completion.rs）；编译 llama-server 的脚本
+crates/spext-ffi/     给 iOS 的 UniFFI 绑定（M6 工作包 1，不依赖 Tauri）：correction、translate、autocomplete、lexicon、
+                      history（iOS 自己的 history.db，表结构和桌面端相同）、sync（HTTP 回调给 Swift）；uniffi-bindgen 可执行文件；
+                      tests/ 里是多进程同时写、和桌面端的库经参考服务端互相同步的测试
+ios/SpextCore/        Swift 包：SpextCore（生成的绑定 + URLSessionTransport 等便利层）、SpextASR（transcribe.cpp 的 Swift 接口）；
+                      Frameworks/ 和 Sources/SpextCore/Generated/ 是构建产物，不入库
+ios/scripts/          build-core.sh、build-asr.sh（两个 XCFramework）、test-core.sh（模拟器测试）、link-check.sh（真机切片链接检查）、
+                      patches/（transcribe.cpp 的补丁）；ios/ 下其余目录是别的工作包的
 server/               同步的参考服务端 spext-sync-server（Rust + hyper + SQLite，只存密文；Dockerfile、README.md 是部署说明）
   workers/            同一个协议的 Cloudflare Workers + D1 版服务端（TypeScript；README.md 是部署说明，scripts/with-local-worker.sh 起本地 Worker 跑一致性测试）
-docs/                 SPEXT 的文档（PLAN.md、phase0/、m1.md ～ m5.md、sync-protocol.md、sync-setup.md（同步的用户文档）、upstream.md）
+docs/                 SPEXT 的文档（PLAN.md、phase0/、m1.md ～ m6.md、sync-protocol.md、sync-setup.md（同步的用户文档）、upstream.md）
 eval/                 SPEXT 的评测脚本（音频和模型不入库）；eval/correction/ 是 LLM 校正的文本测试集（含同音词用例、模拟词库、
                       学习闭环的训练句 learning_cases.jsonl）；
                       eval/hotword_score.py 是热词实验的算分；eval/autocomplete/ 是联想补全的评测（阶段 0 + --backend app）；
@@ -116,6 +123,12 @@ cd server && cargo test --release --test scale -- --ignored --nocapture   # 5 �
 cd crates/spext-sync && SPEXT_SYNC_TEST_SERVER=http://127.0.0.1:8787 cargo test --test conformance   # 对任何服务端跑协议一致性检查
 cd server && cargo run --release -- --listen 127.0.0.1:8787 --db /tmp/s.db   # 本机起参考服务端（部署见 server/README.md）
 cd src-tauri && cargo test --lib spext::sync   # 应用的同步：起真的参考服务端（会先 cargo build server/，或设 SPEXT_SYNC_SERVER_BIN）
+cd crates/spext-ffi && cargo test   # iOS 绑定：各接口、多进程同时写、和桌面端的库互相同步（会编 server/）
+bash ios/scripts/build-core.sh   # Rust 核心库 → ios/SpextCore/Frameworks/SpextCoreFFI.xcframework + Swift 绑定（约 1 分钟）
+bash ios/scripts/build-asr.sh    # transcribe.cpp 275cd50 → CTranscribe.xcframework（源码缓存在 ~/.cache/spext-ios/）
+bash ios/scripts/test-core.sh    # 模拟器里跑 Swift 测试（自己建 SPEXT-Core 模拟器、起参考服务端；参数可选 SpextCoreTests:SyncTests）
+                                 # 识别的模型测试：加 SPEXT_ASR_MODELS=<放 GGUF 的目录> SPEXT_ASR_MANIFEST=<ASCEND manifest.jsonl>
+bash ios/scripts/link-check.sh   # 真机切片链接进最小的应用 + 键盘扩展（XcodeGen，不签名），报体积
 cd src-tauri && cargo clippy     # Rust lint
 ```
 

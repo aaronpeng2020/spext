@@ -1,0 +1,5 @@
+# Swift 绑定的设置（ios/scripts/build-core.sh 生成时读）
+[bindings.swift]
+# C 头文件和模块的名字 = xcframework 里 framework 的名字（Swift 里 `import SpextCoreFFI`）
+ffi_module_name = "SpextCoreFFI"
+ffi_module_filename = "SpextCoreFFI"
