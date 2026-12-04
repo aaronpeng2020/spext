@@ -62,6 +62,7 @@ fi
 tmp="$(mktemp -d)"
 server_pid=""
 cleanup() {
+    local rc=$?
     if [ -n "$server_pid" ]; then
         kill "$server_pid" 2>/dev/null || true
         wait "$server_pid" 2>/dev/null || true
@@ -71,6 +72,7 @@ cleanup() {
         xcrun simctl delete "$udid" >/dev/null 2>&1 || true
     fi
     rm -rf "$tmp"
+    exit "$rc"
 }
 trap cleanup EXIT
 "$server_bin" --listen 127.0.0.1:0 --db "$tmp/server.db" > "$tmp/server.out" 2>"$tmp/server.err" &
@@ -83,7 +85,7 @@ for _ in $(seq 1 100); do
     sleep 0.1
 done
 [ -n "$url" ] || { echo "服务端没起来" >&2; exit 1; }
-echo "同步服务端：$url（pid $server_pid）" >&2
+echo "同步服务端：${url}（pid ${server_pid}）" >&2
 
 # ---- 测试 ----
 # 不用 `xcodebuild test`：在没开开发者模式（DevToolsSecurity）的机器上，xcodebuild 起的 xctest 带着
@@ -132,7 +134,7 @@ for t in "${targets[@]}"; do
     set -e
     grep -E "^Test Case .*(passed|failed|skipped)|error:|SPEXT-[A-Z]+ |^Test Suite 'All tests'|Executed [0-9]+ test" "$tmp/$bundle.log" || true
     if [ "$r" != 0 ] || grep -qE "^Test Case .* failed|with [1-9][0-9]* failures?" "$tmp/$bundle.log"; then
-        echo "$bundle 失败（退出码 $r），日志末尾：" >&2
+        echo "$bundle 失败（退出码 ${r}），日志末尾：" >&2
         tail -30 "$tmp/$bundle.log" >&2
         rc=1
     fi

@@ -63,13 +63,14 @@ stamp_value="$({
   cat "$0"
 } | shasum -a 256 | cut -d' ' -f1)"
 if [[ "${FORCE:-0}" != 1 && -d "$OUT" && -f "$STAMP" && "$(cat "$STAMP")" == "$stamp_value" ]]; then
-  echo "CTranscribe.xcframework 已是最新（$OUT），跳过。FORCE=1 重编。"
+  echo "CTranscribe.xcframework 已是最新（${OUT}），跳过。FORCE=1 重编。"
   exit 0
 fi
 
 # 3. 打补丁（退出时还原源码，失败也还原）
 restore() { git -C "$SRC" checkout -q -- . ; git -C "$SRC" clean -qfd src include >/dev/null 2>&1 || true; }
-trap restore EXIT
+# 退出时还原，并保留原来的退出码（bash 3.2 里 EXIT trap 的最后一条命令会盖掉它）
+trap 'rc=$?; restore; exit $rc' EXIT
 restore
 for p in "$HERE"/patches/*.patch; do
   [[ -e "$p" ]] || continue
@@ -93,7 +94,7 @@ build_arch() {
     extra+=(-DTRANSCRIBE_METAL=OFF -DGGML_METAL=OFF)
   fi
   [[ -n "$cpu_arch" ]] && extra+=(-DGGML_CPU_ARM_ARCH="$cpu_arch")
-  log "配置 $tag/$arch（metal=$metal，cpu_arch=${cpu_arch:-默认}）"
+  log "配置 $tag/${arch}（metal=${metal}，cpu_arch=${cpu_arch:-默认}）"
   cmake -B "$bdir" -S "$SRC" -G "$GENERATOR" \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_SYSTEM_NAME=iOS \
