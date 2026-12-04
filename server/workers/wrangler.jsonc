@@ -1,0 +1,35 @@
+// SPEXT 同步服务端（Workers + D1）。部署步骤见 README.md。
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "spext-sync",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "spext-sync",
+      // 部署前换成 `wrangler d1 create spext-sync` 打出来的 database_id（本机测试不用换）
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations",
+    },
+  ],
+  // 每小时清一次过期的限流计数
+  "triggers": { "crons": ["17 * * * *"] },
+  // 不收集请求日志以外的东西；Worker 自己只在出错时打一行（不含请求内容）
+  "vars": {
+    // 邀请码用 secret 设：wrangler secret put INVITE。没设邀请码时默认谁都不能新建同步空间；
+    // 真要开放注册（不推荐）把这里改成 "true"
+    "OPEN_REGISTRATION": "false",
+    "MAX_SPACES": "20",
+    "SPACES_PER_IP_PER_HOUR": "10",
+    "AUTH_FAILURES_PER_IP": "30",
+    "RATE_PER_MINUTE": "600",
+    "MAX_BODY_BYTES": "1048576",
+    "MAX_RECORD_BYTES": "262144",
+    "MAX_PUSH_RECORDS": "100",
+    "MAX_PULL_RECORDS": "200",
+    "MAX_DEVICES": "32",
+    "QUOTA_BYTES": "134217728",
+    "QUOTA_RECORDS": "500000",
+  },
+}

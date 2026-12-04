@@ -4,6 +4,9 @@
 //! CI 里跑小规模（2000 条历史、300 个词）确认流程通；实测用：
 //! `cargo test --release --test scale -- --ignored --nocapture`（5 万条历史、3000 个词，
 //! 可用 `SPEXT_SYNC_SCALE_ENTRIES`、`SPEXT_SYNC_SCALE_TERMS` 改）。
+//!
+//! 设了 `SPEXT_SYNC_SCALE_SERVER`（和要邀请码时的 `SPEXT_SYNC_SCALE_INVITE`）就不起自己的服务端进程，
+//! 对那个地址跑（例如本机 `wrangler dev` 起的 Workers 版，见 server/workers/README.md），这时不量服务端库的大小。
 
 mod common;
 
@@ -45,7 +48,7 @@ fn account(server: &str, key: &SyncKey, name: &str) -> Account {
     Account {
         server: server.into(),
         key: key.clone(),
-        invite: None,
+        invite: std::env::var("SPEXT_SYNC_SCALE_INVITE").ok(),
         device_name: name.into(),
         platform: "test".into(),
     }
@@ -113,21 +116,29 @@ fn dir_size(p: &std::path::Path) -> u64 {
 
 fn run(entries: usize, terms: usize, print: bool) {
     let sdir = tempfile::tempdir().unwrap();
-    let mut server = ServerProcess::start(&sdir.path().join("server.db"), &["--quota-mb", "2048"]);
+    let external = std::env::var("SPEXT_SYNC_SCALE_SERVER").ok();
+    let mut server = external
+        .is_none()
+        .then(|| ServerProcess::start(&sdir.path().join("server.db"), &["--quota-mb", "2048"]));
+    let url = match (&external, &server) {
+        (Some(u), _) => u.clone(),
+        (None, Some(s)) => s.url.clone(),
+        (None, None) => unreachable!(),
+    };
     let key = SyncKey::generate();
 
     let a_files = DeviceFiles::new();
     fill(&a_files, entries, terms);
     let local_size = dir_size(a_files.dir.path());
     let mut a = engine(&a_files);
-    a.set_account(account(&server.url, &key, "A")).unwrap();
+    a.set_account(account(&url, &key, "A")).unwrap();
     let t = Instant::now();
     let ra = a.sync().unwrap();
     let first_push = t.elapsed();
 
     let b_files = DeviceFiles::new();
     let mut b = engine(&b_files);
-    b.set_account(account(&server.url, &key, "B")).unwrap();
+    b.set_account(account(&url, &key, "B")).unwrap();
     let t = Instant::now();
     let rb = b.sync().unwrap();
     let first_pull = t.elapsed();
@@ -168,7 +179,9 @@ fn run(entries: usize, terms: usize, print: bool) {
     let idle_time = t.elapsed();
     assert_eq!(idle.pushed + idle.applied, 0);
 
-    server.stop();
+    if let Some(s) = server.as_mut() {
+        s.stop();
+    }
     let server_size = dir_size(sdir.path());
     if print {
         let mb = |b: u64| b as f64 / 1_048_576.0;
@@ -191,7 +204,10 @@ fn run(entries: usize, terms: usize, print: bool) {
             mb(rb.bytes_up),
             rb.requests
         );
-        println!("服务端库: {:.1} MB", mb(server_size));
+        match &external {
+            Some(u) => println!("服务端: {u}（外部，不量库的大小）"),
+            None => println!("服务端库: {:.1} MB", mb(server_size)),
+        }
         let ms = |d: Duration| d.as_secs_f64() * 1000.0;
         println!(
             "增量一条（第一次）: 推 {:.1} ms，拉 {:.1} ms",

@@ -1,0 +1,5 @@
+node_modules/
+.wrangler/
+.dev.vars
+# 仓库根目录的 .gitignore（上游）忽略了 package-lock.json；这里要锁住依赖版本（CI 用 npm ci）
+!package-lock.json

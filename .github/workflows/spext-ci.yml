@@ -1,6 +1,6 @@
 # SPEXT 自己的检查：macOS 和 Windows 上的前端类型检查、lint、cargo check 和 Rust 测试
 # （桌面端 src-tauri、共享核心库 crates/spext-core、本机 LLM 进程管理 crates/spext-llm、
-# 多端同步 crates/spext-sync 和参考服务端 server/），
+# 多端同步 crates/spext-sync 和参考服务端 server/、Workers 版服务端 server/workers/），
 # 以及本机内置 LLM 的冒烟测试：从源码编译随应用分发的 llama-server，用很小的模型在 CPU 上跑通。
 # 不需要任何密钥，不签名、不打包、不发布。
 # 上游的 Linux 检查（test.yml、code-quality.yml、playwright.yml）原样保留。
@@ -201,6 +201,54 @@ jobs:
         run: |
           cargo test --locked
           cargo clippy --locked --all-targets -- -D warnings
+
+  # 同步服务端的 Cloudflare Workers + D1 版（server/workers/）：类型检查、lint、格式、Worker 自己的测试
+  # （vitest，跑在本地的 Workers 运行时里），再用 wrangler dev 的本地模式起 Worker（只听 127.0.0.1，D1 是本地 SQLite），
+  # 对它跑协议一致性测试。不登录 Cloudflare、不部署，不需要任何密钥。
+  sync-workers:
+    name: sync-workers (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/workers/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ./crates/spext-sync -> target
+          key: spext-sync-workers
+
+      - name: Install dependencies
+        working-directory: server/workers
+        run: npm ci
+
+      - name: Type check, lint, format
+        working-directory: server/workers
+        run: |
+          npm run typecheck
+          npm run lint
+          npm run format:check
+
+      - name: Worker tests (vitest in the local Workers runtime)
+        working-directory: server/workers
+        run: npm test
+
+      - name: Build the conformance test
+        working-directory: crates/spext-sync
+        run: cargo test --locked --test conformance --no-run
+
+      - name: Conformance against a local Worker (wrangler dev --local)
+        working-directory: server/workers
+        env:
+          WRANGLER_SEND_METRICS: "false"
+        run: scripts/with-local-worker.sh
 
   # 联想补全的 Windows 实现（M3 工作包 3）：在 runner 的桌面会话里真的启动记事本、打字、读、拦截、写入。
   # crates/spext-assist-win 不依赖 Tauri，单独编译只要一两分钟。
