@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 托盘：识别中。声波变成三个点，光标还在——字正在出来。 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <g fill="#000000">
+    <circle cx="10.5" cy="32" r="5"/>
+    <circle cx="22.5" cy="32" r="5"/>
+    <circle cx="34.5" cy="32" r="5"/>
+    <rect x="47.5" y="10" width="5" height="44" rx="2.5"/>
+    <rect x="42" y="10" width="16" height="5" rx="2.5"/>
+    <rect x="42" y="49" width="16" height="5" rx="2.5"/>
+  </g>
+</svg>

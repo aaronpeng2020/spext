@@ -10,15 +10,18 @@ pub const CLI_ABOUT: &str = "SPEXT - Speech to Text";
 
 /// 发给 LLM 服务商的来源标识（OpenRouter 等会显示在用户的用量面板里）。
 pub const REPO_URL: &str = "https://github.com/aaronpeng2020/spext";
-pub const HTTP_USER_AGENT: &str = "SPEXT/1.0 (+https://github.com/aaronpeng2020/spext)";
+pub const HTTP_USER_AGENT: &str = concat!(
+    "SPEXT/",
+    env!("CARGO_PKG_VERSION"),
+    " (+https://github.com/aaronpeng2020/spext)"
+);
 
-/// 自动更新一律关闭。
+/// 自动更新是不是关着：`tauri.conf.json` 里配了 SPEXT 自己的更新公钥和地址才打开，见 [`updater`]。
 ///
-/// 上游的更新地址和签名公钥指向 Handy 自己的发布，SPEXT 的构建绝不能被更新成 Handy。
-/// 这里走上游给 Nix 包用的同一条「强制关闭」路径：前端不发起检查、托盘里去掉「检查更新」、
-/// 设置里的开关锁定。等 M7 接入 SPEXT 自己的发布后再打开。
+/// 关着时走上游给 Nix 包用的同一条「强制关闭」路径：前端不发起检查、托盘里去掉「检查更新」、
+/// 设置里的开关锁定。
 pub fn updater_disabled() -> bool {
-    true
+    updater::disabled()
 }
 
 pub mod asr;
@@ -48,6 +51,7 @@ pub mod translate;
 pub mod translate_mac;
 pub mod translate_text;
 pub mod undo;
+pub mod updater;
 
 pub use defaults::apply_new_install_defaults;
 

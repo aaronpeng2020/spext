@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPEXT 的图形标（单色，currentColor），托盘、界面里的小图标用它。和 app-icon.svg 同一个图形。 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="currentColor">
+  <rect x="7" y="22" width="7" height="20" rx="3.5"/>
+  <rect x="19" y="14" width="7" height="36" rx="3.5"/>
+  <rect x="31" y="19" width="7" height="26" rx="3.5"/>
+  <rect x="47.5" y="10" width="5" height="44" rx="2.5"/>
+  <rect x="42" y="10" width="16" height="5" rx="2.5"/>
+  <rect x="42" y="49" width="16" height="5" rx="2.5"/>
+</svg>

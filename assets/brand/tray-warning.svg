@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 托盘：有提示要看（notice、macOS 安全输入）。空闲图形右下角加一个圆点。 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <mask id="m">
+      <rect width="64" height="64" fill="#fff"/>
+      <circle cx="52" cy="52" r="13" fill="#000"/>
+    </mask>
+  </defs>
+  <g fill="#000000">
+    <g mask="url(#m)"><rect x="7" y="22" width="7" height="20" rx="3.5"/><rect x="19" y="14" width="7" height="36" rx="3.5"/><rect x="31" y="19" width="7" height="26" rx="3.5"/><rect x="47.5" y="10" width="5" height="44" rx="2.5"/><rect x="42" y="10" width="16" height="5" rx="2.5"/><rect x="42" y="49" width="16" height="5" rx="2.5"/></g>
+    <circle cx="52" cy="52" r="9.5"/>
+  </g>
+</svg>

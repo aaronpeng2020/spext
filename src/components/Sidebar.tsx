@@ -21,7 +21,7 @@ import {
   AutocompleteSidebarIcon,
 } from "@/spext/autocomplete/AutocompleteSettings";
 import { SyncSettingsPage, SyncSidebarIcon } from "@/spext/sync/SyncSettings";
-import HandyHand from "./icons/HandyHand";
+import SpextMark from "@/spext/brand/SpextMark";
 import { useSettings } from "../hooks/useSettings";
 import {
   GeneralSettings,
@@ -53,7 +53,7 @@ interface SectionConfig {
 export const SECTIONS_CONFIG = {
   general: {
     labelKey: "sidebar.general",
-    icon: HandyHand,
+    icon: SpextMark,
     component: GeneralSettings,
     enabled: () => true,
   },

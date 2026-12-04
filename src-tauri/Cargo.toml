@@ -1,8 +1,8 @@
 [package]
 name = "handy"
-version = "0.10.2"
-description = "Handy"
-authors = ["cjpais"]
+version = "2.0.0-beta.1"
+description = "SPEXT"
+authors = ["SPEXT contributors", "cjpais"]
 edition = "2021"
 license = "MIT"
 default-run = "handy"
