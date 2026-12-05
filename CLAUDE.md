@@ -182,3 +182,7 @@ gh workflow run spext-release.yml -f version=2.0.0-beta.1   # 发布构建（只
 - **测试能走到的代码不持有、不调用 `AppHandle`**：要用应用里的东西（设置、录音状态、自定义词）就在 `init` 里做成闭包或 trait 传进去。否则测试程序会链接 Tauri 的窗口运行时，Windows 上一启动就 `STATUS_ENTRYPOINT_NOT_FOUND`（M3 工作包 1 踩过）。
 - `src/bindings.ts` 由 tauri-specta 生成，改了 Rust 命令后用 debug 模式跑一次应用重新生成（不开窗口：`cd src-tauri && cargo build && ./target/debug/handy --list-models`）。
 - 提交信息用约定式前缀（`feat:`、`fix:`、`docs:`、`refactor:`、`chore:`）。
+
+## iOS 模拟器
+
+- 用 iOS 模拟器（`simctl boot`、`xcodebuild test` 等会开模拟器的操作）测完，必须执行 `xcrun simctl shutdown all` 关掉；不要让模拟器在后台一直开着。
