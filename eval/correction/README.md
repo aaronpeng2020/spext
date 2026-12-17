@@ -13,7 +13,7 @@ M1 工作包 4 的文本测试集：「识别出的原文 → 期望输出」，
 | `learn.py` | 学习闭环的模拟评测：调 `src-tauri` 的 `e2e_learning_eval`（应用的路径 + 同一套学习代码），写 `results/<tag>/summary.md` |
 | `run.py` | 对一个 OpenAI 兼容端点（或 Apple Intelligence、或不用 LLM）跑全部用例，写 `results/<tag>/` |
 | `apple_llm.swift` | Apple Intelligence 后端，调用方式和应用里的一样（`src-tauri/swift/apple_intelligence.swift`） |
-| `prompts/` | 迭代过的提示词版本；最终版就是 `crates/spext-core/src/prompt.rs` 的 `DEFAULT_RULES` |
+| `prompts/` | 迭代过的提示词版本；最终版就是 `crates/spext-core/src/prompt.rs` 的 `DEFAULT_RULES`。`short-v1.txt` 只用来评测手机小模型，应用不用（见 [docs/small-llm-eval.md](../../docs/small-llm-eval.md)） |
 | `results/<tag>/summary.md` | 每类通过率、失败的例子、延迟分布；`cases.tsv` 是逐条结果 |
 
 用例格式：`{"id","cat","input","expected":[可接受的输出…],"must_not":[不能出现的词…],"lexicon":{…},"history":[…]}`（后两项只有同音词用例有）。

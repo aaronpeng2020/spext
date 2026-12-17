@@ -79,6 +79,7 @@ server/               同步的参考服务端 spext-sync-server（Rust + hyper 
   workers/            同一个协议的 Cloudflare Workers + D1 版服务端（TypeScript；README.md 是部署说明，scripts/with-local-worker.sh 起本地 Worker 跑一致性测试）
 docs/                 SPEXT 的文档（PLAN.md、phase0/、m1.md ～ m7.md、sync-protocol.md、sync-setup.md（同步的用户文档）、upstream.md、
                       user-guide.md（使用说明）、privacy.md（隐私说明，中英）、release-checklist.md（发版步骤和发版前真机验证清单）、
+                      small-llm-eval.md（手机小模型做口语整理的评测）、
                       licenses/（生成的依赖清单和许可证全文））
 根目录                README.md / README.en.md、CHANGELOG.md、THIRD_PARTY_NOTICES.md（关于页显示它）、CONTRIBUTING.md、SECURITY.md
 eval/                 SPEXT 的评测脚本（音频和模型不入库）；eval/correction/ 是 LLM 校正的文本测试集（含同音词用例、模拟词库、
