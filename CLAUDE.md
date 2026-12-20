@@ -5,7 +5,7 @@ SPEXT v2 是开源 AI 输入助手。桌面端 Fork 自 [Handy](https://github.c
 - v2 的规划在 `docs/PLAN.md`：需求、开源基座调研、模型选型、架构、路线图。动手前先读它。
 - 跟进上游、我们改过哪些上游文件，见 `docs/upstream.md`。
 - 旧版 v1（Windows / C# WPF / .NET Core 3.1 + Whisper API）已归档在 `legacy/v1` 分支和 `v1-legacy-final` 标签，只作参考，不要往里加代码。
-- 官网 www.spext.ai 部署在 Vercel，源码不在本仓库。
+- 新官网源码在私有仓库 `noptcha-cloud/spext.ai`（本机 `/Users/mac13/code/spext.ai`，Astro + Cloudflare Workers，发新版时改它的 `src/data/release.ts`），现在部署在 https://spext-site.noptcha.workers.dev 。域名 www.spext.ai 还指向 Vercel 上的旧站（v1.0.5），因为 spext.ai 的 DNS 在另一个 Cloudflare 账号里，切换步骤见那个仓库的 README。
 
 ## 跟上游共存的规矩
 
