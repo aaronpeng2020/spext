@@ -158,7 +158,7 @@ P0 每次发版前都要过（可能根本用不了或丢数据），P1 第一�
 | **正式的图标设计** | 现在的图标是 M7 画的几何图形，可以直接替换 `assets/brand/*.svg` 后跑 `scripts/spext/brand.sh` | 请设计师的费用 | 现在的图标能用，但不够精致 |
 | **私密漏洞报告** | `SECURITY.md` 让人用 GitHub 的私密漏洞报告；**仓库现在没打开**（Settings → Code security → Private vulnerability reporting） | 无 | 报告人只能先开一个不含细节的 Issue 等你打开 |
 | **Intel Mac** | 流水线有 `intel_mac` 开关，默认不打 | 无 | Intel Mac 用户只能从源码构建；打开前要在 Intel 真机上试本机 LLM 的速度 |
-| **官网下载链接** | www.spext.ai 指向哪个 Release | 无 | 官网还指向旧版 |
+| **官网下载链接** | www.spext.ai 指向哪个 Release | 无 | **已做（2026-12-20）**：新官网（仓库 `noptcha-cloud/spext.ai`）主推 2.0.0-beta.1，v1.0.5 只留旧版链接；发新版时改那个仓库的 `src/data/release.ts` |
 | **测试设备和测试用的云端 Key** | 真机验证要一台 Windows 电脑、几种 iPhone、一台 8 GB 的 Mac、一台在中国大陆网络下的机器；LLM / 线上识别 / iOS 联想端点的测试 Key | 设备、按量计费的 API | 对应的条目只能停在【推断】 |
 | **iOS 上 TestFlight 前的材料** | 隐私政策链接（可以用 privacy.md）、审核说明和给审核员的测试端点；键盘用 openURL 跳主应用的做法有审核风险 | 无 | 上不了 TestFlight |
 | **同步服务器** | 用户要自己部署（Docker 或 Cloudflare Workers）；要不要提供一个官方的 | 自建服务器或 Workers 的费用 | 不懂部署的用户用不了同步 |
