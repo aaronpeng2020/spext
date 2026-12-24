@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { commands, type ChineseScript } from "@/bindings";
 import { useSettings } from "@/hooks/useSettings";
@@ -25,6 +25,8 @@ import { moveScreens } from "./screenTransitions";
 import { downloadPick } from "./downloadPick";
 import "./screenTransitions.css";
 import { spextLanguageIntent } from "@/spext/languages";
+import { GatewayStep, UseGatewayLink } from "@/spext/asr/GatewayStep";
+import { useGateway } from "@/spext/asr/useGateway";
 
 interface OnboardingFlowProps {
   /** Debug preview: inert (no prompts, downloads or setting writes). */
@@ -56,6 +58,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   const models = useOnboardingModels(store.languages);
   const currentModel = useModelStore((s) => s.currentModel);
   const selectModel = useModelStore((s) => s.selectModel);
+  // SPEXT: a self-hosted service needs no recognition or correction model
+  const gateway = useGateway();
+  const [enteringGateway, setEnteringGateway] = useState(false);
 
   // Once models load: start from an on-disk model if there is one, or flag a
   // download interrupted by a quit. Reads the store since reset() runs first.
@@ -125,10 +130,16 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
     };
   }, [preview]);
 
-  if (!permissions.checked) return null;
+  if (!permissions.checked || gateway === undefined) return null;
 
   const steps = STEP_ORDER.filter(
-    (s) => s !== "permissions" || permissions.needed || store.welcomeBack,
+    (s) =>
+      (s !== "permissions" || permissions.needed || store.welcomeBack) &&
+      // The model step stays reachable from All set, to change the service.
+      !(
+        gateway &&
+        (s === "correction" || (s === "model" && store.step !== "model"))
+      ),
   );
   const step = steps.includes(store.step) ? store.step : steps[0];
   const progress = { index: steps.indexOf(step), count: steps.length };
@@ -176,7 +187,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   const downloadNow = preview
     ? ({ state: "ready" } as const)
     : models.downloadState(downloaded);
-  const modelReady = downloadNow.state === "ready";
+  const modelReady = Boolean(gateway) || downloadNow.state === "ready";
 
   const saveLanguages = () => {
     if (preview) return;
@@ -208,15 +219,28 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
           onContinue={next}
         />
       );
-    case "model":
-      return (
+    case "model": {
+      const leave = store.returnTo ? () => go(store.returnTo!) : back;
+      return gateway || enteringGateway ? (
+        <GatewayStep
+          progress={progress}
+          preview={Boolean(preview)}
+          onBack={gateway ? leave : () => setEnteringGateway(false)}
+          onDone={() => {
+            setEnteringGateway(false);
+            go(store.returnTo ?? "demo");
+          }}
+        />
+      ) : (
         <Model
           progress={progress}
           models={models}
-          onBack={store.returnTo ? () => go(store.returnTo!) : back}
+          onBack={leave}
           onChoose={chooseModel}
+          extra={<UseGatewayLink onClick={() => setEnteringGateway(true)} />}
         />
       );
+    }
     case "correction":
       return (
         <CorrectionModelStep
@@ -250,11 +274,13 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
           finished={step === "done"}
           // Falls back to the selected model in a preview.
           model={
-            downloaded ?? models.catalogFor(settings?.selected_model ?? "")
+            gateway ??
+            downloaded ??
+            models.catalogFor(settings?.selected_model ?? "")
           }
           ready={modelReady}
           download={<DownloadStatus models={models} model={downloaded} />}
-          onChangeModel={() => go("model")}
+          onChangeModel={gateway ? undefined : () => go("model")}
           onEdit={(to) => store.set({ step: to, returnTo: "done" })}
           onBack={() => moveScreens("out", back)}
           onArrive={() => go("done")}

@@ -33,6 +33,7 @@ SPEXT 默认在你的设备上处理语音和文字，**不收集任何数据**�
 | 下载模型 | Hugging Face（`huggingface.co`）、Handy 项目的模型服务器（`blob.handy.computer`），或你选的镜像（`hf-mirror.com`） | 下载请求（对方能看到你的 IP 和下载的是哪个模型），不发送你的数据 |
 | 云端 LLM（校正、翻译） | 你填写的服务商（OpenAI、Anthropic、Groq、OpenRouter、DeepSeek 等，或你自定义的地址） | 识别出的文字、提示词；开了个人词库提示时还有词库里相关的几个词；选中文字翻译时是选中的文字。请求头里带 SPEXT 的项目地址作为来源标识，不含你的身份信息 |
 | 线上识别 | 你填写的识别服务商 | 这次录音的音频 |
+| 自建识别翻译服务（桌面端） | 你填写的地址 | 这次录音的音频；语音翻译时识别出的文字，选中文字翻译时选中的文字 |
 | iPhone 键盘的联想（桌面端的联想只用本机模型） | 你填写的 `/v1/completions` 地址 | 光标前的一段文字 |
 | 多端同步 | **你自己部署**的同步服务器 | 只有密文。服务器看得到：设备数量和设备 id、每条记录的大小和更新时间、同步的时间和你的 IP；看不到内容（加密密钥只在你的设备上，见 [同步协议](sync-protocol.md) 的威胁模型） |
 | 自动更新（**现在关闭**） | GitHub（`github.com`） | 打开后会定期请求更新清单，GitHub 能看到你的 IP 和当前版本 |
@@ -86,6 +87,7 @@ SPEXT processes your speech and text on your device by default and **collects no
 | Model downloads | Hugging Face (`huggingface.co`), the Handy project's model server (`blob.handy.computer`), or the mirror you choose (`hf-mirror.com`) | Download requests (they see your IP and which model); none of your data |
 | Cloud LLM (correction, translation) | The provider you configured (OpenAI, Anthropic, Groq, OpenRouter, DeepSeek, …, or a custom URL) | The transcript and prompt; with lexicon hints on, a few related lexicon words; for selection translation, the selected text. Requests carry SPEXT's project URL as the source, nothing identifying you |
 | Online recognition | The provider you configured | The audio of that recording |
+| Self-hosted recognition and translation service (desktop) | The address you entered | The audio of that recording; for voice translation the transcript, for selection translation the selected text |
 | iPhone keyboard suggestions (desktop autocomplete is on-device only) | The `/v1/completions` URL you configured | A stretch of text before the cursor |
 | Sync | **Your own** sync server | Ciphertext only. The server can see device count and ids, record sizes and update times, sync times and your IP; it cannot see content (keys stay on your devices; see the threat model in the [sync protocol](sync-protocol.md)) |
 | Automatic updates (**currently off**) | GitHub (`github.com`) | When enabled, periodic requests for the update manifest; GitHub sees your IP and current version |

@@ -68,6 +68,8 @@ struct MenuInputs {
     selected_model: String,
     /// `(id, name)` of downloaded models, sorted by name.
     downloaded_models: Vec<(String, String)>,
+    /// SPEXT: a self-hosted service does the work and there are no local models.
+    hide_models: bool,
     locale: String,
     update_checks_enabled: bool,
     /// The language submenu, when the selected model has languages to pick.
@@ -364,6 +366,7 @@ fn compute_desired(app: &AppHandle, icon_state: TrayIconState) -> TrayDesired {
         .map(|m| (m.id, m.name))
         .collect();
     downloaded_models.sort_by(|a, b| a.1.cmp(&b.1));
+    let hide_models = downloaded_models.is_empty() && crate::spext::gateway::active(app).is_some();
     // The busy menu has no language submenu, so skip the detector lookup (a
     // disk probe) on the dictation path. Going idle rebuilds it fresh.
     let model_manager = app.state::<Arc<ModelManager>>();
@@ -391,6 +394,7 @@ fn compute_desired(app: &AppHandle, icon_state: TrayIconState) -> TrayDesired {
             model_loaded,
             selected_model: settings.selected_model,
             downloaded_models,
+            hide_models,
             locale: settings.app_language,
             update_checks_enabled: settings.update_checks_enabled,
             language,
@@ -739,6 +743,7 @@ fn build_menu(app: &AppHandle, inputs: &MenuInputs) -> tauri::Result<(Menu<tauri
             None::<&str>,
         )?;
 
+        let model_separator = separator()?;
         let menu = Menu::with_items(
             app,
             &[
@@ -748,7 +753,7 @@ fn build_menu(app: &AppHandle, inputs: &MenuInputs) -> tauri::Result<(Menu<tauri
                 &separator()?,
                 &model_submenu,
                 &unload_model_i,
-                &separator()?,
+                &model_separator,
                 &settings_i,
                 &check_updates_i,
                 &separator()?,
@@ -758,6 +763,11 @@ fn build_menu(app: &AppHandle, inputs: &MenuInputs) -> tauri::Result<(Menu<tauri
         // Right below the model submenu: version, separator, copy, separator, model.
         if let Some(language) = &inputs.language {
             menu.insert(&language_submenu(app, &strings, language)?, 5)?;
+        }
+        if inputs.hide_models {
+            menu.remove(&model_submenu)?;
+            menu.remove(&unload_model_i)?;
+            menu.remove(&model_separator)?;
         }
         menu
     };
@@ -990,6 +1000,7 @@ mod tests {
             model_loaded: true,
             selected_model: "small".to_string(),
             downloaded_models: vec![("small".to_string(), "Small".to_string())],
+            hide_models: false,
             locale: "en".to_string(),
             update_checks_enabled: true,
             language: None,

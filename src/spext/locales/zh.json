@@ -29,7 +29,7 @@
   "modes": {
     "sidebar": "模式",
     "title": "输入模式",
-    "description": "每个模式一组快捷键，按哪个快捷键就用哪个模式输入：可以原样输出，也可以交给 LLM 校正。",
+    "description": "每个模式一组快捷键，按哪个快捷键就用哪个模式输入：可以原样输出，也可以校正后再输出，或者翻译成别的语言。",
     "add": "新建模式",
     "newName": "新模式",
     "name": "模式名称",
@@ -69,6 +69,7 @@
     "list": {
       "raw": "原样输出",
       "withPostProcess": "经 LLM 校正后输出",
+      "corrected": "校正后输出",
       "none": "没有启用的模式。到「模式」页启用或新建一个。",
       "noPostProcess": "没有开启 LLM 后处理的模式。到「模式」页给某个模式打开「LLM 后处理」。"
     },
@@ -130,10 +131,11 @@
     },
     "providers": {
       "title": "线上服务商",
-      "description": "支持 OpenAI 兼容的转写接口（/v1/audio/transcriptions）：OpenAI、Groq，以及 whisper.cpp 等自建服务。松开快捷键后上传整段录音。",
+      "description": "支持 OpenAI 兼容的转写接口（/v1/audio/transcriptions）：OpenAI、Groq，以及 whisper.cpp 等自建服务；还支持把识别、校正和翻译都做了的自建服务。松开快捷键后上传整段录音。",
       "empty": "还没有添加服务商。",
       "add": "添加服务商",
       "presets": {
+        "gateway": "自建识别翻译服务",
         "openai": "OpenAI",
         "groq": "Groq",
         "custom": "本机 / 自建服务"
@@ -171,6 +173,21 @@
       "nameDescription": "在识别方式的选项、悬浮窗和历史记录里显示。",
       "modelDescription": "服务商的模型名，例如 whisper-large-v3-turbo、gpt-4o-mini-transcribe。自建服务常常不看这一项。",
       "languageDescription": "告诉服务说的是哪种语言。中英混说选中文。"
+    },
+    "gateway": {
+      "name": "自建服务",
+      "active": "识别、校正和翻译都由「{{name}}」做，不用本地模型和 LLM。所有模式都用它。",
+      "baseUrlDescription": "只填域名就行，会自动接上 /v1。识别用 /transcribe，翻译用 /translate。",
+      "consent": "校正和翻译也由它做：要翻译的文字会发到同一个地址。",
+      "correct": "校正",
+      "correctDescription": "去掉口头禅和重复，理顺句子后再输出。",
+      "link": "有自建的识别翻译服务？填地址和密钥，不用下载模型",
+      "title": "用自建的识别翻译服务",
+      "subtitle": "识别、校正和翻译都由它做，不用下载模型。",
+      "urlPlaceholder": "https://",
+      "privacy": "启用后，你说的话会作为录音、要翻译的文字会作为文本发到这个地址。密钥保存在系统钥匙串（Windows 上是凭据管理器）里。",
+      "enable": "检查并启用",
+      "checking": "正在检查…"
     },
     "errors": {
       "name-required": "请填写名称",
@@ -675,7 +692,7 @@
       "copiedTitle": "译文已复制",
       "copied": "没能直接替换（选区在翻译期间变了、选中的文字不能编辑，或者粘贴方式不能替换），你的文字没动。译文在剪贴板里，可以自己粘贴。",
       "failedTitle": "翻译失败",
-      "failed": "没有替换，你的文字没动。可能是选中的文字太长、读不到，或者 LLM 没配置好、超时。"
+      "failed": "没有替换，你的文字没动。可能是选中的文字太长、读不到，或者翻译服务没配置好、超时。"
     },
     "reason": {
       "not_configured": "没配置服务商",
@@ -688,7 +705,8 @@
       "length_mismatch": "长度和原文相差太多",
       "dropped_terms": "漏了词库里的词",
       "too_long": "选中的文字太长（最多 4000 字）",
-      "unreadable": "读不到选中的文字"
+      "unreadable": "读不到选中的文字",
+      "unsupported_language": "翻译服务不支持这种语言"
     },
     "copied": {
       "selection_changed": "选区变了",

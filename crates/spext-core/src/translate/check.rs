@@ -312,21 +312,7 @@ pub fn check(
         return Err(Rejection::LooksLikeReply);
     }
 
-    // 原文和译文一起输出
-    let needs_translation = !lang::already_in(lang::detect(source), target);
-    if needs_translation && src_sq.chars().count() >= 4 && out_sq.contains(&src_sq) {
-        return Err(Rejection::EchoedSource);
-    }
-
-    if !in_target(&out, source, target, terms) {
-        return Err(Rejection::WrongLanguage);
-    }
-
-    let n = lang::units(source);
-    let m = lang::units(&out);
-    if m > n * MAX_RATIO + SHORT_SLACK || (n >= MIN_UNITS_FOR_LOWER_BOUND && m < n * MIN_RATIO) {
-        return Err(Rejection::LengthMismatch);
-    }
+    check_translation(source, &out, target, terms)?;
 
     let out_squashed = squash(&out);
     if terms.iter().any(|t| !out_squashed.contains(&squash(t))) {
@@ -334,6 +320,37 @@ pub fn check(
     }
 
     Ok(out)
+}
+
+/// 译文本身对不对：不是空的、没照抄原文、是目标语言、长度说得过去。
+/// 翻译服务的译文只查这些；LLM 会答话、会丢术语，还要过 [`check`] 里的其余几条。
+pub fn check_translation(
+    source: &str,
+    out: &str,
+    target: &Target,
+    terms: &[String],
+) -> Result<(), Rejection> {
+    if crate::text::content_len(out) == 0 {
+        return Err(Rejection::Empty);
+    }
+
+    // 原文和译文一起输出
+    let src_sq = squeeze(source);
+    let needs_translation = !lang::already_in(lang::detect(source), target);
+    if needs_translation && src_sq.chars().count() >= 4 && squeeze(out).contains(&src_sq) {
+        return Err(Rejection::EchoedSource);
+    }
+
+    if !in_target(out, source, target, terms) {
+        return Err(Rejection::WrongLanguage);
+    }
+
+    let n = lang::units(source);
+    let m = lang::units(out);
+    if m > n * MAX_RATIO + SHORT_SLACK || (n >= MIN_UNITS_FOR_LOWER_BOUND && m < n * MIN_RATIO) {
+        return Err(Rejection::LengthMismatch);
+    }
+    Ok(())
 }
 
 /// 术语按词库的写法输出（模型写成 `Spext` 的改回 `SPEXT`）。

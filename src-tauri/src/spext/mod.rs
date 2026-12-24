@@ -35,6 +35,7 @@ pub mod correction;
 pub mod defaults;
 pub mod entries;
 pub mod fix;
+pub mod gateway;
 pub mod history;
 pub mod hotkeys;
 pub mod learning;

@@ -26,6 +26,7 @@ src-tauri/            Rust 后端和 Tauri 配置（tauri.conf.json）
   src/commands/       给前端调用的 Tauri 命令
   src/spext/          SPEXT 自己的 Rust 代码：品牌常量、开关、自动更新开关（updater.rs：配了公钥才打开）、
                       API Key 存系统安全存储（secrets.rs：一个钥匙串条目、迁移明文、读不到时报 notice）、新安装默认值、下载镜像、模式、校正接入、撤销、本机内置 LLM、个人词库、
+                      线上识别（asr）、自建识别翻译服务（gateway：设成默认后识别、校正、翻译都由它做，不用本地模型和 LLM）、
                       历史页查询和改后文本（entries）、从修改中学习（learning）、历史保留和录音清理（retention）、「修正上一句」（fix、ax）、
                       联想补全的续写引擎（autocomplete：设置、按需启动续写模型、prewarm / suggest / cancel、调试命令）、
                       联想接到别的应用里（assist：设置 → 控制器、启停、命令；assist_mac：读输入框、灰字窗口、按键拦截、写入；
@@ -41,7 +42,8 @@ scripts/              上游的辅助脚本；scripts/spext/ 是我们的：bran
                       release-notes.sh、updater-manifest.sh（latest.json）、third-party-licenses.ts（生成第三方许可证清单）
 assets/brand/         SPEXT 图标的 SVG 源文件（应用图标、iOS 图标、托盘四种状态）和生成文件的 sha256 清单
 .github/workflows/    spext-ci.yml（macOS + Windows + iOS）和 spext-release.yml（只能手动触发的发布构建）是我们的；其余是上游的 Linux 检查
-crates/spext-core/    SPEXT 的共享核心库（纯 Rust，不依赖 Tauri）：校正的规则层、提示词组装、输出检查、撤销、
+crates/spext-core/    SPEXT 的共享核心库（纯 Rust，不依赖 Tauri）：线上识别的请求和解析（asr.rs）、自建识别翻译服务的接口（gateway.rs）、
+                      校正的规则层、提示词组装、输出检查、撤销、
                       个人词库（src/lexicon/：SQLite 存储、拼音、同音候选、直接替换、热词、从历史统计、从用户的修改中学习 learn.rs；
                       data/ 是裁过的 jieba 词典）；联想补全的纯逻辑（src/autocomplete/：取窗口、提示词、清理和截断、
                       按词切分、个人化检索；assist/：接到真实输入框的控制器——状态机、按键和吞放决定、应用策略、

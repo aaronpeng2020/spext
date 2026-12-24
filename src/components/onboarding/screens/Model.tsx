@@ -72,6 +72,8 @@ interface ModelProps {
   onBack?: () => void;
   /** The picked model (catalog id), once Download or Continue is pressed. */
   onChoose: (modelId: string) => void;
+  /** SPEXT: another way on, under the picks. */
+  extra?: React.ReactNode;
 }
 
 /** Screen 3: pick one of three suggested models, or Show all for the table. */
@@ -80,6 +82,7 @@ export const Model: React.FC<ModelProps> = ({
   models,
   onBack,
   onChoose,
+  extra: otherWay,
 }) => {
   const { t, i18n } = useTranslation();
   const words = useDownloadWords();
@@ -557,6 +560,7 @@ export const Model: React.FC<ModelProps> = ({
             {t("onboarding.model.showAll", { count: models.offered.length })}
             <Chevron />
           </button>
+          {otherWay}
         </ScreenMain>
       </OnboardingShell>
     );

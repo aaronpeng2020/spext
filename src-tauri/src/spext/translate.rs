@@ -9,6 +9,7 @@
 //!   翻译的情况另记一张表 `spext_entry_translations`。翻译过的条目不参与「从修改中学习」，
 //!   词库统计用原文。
 //! - **文字翻译**的快捷键和流程在 `translate_text.rs`。
+//! - 启用了自建识别翻译服务时，两种翻译都由它做（`gateway`），不请求 LLM。
 //!
 //! 设置存在设置文件的独立键 `spext_translate` 下，不改 Handy 的 `AppSettings`。
 
@@ -21,7 +22,9 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use spext_core::correction::LlmResult;
 use spext_core::prompt::PromptContext;
-use spext_core::translate::{self as core, check, lang, prompt::TranslateContext, Failure, Target};
+use spext_core::translate::{
+    self as core, check, lang, prompt::TranslateContext, Detected, Failure, Target,
+};
 use std::future::Future;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
@@ -369,6 +372,44 @@ fn target_value(t: &Target) -> String {
         .unwrap_or_else(|| t.name.clone())
 }
 
+/// 一次语音翻译的记录（存进历史）。
+pub(super) fn record(
+    target: &Target,
+    source: Detected,
+    status: &str,
+    failure: Option<Failure>,
+    latency: Option<Duration>,
+) -> TranslationRecord {
+    TranslationRecord {
+        target: target_value(target),
+        source_lang: Some(source.code().to_string()),
+        status: status.to_string(),
+        reason: failure.map(|f| f.code().to_string()),
+        latency_ms: latency.map(|d| d.as_millis() as u64),
+        corrected: false,
+    }
+}
+
+/// 翻译成了：粘贴译文。`prompt` 是用的系统提示词（自建服务没有）。
+pub(super) fn translated(
+    text: String,
+    prompt: Option<String>,
+    rec: TranslationRecord,
+) -> ProcessedTranscription {
+    ProcessedTranscription {
+        final_text: text.clone(),
+        post_processed_text: Some(text),
+        post_process_prompt: prompt,
+        post_process_failed: false,
+        spext_correction: Some(CorrectionRecord {
+            status: TRANSLATED.into(),
+            reason: None,
+            latency_ms: rec.latency_ms,
+            translation: Some(rec),
+        }),
+    }
+}
+
 /// 校正用的规则：设置里 SPEXT 校正提示词的内容（用户可能改过），没有就用内置的。
 fn correction_rules(settings: &AppSettings) -> String {
     settings
@@ -386,9 +427,14 @@ pub(super) async fn process_voice(
     rule_text: &str,
 ) -> Option<ProcessedTranscription> {
     let target = target_of(settings.post_process_selected_prompt_id.as_deref()?)?;
+    announce(app, &target_value(&target), rule_text);
+    if let Some(gateway) = super::gateway::active(app) {
+        let rules = correction_rules(settings);
+        let terms = super::lexicon::latin_terms(rule_text, settings);
+        return Some(super::gateway::voice(&gateway, &rules, rule_text, &target, &terms).await);
+    }
     let base_ms = load_settings(app).base_timeout_ms;
     let correction_budget = Duration::from_millis(correction::load_settings(app).timeout_ms);
-    announce(app, &target_value(&target), rule_text);
     let context = TranslateContext {
         terms: super::lexicon::latin_terms(rule_text, settings),
         hints: super::lexicon::hints(rule_text, settings).hints,
@@ -422,15 +468,9 @@ where
     F: Future<Output = LlmResult> + Send + 'static,
 {
     let detected = lang::detect(rule_text);
-    let record =
-        |status: &str, failure: Option<Failure>, latency: Option<Duration>| TranslationRecord {
-            target: target_value(target),
-            source_lang: Some(detected.code().to_string()),
-            status: status.to_string(),
-            reason: failure.map(|f| f.code().to_string()),
-            latency_ms: latency.map(|d| d.as_millis() as u64),
-            corrected: false,
-        };
+    let record = |status: &str, failure: Option<Failure>, latency: Option<Duration>| {
+        record(target, detected, status, failure, latency)
+    };
     let correct = |hints| {
         let rules = correction_rules(settings);
         let send = &send;
@@ -509,18 +549,7 @@ where
     match core::finish(rule_text, target, &protected, &system, result) {
         Ok(text) => {
             debug!("Translated to {} in {:?}", target.name, elapsed);
-            ProcessedTranscription {
-                final_text: text.clone(),
-                post_processed_text: Some(text),
-                post_process_prompt: Some(system),
-                post_process_failed: false,
-                spext_correction: Some(CorrectionRecord {
-                    status: TRANSLATED.into(),
-                    reason: None,
-                    latency_ms: Some(elapsed.as_millis() as u64),
-                    translation: Some(record(TRANSLATED, None, Some(elapsed))),
-                }),
-            }
+            translated(text, Some(system), record(TRANSLATED, None, Some(elapsed)))
         }
         Err(failure) => {
             warn!(

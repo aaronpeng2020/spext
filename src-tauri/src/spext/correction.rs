@@ -8,6 +8,7 @@
 //!   由这里发请求（仍用 Handy 的 `llm_client` 和 Apple Intelligence 调用）、限时、检查、退回；
 //!   用户自己写的其他提示词返回 `None`，照 Handy 原来的流程走（60 秒上限，不做输出检查：
 //!   翻译、改写成邮件之类的提示词，输出本来就和原文差得远）。
+//! - 启用了自建识别翻译服务（`gateway`）时不请求 LLM，用识别时一起返回的整理稿。
 //! - 时间预算存在设置文件的独立键 `spext_correction` 下，不改 Handy 的 `AppSettings`。
 
 use crate::actions::ProcessedTranscription;
@@ -296,7 +297,7 @@ pub(super) async fn request(settings: AppSettings, system: String, user: String)
 }
 
 /// 把校正结果变成 Handy 的 `ProcessedTranscription`。
-fn processed(
+pub(super) fn processed(
     rules_text: &str,
     outcome: correction::Outcome,
     latency: Option<Duration>,
@@ -325,6 +326,10 @@ pub(crate) async fn process(
         return Some(processed);
     }
     let rules_text = correction_rules(settings)?;
+    // 自建服务识别时已经给了整理稿，不用再请求 LLM
+    if super::gateway::active(app).is_some() {
+        return Some(super::gateway::correct(&rules_text, rule_text));
+    }
     let budget = Duration::from_millis(load_settings(app).timeout_ms);
     let context = super::lexicon::hints(rule_text, settings);
     Some(run(settings, rule_text, &rules_text, &context, budget, request).await)

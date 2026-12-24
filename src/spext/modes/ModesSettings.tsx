@@ -13,11 +13,13 @@ import { SettingContainer } from "@/components/ui/SettingContainer";
 import { SettingsGroup } from "@/components/ui/SettingsGroup";
 import { Switch } from "@/components/ui/Switch";
 import { RouteSelect } from "@/spext/asr/RouteSelect";
+import { useEngineSettings, useGateway } from "@/spext/asr/useGateway";
 import { TargetLanguageSelect } from "@/spext/translate/TargetLanguageSelect";
 import { TranslateSettings } from "@/spext/translate/TranslateSettings";
 import { targetLabel } from "@/spext/translate/languages";
 import { ModeShortcut } from "./ModeShortcut";
 import { useModesStore } from "./modesStore";
+import { usesOwnPrompt } from "./ownPrompt";
 
 const FOLLOW = "follow";
 const MAX_NAME_CHARS = 40;
@@ -77,6 +79,7 @@ const ModeCard: React.FC<ModeCardProps> = ({
   const { t } = useTranslation();
   const { getSetting, updateSetting } = useSettings();
   const { update, remove, move } = useModesStore();
+  const { gateway, showLlm } = useEngineSettings();
   const [draftName, setDraftName] = useState(mode.name);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -144,12 +147,13 @@ const ModeCard: React.FC<ModeCardProps> = ({
       ? mode.prompt_id
       : FOLLOW;
 
+  const needsLlm = !gateway || usesOwnPrompt(mode, prompts, selectedPromptId);
   const llmSwitchOn = getSetting("post_process_enabled") ?? false;
   const hint = !postProcess
     ? null
     : !llmSwitchOn
       ? "switchOff"
-      : !llmReady
+      : needsLlm && !llmReady
         ? "notConfigured"
         : null;
 
@@ -237,19 +241,22 @@ const ModeCard: React.FC<ModeCardProps> = ({
           }
         />
       </SettingContainer>
-      <SettingContainer
-        title={t("spext.asr.route.modeTitle")}
-        description={t("spext.asr.route.modeDescription")}
-        grouped
-        disabled={!enabled}
-      >
-        <RouteSelect
-          allowFollow
-          value={mode.model ?? null}
-          onChange={(route) => save({ model: route })}
+      {/* 启用了自建服务时所有模式都用它 */}
+      {!gateway && (
+        <SettingContainer
+          title={t("spext.asr.route.modeTitle")}
+          description={t("spext.asr.route.modeDescription")}
+          grouped
           disabled={!enabled}
-        />
-      </SettingContainer>
+        >
+          <RouteSelect
+            allowFollow
+            value={mode.model ?? null}
+            onChange={(route) => save({ model: route })}
+            disabled={!enabled}
+          />
+        </SettingContainer>
+      )}
       <SettingContainer
         title={t("spext.translate.mode.title")}
         description={t("spext.translate.mode.description")}
@@ -265,8 +272,16 @@ const ModeCard: React.FC<ModeCardProps> = ({
       </SettingContainer>
       {target === null && (
         <SettingContainer
-          title={t("spext.modes.postProcess.title")}
-          description={t("spext.modes.postProcess.description")}
+          title={t(
+            gateway
+              ? "spext.asr.gateway.correct"
+              : "spext.modes.postProcess.title",
+          )}
+          description={t(
+            gateway
+              ? "spext.asr.gateway.correctDescription"
+              : "spext.modes.postProcess.description",
+          )}
           grouped
           disabled={!enabled}
         >
@@ -277,7 +292,7 @@ const ModeCard: React.FC<ModeCardProps> = ({
           />
         </SettingContainer>
       )}
-      {postProcess && target === null && (
+      {postProcess && target === null && showLlm && (
         <SettingContainer
           title={t("spext.modes.prompt.title")}
           description={t("spext.modes.prompt.description")}
@@ -373,6 +388,7 @@ export const ModeShortcutList: React.FC<ModeShortcutListProps> = ({
 }) => {
   const { t } = useTranslation();
   const { modes, loaded } = useLoadedModes();
+  const gateway = useGateway();
   const shown = modes.filter(
     (m) =>
       (m.enabled ?? true) &&
@@ -401,9 +417,11 @@ export const ModeShortcutList: React.FC<ModeShortcutListProps> = ({
                   lang: targetLabel(t, mode.target_language),
                 })
               : t(
-                  mode.post_process
-                    ? "spext.modes.list.withPostProcess"
-                    : "spext.modes.list.raw",
+                  !mode.post_process
+                    ? "spext.modes.list.raw"
+                    : gateway
+                      ? "spext.modes.list.corrected"
+                      : "spext.modes.list.withPostProcess",
                 )
           }
           grouped

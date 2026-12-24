@@ -423,6 +423,10 @@ pub fn prewarm(app: &AppHandle, binding_id: &str, action_post_process: bool) {
     if !is_local(&settings.post_process_provider_id) || !ready(&settings) {
         return;
     }
+    // 自建识别翻译服务把校正和翻译都做了，不用提前占内存
+    if super::gateway::active(app).is_some() {
+        return;
+    }
     let Some(model) = selected_model(&settings) else {
         return;
     };

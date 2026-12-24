@@ -5,6 +5,8 @@ import ModelSelector from "../model-selector";
 import UpdateChecker from "../update-checker";
 import NoticeChip from "./NoticeChip";
 import TranscriptionStatus from "./TranscriptionStatus";
+import { GatewayStatus } from "@/spext/asr/GatewayStatus";
+import { useGateway } from "@/spext/asr/useGateway";
 
 interface FooterProps {
   onShowHistory: () => void;
@@ -12,6 +14,7 @@ interface FooterProps {
 
 const Footer: React.FC<FooterProps> = ({ onShowHistory }) => {
   const [version, setVersion] = useState("");
+  const gateway = useGateway();
 
   useEffect(() => {
     const fetchVersion = async () => {
@@ -31,7 +34,7 @@ const Footer: React.FC<FooterProps> = ({ onShowHistory }) => {
     <div className="w-full border-t border-line pt-3">
       <div className="flex justify-between items-center text-xs px-4 pb-3 text-ink-2">
         <div className="flex items-center gap-4">
-          <ModelSelector />
+          {gateway ? <GatewayStatus name={gateway.name} /> : <ModelSelector />}
           <TranscriptionStatus onShowHistory={onShowHistory} />
         </div>
 

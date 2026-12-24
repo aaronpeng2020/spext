@@ -2,7 +2,6 @@
 // 后端见 src-tauri/src/spext/asr.rs；设计见 docs/m1.md 工作包 6。
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
 import { Plus } from "lucide-react";
 import {
   commands,
@@ -18,12 +17,15 @@ import { SettingContainer } from "@/components/ui/SettingContainer";
 import { SettingsGroup } from "@/components/ui/SettingsGroup";
 import { Switch } from "@/components/ui/Switch";
 import { Textarea } from "@/components/ui/Textarea";
-import { useAsrStore } from "./asrStore";
+import { GATEWAY_PRESET, useAsrStore } from "./asrStore";
+import { errorText, testErrorText } from "./errors";
 import { RouteSelect } from "./RouteSelect";
+import { useGateway } from "./useGateway";
 
-type Preset = "openai" | "groq" | "custom";
+type Preset = "gateway" | "openai" | "groq" | "custom";
 
 const PRESETS: Record<Preset, Omit<AsrProvider, "id">> = {
+  gateway: GATEWAY_PRESET,
   openai: {
     name: "OpenAI",
     base_url: "https://api.openai.com/v1",
@@ -43,23 +45,6 @@ const PRESETS: Record<Preset, Omit<AsrProvider, "id">> = {
 
 const LANGUAGE_FOLLOW = "follow";
 const LANGUAGES = ["zh", "en", "auto"] as const;
-
-const errorText = (t: TFunction, error: string) =>
-  t(`spext.asr.errors.${error}`, {
-    defaultValue: t("spext.asr.errors.save", { error }),
-  });
-
-/** 测试连接返回的错误以原因代码开头（`timeout: ...`）。 */
-const testErrorText = (t: TFunction, error: string) => {
-  const [code, ...rest] = error.split(": ");
-  const reason = t(`spext.asr.reason.${code}`);
-  const detail = rest.join(": ");
-  return reason.startsWith("spext.")
-    ? error
-    : detail
-      ? `${reason}（${detail}）`
-      : reason;
-};
 
 interface ProviderCardProps {
   provider: AsrProvider;
@@ -120,6 +105,8 @@ const ProviderCard: React.FC<ProviderCardProps> = ({ provider, apiKey }) => {
   const set = (changes: Partial<AsrProvider>) =>
     setDraft((d) => ({ ...d, ...changes }));
 
+  // 自建服务只要地址和密钥，识别的参数由它自己定
+  const isGateway = draft.kind === "gateway";
   const languageValue = draft.language ?? LANGUAGE_FOLLOW;
   const languageOptions = [
     {
@@ -154,7 +141,11 @@ const ProviderCard: React.FC<ProviderCardProps> = ({ provider, apiKey }) => {
       </SettingContainer>
       <SettingContainer
         title={t("spext.asr.providers.baseUrl")}
-        description={t("spext.asr.providers.baseUrlDescription")}
+        description={t(
+          isGateway
+            ? "spext.asr.gateway.baseUrlDescription"
+            : "spext.asr.providers.baseUrlDescription",
+        )}
         grouped
         layout="horizontal"
       >
@@ -180,70 +171,76 @@ const ProviderCard: React.FC<ProviderCardProps> = ({ provider, apiKey }) => {
           className="min-w-[320px]"
         />
       </SettingContainer>
-      <SettingContainer
-        title={t("spext.asr.providers.model")}
-        description={t("spext.asr.providers.modelDescription")}
-        grouped
-        layout="horizontal"
-      >
-        <Input
-          value={draft.model}
-          variant="compact"
-          spellCheck={false}
-          onChange={(e) => set({ model: e.target.value })}
-          className="min-w-[240px]"
-        />
-      </SettingContainer>
-      <SettingContainer
-        title={t("spext.asr.providers.language")}
-        description={t("spext.asr.providers.languageDescription")}
-        grouped
-        layout="horizontal"
-      >
-        <Dropdown
-          options={languageOptions}
-          menuClassName="right-0 w-72 max-w-[calc(100vw-2rem)]"
-          selectedValue={languageValue}
-          onSelect={(v) => set({ language: v === LANGUAGE_FOLLOW ? null : v })}
-        />
-      </SettingContainer>
-      <SettingContainer
-        title={t("spext.asr.providers.prompt")}
-        description={t("spext.asr.providers.promptDescription")}
-        grouped
-        layout="stacked"
-      >
-        <Textarea
-          value={draft.prompt ?? ""}
-          variant="compact"
-          onChange={(e) => set({ prompt: e.target.value })}
-          className="w-full"
-        />
-      </SettingContainer>
-      <SettingContainer
-        title={t("spext.asr.providers.customWords")}
-        description={t("spext.asr.providers.customWordsDescription")}
-        grouped
-        layout="horizontal"
-      >
-        <Switch
-          checked={draft.send_custom_words ?? true}
-          onChange={(checked) => set({ send_custom_words: checked })}
-          ariaLabel={t("spext.asr.providers.customWords")}
-        />
-      </SettingContainer>
-      <SettingContainer
-        title={t("spext.asr.providers.format")}
-        description={t("spext.asr.providers.formatDescription")}
-        grouped
-        layout="horizontal"
-      >
-        <Dropdown
-          options={formatOptions}
-          selectedValue={draft.audio_format ?? "flac"}
-          onSelect={(v) => set({ audio_format: v as AsrAudioFormat })}
-        />
-      </SettingContainer>
+      {!isGateway && (
+        <>
+          <SettingContainer
+            title={t("spext.asr.providers.model")}
+            description={t("spext.asr.providers.modelDescription")}
+            grouped
+            layout="horizontal"
+          >
+            <Input
+              value={draft.model}
+              variant="compact"
+              spellCheck={false}
+              onChange={(e) => set({ model: e.target.value })}
+              className="min-w-[240px]"
+            />
+          </SettingContainer>
+          <SettingContainer
+            title={t("spext.asr.providers.language")}
+            description={t("spext.asr.providers.languageDescription")}
+            grouped
+            layout="horizontal"
+          >
+            <Dropdown
+              options={languageOptions}
+              menuClassName="right-0 w-72 max-w-[calc(100vw-2rem)]"
+              selectedValue={languageValue}
+              onSelect={(v) =>
+                set({ language: v === LANGUAGE_FOLLOW ? null : v })
+              }
+            />
+          </SettingContainer>
+          <SettingContainer
+            title={t("spext.asr.providers.prompt")}
+            description={t("spext.asr.providers.promptDescription")}
+            grouped
+            layout="stacked"
+          >
+            <Textarea
+              value={draft.prompt ?? ""}
+              variant="compact"
+              onChange={(e) => set({ prompt: e.target.value })}
+              className="w-full"
+            />
+          </SettingContainer>
+          <SettingContainer
+            title={t("spext.asr.providers.customWords")}
+            description={t("spext.asr.providers.customWordsDescription")}
+            grouped
+            layout="horizontal"
+          >
+            <Switch
+              checked={draft.send_custom_words ?? true}
+              onChange={(checked) => set({ send_custom_words: checked })}
+              ariaLabel={t("spext.asr.providers.customWords")}
+            />
+          </SettingContainer>
+          <SettingContainer
+            title={t("spext.asr.providers.format")}
+            description={t("spext.asr.providers.formatDescription")}
+            grouped
+            layout="horizontal"
+          >
+            <Dropdown
+              options={formatOptions}
+              selectedValue={draft.audio_format ?? "flac"}
+              onSelect={(v) => set({ audio_format: v as AsrAudioFormat })}
+            />
+          </SettingContainer>
+        </>
+      )}
       <SettingContainer
         title={t("spext.asr.providers.timeout")}
         description={t("spext.asr.providers.timeoutDescription")}
@@ -322,6 +319,7 @@ const ProviderCard: React.FC<ProviderCardProps> = ({ provider, apiKey }) => {
 export const AsrSettingsPage: React.FC = () => {
   const { t } = useTranslation();
   const { settings, load, saveProvider, setDefaultRoute } = useAsrStore();
+  const gateway = useGateway();
   const [adding, setAdding] = useState(false);
 
   useEffect(() => {
@@ -330,7 +328,9 @@ export const AsrSettingsPage: React.FC = () => {
 
   const add = async (preset: Preset) => {
     setAdding(true);
-    const result = await saveProvider({ id: "", ...PRESETS[preset] }, null);
+    const provider = { id: "", ...PRESETS[preset] };
+    if (preset === "gateway") provider.name = t("spext.asr.gateway.name");
+    const result = await saveProvider(provider, null);
     setAdding(false);
     if (typeof result === "string") notify({ title: errorText(t, result) });
   };
@@ -352,7 +352,11 @@ export const AsrSettingsPage: React.FC = () => {
       <SettingsGroup>
         <SettingContainer
           title={t("spext.asr.route.title")}
-          description={t("spext.asr.route.description")}
+          description={
+            gateway
+              ? t("spext.asr.gateway.active", { name: gateway.name })
+              : t("spext.asr.route.description")
+          }
           grouped
           layout="horizontal"
         >
