@@ -54,6 +54,26 @@ export const onlineRoute = (id: string) => `${ONLINE_PREFIX}${id}`;
 export const providerIdOf = (route: string | null | undefined) =>
   route?.startsWith(ONLINE_PREFIX) ? route.slice(ONLINE_PREFIX.length) : null;
 
+/** 新建自建识别翻译服务时的初始配置（识别时间大致和录音等长，超时给宽一些）。 */
+export const GATEWAY_PRESET: Omit<AsrProvider, "id"> = {
+  kind: "gateway",
+  name: "",
+  base_url: "http://127.0.0.1:8080",
+  model: "",
+  timeout_secs: 30,
+};
+
+/**
+ * 启用了的自建识别翻译服务：默认识别方式选的是它，并且同意过上传。
+ * 和后端 `AsrSettings::gateway` 的判断一致。
+ */
+export const activeGateway = (settings: AsrSettings): AsrProvider | null => {
+  if (settings.consented_at == null) return null;
+  const id = providerIdOf(settings.default_route);
+  const provider = settings.providers?.find((p) => p.id === id);
+  return provider?.kind === "gateway" ? provider : null;
+};
+
 /** 接口地址里的主机名（说明里显示录音会发到哪里）。 */
 export const hostOf = (baseUrl: string) => {
   try {

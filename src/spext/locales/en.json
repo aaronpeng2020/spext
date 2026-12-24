@@ -29,7 +29,7 @@
   "modes": {
     "sidebar": "Modes",
     "title": "Input modes",
-    "description": "Each mode has its own shortcut; the shortcut you press decides how your speech is typed: as transcribed, or corrected by an LLM.",
+    "description": "Each mode has its own shortcut. The shortcut you press decides whether the text is typed as spoken, corrected first, or translated.",
     "add": "New mode",
     "newName": "New mode",
     "name": "Mode name",
@@ -69,6 +69,7 @@
     "list": {
       "raw": "Types the transcript as is",
       "withPostProcess": "Corrected by an LLM before typing",
+      "corrected": "Corrected before typing",
       "none": "No mode is enabled. Enable or add one on the Modes page.",
       "noPostProcess": "No mode uses LLM post-processing. Turn it on for a mode on the Modes page."
     },
@@ -130,10 +131,11 @@
     },
     "providers": {
       "title": "Online providers",
-      "description": "Any OpenAI-compatible transcription endpoint (/v1/audio/transcriptions): OpenAI, Groq, or a self-hosted service such as whisper.cpp. The whole recording is uploaded when you release the shortcut.",
+      "description": "Any OpenAI-compatible transcription endpoint (/v1/audio/transcriptions): OpenAI, Groq, or a self-hosted server such as whisper.cpp. Also a self-hosted service that recognizes, corrects and translates. The whole recording is uploaded when you release the shortcut.",
       "empty": "No providers yet.",
       "add": "Add provider",
       "presets": {
+        "gateway": "Self-hosted recognition & translation",
         "openai": "OpenAI",
         "groq": "Groq",
         "custom": "Local / self-hosted"
@@ -171,6 +173,21 @@
       "nameDescription": "Shown in the recognizer options, the overlay and History.",
       "modelDescription": "The provider's model name, such as whisper-large-v3-turbo or gpt-4o-mini-transcribe. Self-hosted services often ignore it.",
       "languageDescription": "Tells the service which language is spoken. For mixed Chinese and English, choose Chinese."
+    },
+    "gateway": {
+      "name": "Self-hosted",
+      "active": "“{{name}}” does recognition, correction and translation for every mode. No local model or LLM is used.",
+      "baseUrlDescription": "The host is enough; /v1 is added. Recognition uses /transcribe and translation uses /translate.",
+      "consent": "It also corrects and translates: text you translate is sent to the same address.",
+      "correct": "Correction",
+      "correctDescription": "Drops fillers and repetitions and smooths the sentence before typing.",
+      "link": "Have your own recognition service? Enter its address, no download needed",
+      "title": "Use your own service",
+      "subtitle": "It recognizes, corrects and translates. Nothing to download.",
+      "urlPlaceholder": "https://",
+      "privacy": "Once on, recordings of what you say and text you translate are sent to this address. The key is kept in the system keychain (Credential Manager on Windows).",
+      "enable": "Check and Turn On",
+      "checking": "Checking…"
     },
     "errors": {
       "name-required": "Enter a name",
@@ -675,7 +692,7 @@
       "copiedTitle": "Translation Copied",
       "copied": "The selection couldn't be replaced (it changed while translating, it isn't editable, or the paste method can't replace it). Your text wasn't touched; the translation is on the clipboard.",
       "failedTitle": "Translation Failed",
-      "failed": "Nothing was replaced and your text wasn't touched. The selection may be too long or unreadable, or the LLM isn't set up or timed out."
+      "failed": "Nothing was replaced and your text wasn't touched. The selection may be too long or unreadable, or the translation service isn't set up or timed out."
     },
     "reason": {
       "not_configured": "no provider set up",
@@ -688,7 +705,8 @@
       "length_mismatch": "length too different from the original",
       "dropped_terms": "a lexicon term was dropped",
       "too_long": "selection too long (max 4000 characters)",
-      "unreadable": "couldn't read the selection"
+      "unreadable": "couldn't read the selection",
+      "unsupported_language": "the translation service doesn't support this language"
     },
     "copied": {
       "selection_changed": "the selection changed",

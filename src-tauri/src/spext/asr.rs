@@ -18,7 +18,8 @@ use crate::tray_i18n::TrayStrings;
 use log::{debug, info, warn};
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use spext_core::asr::{self as core, AsrError, AudioFormat, Route};
+use spext_core::asr::{self as core, AsrError, AudioFormat, Route, Transcript};
+use spext_core::gateway;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
@@ -38,13 +39,15 @@ const TEST_CLIP_SECS: f32 = 1.0;
 // ---------------------------------------------------------------------------
 // 设置
 
-/// 服务商的接口类型。现在只有 OpenAI 兼容的转写接口；国内厂商的流式接口以后加在这里
-/// （见 docs/m1.md 工作包 6「国内厂商的流式接口」）。
+/// 服务商的接口类型。国内厂商的流式接口以后加在这里（见 docs/m1.md 工作包 6「国内厂商的流式接口」）。
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum AsrProviderKind {
+    /// OpenAI 兼容的转写接口。
     #[default]
     OpenaiCompatible,
+    /// 自建识别翻译服务（`spext_core::gateway`）：设成默认后识别、校正、翻译都由它做，见 `spext::gateway`。
+    Gateway,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type, Default)]
@@ -73,6 +76,7 @@ pub struct AsrProvider {
     pub kind: AsrProviderKind,
     /// 例如 `https://api.groq.com/openai/v1`，后面自动接 `/audio/transcriptions`。
     pub base_url: String,
+    /// 自建服务不用填。
     pub model: String,
     /// `None` 跟随 Handy 的识别语言（`auto` 时不传）。
     #[serde(default)]
@@ -147,14 +151,26 @@ impl AsrSettings {
         self.providers.iter().find(|p| p.id == id)
     }
 
-    fn api_key(&self, id: &str) -> String {
+    pub(crate) fn api_key(&self, id: &str) -> String {
         self.api_keys.get(id).cloned().unwrap_or_default()
     }
 
-    /// 这次输入的识别方式（见 `spext_core::asr::resolve`）。
+    /// 启用了的自建服务：默认识别方式选的是它，并且同意过上传。
+    pub(crate) fn gateway(&self) -> Option<&AsrProvider> {
+        self.consented_at?;
+        match core::parse_route(Some(&self.default_route))? {
+            Route::Online(id) => self
+                .provider(&id)
+                .filter(|p| p.kind == AsrProviderKind::Gateway),
+            Route::Local => None,
+        }
+    }
+
+    /// 这次输入的识别方式（见 `spext_core::asr::resolve`）。启用了自建服务时所有模式都用它，
+    /// 模式里以前选的本地模型或别的服务商不再生效。
     fn route(&self, mode_choice: Option<&str>) -> Route {
         core::resolve(
-            mode_choice,
+            mode_choice.filter(|_| self.gateway().is_none()),
             Some(&self.default_route),
             |id| self.provider(id).is_some(),
             self.consented_at.is_some(),
@@ -199,6 +215,14 @@ fn save(app: &AppHandle, settings: &AsrSettings) -> Result<(), String> {
         .map_err(|e| format!("Failed to save online recognition settings: {e}"))
 }
 
+/// 用户在界面里改了设置：存盘，并更新托盘（启用自建服务后不再列本地模型）。
+/// 不放进 [`save`]：托盘更新时又会读这份设置。
+fn save_and_refresh(app: &AppHandle, settings: &AsrSettings) -> Result<(), String> {
+    save(app, settings)?;
+    crate::tray::update_tray_menu(app);
+    Ok(())
+}
+
 fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -224,7 +248,7 @@ fn normalize(mut p: AsrProvider) -> Result<AsrProvider, String> {
     if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
         return Err("invalid-url".into());
     }
-    if p.model.is_empty() {
+    if p.model.is_empty() && p.kind != AsrProviderKind::Gateway {
         return Err("model-required".into());
     }
     Ok(p)
@@ -304,7 +328,7 @@ pub fn save_asr_provider(
     if cleared {
         super::secrets::forget_asr_key(&saved.id);
     }
-    save(&app, &settings)?;
+    save_and_refresh(&app, &settings)?;
     Ok(saved)
 }
 
@@ -316,7 +340,7 @@ pub fn delete_asr_provider(app: AppHandle, id: String) -> Result<(), String> {
     let mut settings = load(&app);
     delete_in(&mut settings, &id);
     super::secrets::forget_asr_key(&id);
-    save(&app, &settings)
+    save_and_refresh(&app, &settings)
 }
 
 /// 设全局默认的识别方式。选线上服务商前必须已经同意过（`set_asr_consent`）。
@@ -326,7 +350,7 @@ pub fn set_asr_default_route(app: AppHandle, route: String) -> Result<(), String
     let _guard = lock();
     let mut settings = load(&app);
     set_default_in(&mut settings, &route)?;
-    save(&app, &settings)
+    save_and_refresh(&app, &settings)
 }
 
 /// 用户在说明里点了「启用」：之后线上识别才会生效。
@@ -336,7 +360,7 @@ pub fn set_asr_consent(app: AppHandle) -> Result<i64, String> {
     let _guard = lock();
     let mut settings = load(&app);
     let at = *settings.consented_at.get_or_insert_with(now_ms);
-    save(&app, &settings)?;
+    save_and_refresh(&app, &settings)?;
     Ok(at)
 }
 
@@ -369,9 +393,9 @@ pub async fn test_asr_provider(
     let (bytes, result) = request(&plan, &silence).await;
     let latency_ms = started.elapsed().as_millis() as u64;
     result
-        .map(|text| AsrTestResult {
+        .map(|t| AsrTestResult {
             latency_ms,
-            text,
+            text: t.text,
             bytes: bytes as u64,
         })
         .map_err(|e| format!("{}: {e}", e.reason()))
@@ -451,16 +475,30 @@ pub fn begin(app: &AppHandle, binding_id: &str) -> bool {
             "Online recognition for this dictation: {} ({})",
             plan.provider.name, plan.provider.model
         );
-        let url = core::endpoint(&plan.provider.base_url);
-        tauri::async_runtime::spawn(async move {
-            if let Ok(client) = client() {
-                let _ = client.head(url).timeout(CONNECT_TIMEOUT).send().await;
-            }
-        });
+        let plan = plan.clone();
+        tauri::async_runtime::spawn(async move { warm_up(&plan).await });
     }
     let online = plan.is_some();
     *ACTIVE.lock().unwrap_or_else(|e| e.into_inner()) = Some((binding_id.to_string(), plan));
     online
+}
+
+/// 说话的时候先把连接建好。自建服务闲久了会休眠，带上密钥真的请求一次才叫得醒它。
+async fn warm_up(plan: &OnlinePlan) {
+    let provider = &plan.provider;
+    let Ok(client) = client() else {
+        return;
+    };
+    let request = match provider.kind {
+        AsrProviderKind::Gateway => client
+            .get(gateway::models_url(&provider.base_url))
+            .bearer_auth(plan.api_key.trim())
+            .timeout(Duration::from_secs(provider.timeout_secs.into())),
+        AsrProviderKind::OpenaiCompatible => client
+            .head(core::endpoint(&provider.base_url))
+            .timeout(CONNECT_TIMEOUT),
+    };
+    let _ = request.send().await;
 }
 
 /// 开始录音时定下的计划；没有（或不是这个 binding 的）就现在重新定。
@@ -471,7 +509,7 @@ fn take_plan(app: &AppHandle, binding_id: &str) -> Option<OnlinePlan> {
     }
 }
 
-fn client() -> Result<&'static reqwest::Client, AsrError> {
+pub(super) fn client() -> Result<&'static reqwest::Client, AsrError> {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     if let Some(client) = CLIENT.get() {
         return Ok(client);
@@ -486,7 +524,7 @@ fn client() -> Result<&'static reqwest::Client, AsrError> {
     Ok(CLIENT.get_or_init(|| client))
 }
 
-fn classify(e: reqwest::Error) -> AsrError {
+pub(super) fn classify(e: reqwest::Error) -> AsrError {
     if e.is_timeout() {
         AsrError::Timeout
     } else if e.is_connect() || e.is_request() {
@@ -513,24 +551,42 @@ fn without_url(e: &reqwest::Error) -> String {
 pub(crate) async fn request(
     plan: &OnlinePlan,
     samples: &[f32],
-) -> (usize, Result<String, AsrError>) {
-    if plan.provider.base_url.is_empty() || plan.provider.model.is_empty() {
+) -> (usize, Result<Transcript, AsrError>) {
+    let provider = &plan.provider;
+    let is_gateway = provider.kind == AsrProviderKind::Gateway;
+    if provider.base_url.is_empty() || (provider.model.is_empty() && !is_gateway) {
         return (0, Err(AsrError::NotConfigured));
     }
-    let (audio, format) = core::encode(samples, plan.provider.audio_format.into());
-    let boundary = format!("spext-{}", uuid::Uuid::now_v7().simple());
-    let body = core::multipart(&boundary, &plan.request.fields(), format, &audio);
-    let size = body.body.len();
+    let (audio, format) = core::encode(samples, provider.audio_format.into());
     let audio_secs = samples.len() as f32 / core::SAMPLE_RATE as f32;
+    let (url, timeout, content_type, body) = if is_gateway {
+        // 自建服务直接收音频
+        (
+            gateway::transcribe_url(&provider.base_url),
+            gateway::timeout(provider.timeout_secs, audio_secs),
+            format.mime().to_string(),
+            audio,
+        )
+    } else {
+        let boundary = format!("spext-{}", uuid::Uuid::now_v7().simple());
+        let form = core::multipart(&boundary, &plan.request.fields(), format, &audio);
+        (
+            core::endpoint(&provider.base_url),
+            core::timeout(provider.timeout_secs, audio_secs),
+            form.content_type,
+            form.body,
+        )
+    };
+    let size = body.len();
     let client = match client() {
         Ok(c) => c,
         Err(e) => return (size, Err(e)),
     };
     let mut builder = client
-        .post(core::endpoint(&plan.provider.base_url))
-        .timeout(core::timeout(plan.provider.timeout_secs, audio_secs))
-        .header(reqwest::header::CONTENT_TYPE, body.content_type)
-        .body(body.body);
+        .post(url)
+        .timeout(timeout)
+        .header(reqwest::header::CONTENT_TYPE, content_type)
+        .body(body);
     if !plan.api_key.trim().is_empty() {
         builder = builder.bearer_auth(plan.api_key.trim());
     }
@@ -539,7 +595,11 @@ pub(crate) async fn request(
         let response = builder.send().await.map_err(classify)?;
         let status = response.status().as_u16();
         let text = response.text().await.map_err(classify)?;
-        core::parse_response(status, &text)
+        if is_gateway {
+            gateway::parse_transcript(status, &text)
+        } else {
+            core::parse_response(status, &text).map(Transcript::from)
+        }
     }
     .await;
     debug!(
@@ -615,20 +675,21 @@ pub(crate) async fn run_online<T>(
     plan: &OnlinePlan,
     samples: Vec<f32>,
     local_model: Option<String>,
-    finish_online: impl FnOnce(String) -> T,
+    finish_online: impl FnOnce(Transcript) -> T,
     local: impl FnOnce(Vec<f32>) -> anyhow::Result<T>,
 ) -> Run<T> {
     let started = Instant::now();
     let (_, result) = request(plan, &samples).await;
     let latency_ms = Some(started.elapsed().as_millis() as u64);
     let provider = plan.provider.name.clone();
+    let model = Some(plan.provider.model.clone()).filter(|m| !m.is_empty());
     match result {
-        Ok(text) => Run {
-            result: Ok(finish_online(text)),
+        Ok(transcript) => Run {
+            result: Ok(finish_online(transcript)),
             record: AsrRecord {
                 engine: "online".into(),
                 provider: Some(provider),
-                model: Some(plan.provider.model.clone()),
+                model,
                 error: None,
                 latency_ms,
             },
@@ -655,7 +716,7 @@ pub(crate) async fn run_online<T>(
                     record: AsrRecord {
                         engine: "online".into(),
                         provider: Some(provider.clone()),
-                        model: Some(plan.provider.model.clone()),
+                        model,
                         error: Some(error.reason().into()),
                         latency_ms,
                     },
@@ -680,19 +741,30 @@ fn local_model(app: &AppHandle) -> Option<String> {
 }
 
 /// 线上识别的文本和本地的一样过 Handy 的整理（简繁转换、自定义词、口头禅、空白）和 SPEXT 规则层。
-fn finish_online(text: String, plan: &OnlinePlan, app_settings: &AppSettings) -> Transcription {
+/// 服务顺带给的整理稿也这样过一遍，记下来给「听写并校正」和语音翻译用（见 `spext::gateway`）。
+fn finish_online(
+    transcript: Transcript,
+    plan: &OnlinePlan,
+    app_settings: &AppSettings,
+) -> Transcription {
     let language = plan.request.language.clone();
     let evidence = match &language {
         Some(lang) => OutputLanguageEvidence::UserSelected(lang.clone()),
         None => OutputLanguageEvidence::Unknown,
     };
-    let text = crate::managers::transcription::post_process_transcription_text(
-        text,
-        app_settings,
-        false,
-        &evidence,
-        &[],
-    );
+    let clean = |text| {
+        crate::managers::transcription::post_process_transcription_text(
+            text,
+            app_settings,
+            false,
+            &evidence,
+            &[],
+        )
+    };
+    let text = clean(transcript.text);
+    if let Some(polished) = transcript.polished {
+        super::gateway::remember(&text, clean(polished));
+    }
     Transcription {
         text,
         language: language.map(|l| LanguageDecision {
@@ -932,7 +1004,7 @@ mod tests {
     async fn the_request_is_an_openai_transcription_upload() {
         let (base, rx) = mock(Some((200, r#"{"text":"你好 SPEXT"}"#)), Duration::ZERO);
         let (size, result) = request(&plan(&base, "sk-test"), &speech()).await;
-        assert_eq!(result, Ok("你好 SPEXT".into()));
+        assert_eq!(result.unwrap().text, "你好 SPEXT");
         let raw = rx.recv().unwrap();
         let head_end = find(&raw, b"\r\n\r\n").unwrap();
         let head = String::from_utf8_lossy(&raw[..head_end]);
@@ -960,10 +1032,82 @@ mod tests {
         let mut p = plan(&base, "  ");
         p.provider.audio_format = AsrAudioFormat::Wav;
         let (_, result) = request(&p, &speech()).await;
-        assert_eq!(result, Ok("ok".into()));
+        assert_eq!(result.unwrap().text, "ok");
         let raw = String::from_utf8_lossy(&rx.recv().unwrap()).to_string();
         assert!(!raw.to_lowercase().contains("authorization"));
         assert!(raw.contains("filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\nRIFF"));
+    }
+
+    fn gateway(base_url: &str) -> AsrProvider {
+        AsrProvider {
+            kind: AsrProviderKind::Gateway,
+            model: String::new(),
+            ..provider(base_url)
+        }
+    }
+
+    #[tokio::test]
+    async fn a_gateway_gets_the_audio_itself_and_returns_both_texts() {
+        let reply = r#"{"text":"后天开会。","result_text":"明天，不对，后天开会。","result_text_v2":"后天开会。"}"#;
+        let (base, rx) = mock(Some((200, reply)), Duration::ZERO);
+        let p = OnlinePlan::new(gateway(&base), "key-1".into(), &app_settings());
+        let (size, result) = request(&p, &speech()).await;
+        assert_eq!(
+            result,
+            Ok(Transcript {
+                text: "明天，不对，后天开会。".into(),
+                polished: Some("后天开会。".into()),
+            })
+        );
+        let raw = rx.recv().unwrap();
+        let head_end = find(&raw, b"\r\n\r\n").unwrap();
+        let head = String::from_utf8_lossy(&raw[..head_end]);
+        assert!(head.starts_with("POST /v1/transcribe HTTP/1.1"), "{head}");
+        assert!(head.contains("authorization: Bearer key-1"), "{head}");
+        assert!(head.contains("content-type: audio/flac"), "{head}");
+        assert_eq!(raw.len() - head_end - 4, size);
+        assert!(raw[head_end + 4..].starts_with(b"fLaC"));
+    }
+
+    #[tokio::test]
+    async fn warming_up_a_gateway_reaches_the_service() {
+        let (base, rx) = mock(Some((200, "{}")), Duration::ZERO);
+        warm_up(&OnlinePlan::new(
+            gateway(&base),
+            "key-1".into(),
+            &app_settings(),
+        ))
+        .await;
+        let head = String::from_utf8_lossy(&rx.recv().unwrap()).to_string();
+        assert!(head.starts_with("GET /v1/models HTTP/1.1"), "{head}");
+        assert!(head.contains("authorization: Bearer key-1"), "{head}");
+    }
+
+    #[test]
+    fn a_default_gateway_takes_over_every_mode() {
+        let mut s = AsrSettings::default();
+        let new = |p: AsrProvider| AsrProvider {
+            id: String::new(),
+            ..p
+        };
+        // 自建服务不用填模型
+        let own = upsert_in(&mut s, new(gateway("http://127.0.0.1:1")), None).unwrap();
+        let other = upsert_in(&mut s, new(provider("http://127.0.0.1:2/v1")), None).unwrap();
+        let route = |p: &AsrProvider| format!("online:{}", p.id);
+        // 没同意、不是默认：不算启用
+        s.default_route = route(&own);
+        assert!(s.gateway().is_none());
+        s.consented_at = Some(1);
+        s.default_route = route(&other);
+        assert!(s.gateway().is_none());
+        assert_eq!(s.route(Some("local")), Route::Local);
+        assert_eq!(s.route(Some(&route(&own))), Route::Online(own.id.clone()));
+        // 设成默认：模式里选的别的识别方式不再生效
+        s.default_route = route(&own);
+        assert_eq!(s.gateway().map(|p| p.id.as_str()), Some(own.id.as_str()));
+        for choice in [None, Some("local"), Some(route(&other).as_str())] {
+            assert_eq!(s.route(choice), Route::Online(own.id.clone()), "{choice:?}");
+        }
     }
 
     #[tokio::test]
@@ -971,7 +1115,7 @@ mod tests {
         let (base, _rx) = mock(None, Duration::ZERO);
         let started = Instant::now();
         let (_, result) = request(&plan(&base, ""), &speech()).await;
-        assert_eq!(result, Err(AsrError::Timeout));
+        assert_eq!(result.unwrap_err(), AsrError::Timeout);
         // 设定 2 秒 + 1 秒录音 / 4
         assert!(
             started.elapsed() < Duration::from_secs(4),
@@ -1029,7 +1173,7 @@ mod tests {
     async fn success_is_recorded_as_online() {
         let (base, _rx) = mock(Some((200, r#"{"text":"hi"}"#)), Duration::ZERO);
         let p = plan(&base, "");
-        let run = run_online(&p, speech(), Some("qwen3".into()), |t| t, local_ok).await;
+        let run = run_online(&p, speech(), Some("qwen3".into()), |t| t.text, local_ok).await;
         assert_eq!(run.result.unwrap(), "hi");
         assert_eq!(run.record.engine, "online");
         assert_eq!(run.record.provider.as_deref(), Some("Mock"));
@@ -1042,7 +1186,7 @@ mod tests {
     async fn failure_falls_back_to_the_local_model() {
         let (base, _rx) = mock(Some((503, "")), Duration::ZERO);
         let p = plan(&base, "");
-        let run = run_online(&p, speech(), Some("qwen3".into()), |t| t, local_ok).await;
+        let run = run_online(&p, speech(), Some("qwen3".into()), |t| t.text, local_ok).await;
         assert_eq!(run.result.unwrap(), "local text");
         assert_eq!(run.record.engine, "local");
         assert_eq!(run.record.model.as_deref(), Some("qwen3"));
@@ -1056,7 +1200,7 @@ mod tests {
     async fn timeout_falls_back_too() {
         let (base, _rx) = mock(None, Duration::ZERO);
         let p = plan(&base, "");
-        let run = run_online(&p, speech(), Some("qwen3".into()), |t| t, local_ok).await;
+        let run = run_online(&p, speech(), Some("qwen3".into()), |t| t.text, local_ok).await;
         assert_eq!(run.result.unwrap(), "local text");
         assert_eq!(run.record.error.as_deref(), Some("timeout"));
     }
@@ -1073,7 +1217,7 @@ mod tests {
             &p,
             speech(),
             None,
-            |t| t,
+            |t| t.text,
             |_| {
                 local_called = true;
                 Ok(String::new())
@@ -1097,7 +1241,11 @@ mod tests {
         let p = plan("http://127.0.0.1:1/v1", "");
         let mut s = app_settings();
         s.chinese_script = crate::settings::ChineseScript::Simplified;
-        let t = finish_online("我們用Tauri開發,嗯好的".into(), &p, &s);
+        let t = finish_online(
+            Transcript::from("我們用Tauri開發,嗯好的".to_string()),
+            &p,
+            &s,
+        );
         assert_eq!(t.text, "我们用 Tauri 开发，好的");
         assert_eq!(t.language.unwrap().language.as_deref(), Some("zh"));
     }
@@ -1197,8 +1345,9 @@ mod tests {
     ///   SPEXT_ASR_E2E_N=20 SPEXT_ASR_E2E_OUT=/tmp/out.tsv cargo test --lib e2e_online -- --ignored --nocapture
     /// ```
     ///
-    /// 可选：`SPEXT_ASR_E2E_FORMAT=wav`、`SPEXT_ASR_E2E_MODEL`、`SPEXT_ASR_E2E_KEY`、`SPEXT_ASR_E2E_PROMPT`。
-    /// 输出 TSV：id、参考文本、识别结果、请求用时（毫秒）、上传字节数、录音秒数。
+    /// 可选：`SPEXT_ASR_E2E_FORMAT=wav`、`SPEXT_ASR_E2E_MODEL`、`SPEXT_ASR_E2E_KEY`、`SPEXT_ASR_E2E_PROMPT`、
+    /// `SPEXT_ASR_E2E_KIND=gateway`（自建识别翻译服务）。
+    /// 输出 TSV：id、参考文本、识别结果、「听写并校正」的结果（只有自建服务有）、请求用时（毫秒）、上传字节数、录音秒数。
     #[tokio::test]
     #[ignore]
     async fn e2e_online() {
@@ -1217,6 +1366,9 @@ mod tests {
         if let Some(model) = env("SPEXT_ASR_E2E_MODEL") {
             p.model = model;
         }
+        if env("SPEXT_ASR_E2E_KIND").as_deref() == Some("gateway") {
+            p.kind = AsrProviderKind::Gateway;
+        }
         if env("SPEXT_ASR_E2E_FORMAT").as_deref() == Some("wav") {
             p.audio_format = AsrAudioFormat::Wav;
         }
@@ -1224,14 +1376,16 @@ mod tests {
         s.custom_words.clear();
         s.chinese_script = crate::settings::ChineseScript::Simplified;
         let plan = OnlinePlan::new(p, env("SPEXT_ASR_E2E_KEY").unwrap_or_default(), &s);
-        let mut out = String::from("id\tref\thyp\tlatency_ms\tbytes\taudio_secs\n");
+        let mut out = String::from("id\tref\thyp\tcorrected\tlatency_ms\tbytes\taudio_secs\n");
         let lines = std::fs::read_to_string(&manifest).unwrap();
         for line in lines.lines().take(n) {
             let item: serde_json::Value = serde_json::from_str(line).unwrap();
             let samples =
                 crate::audio_toolkit::read_wav_samples(item["wav"].as_str().unwrap()).unwrap();
             let audio_secs = samples.len() as f32 / 16_000.0;
-            let (bytes, _) = request(&plan, &samples).await; // 只为记下大小；也让连接热起来
+            let bytes = core::encode(&samples, plan.provider.audio_format.into())
+                .0
+                .len();
             let started = Instant::now();
             let run = run_online(
                 &plan,
@@ -1246,11 +1400,16 @@ mod tests {
                 .result
                 .map(|t| t.text)
                 .unwrap_or_else(|e| format!("ERROR {e}"));
+            let corrected = super::super::gateway::correct("", &text);
             let row = format!(
-                "{}\t{}\t{}\t{}\t{}\t{:.2}\n",
+                "{}\t{}\t{}\t{}\t{}\t{}\t{:.2}\n",
                 item["id"].as_str().unwrap_or(""),
                 item["ref"].as_str().unwrap_or(""),
                 text,
+                match corrected.spext_correction.and_then(|c| c.reason) {
+                    Some(reason) => format!("[{reason}]"),
+                    None => corrected.final_text,
+                },
                 latency,
                 bytes,
                 audio_secs

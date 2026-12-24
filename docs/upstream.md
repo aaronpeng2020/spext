@@ -193,6 +193,22 @@ SPEXT 的代码在 `src-tauri/src/spext/{modes,hotkeys,llm,history}.rs`、`src/s
 - 上游给 `NoticeCode` 加了新代码不受影响；上游改了 `tray_title` 的写法（比如不再从翻译文件生成），两个 SPEXT 代码跟着改。
 - 上游自己加了线上识别（Handy 目前定位完全离线，可能性不大），要评估两套怎么合。
 
+### 自建识别翻译服务
+
+「线上识别」里类型是 `gateway` 的服务商：设成默认识别方式后，识别、校正、翻译都由它做。逻辑在 `crates/spext-core/src/gateway.rs`（地址、请求体、结果解析、语言编号）、`src-tauri/src/spext/gateway.rs`（取整理稿当校正结果、调翻译接口）、`src/spext/asr/`（`useGateway.ts`、`GatewayStep.tsx`、`GatewayStatus.tsx`）。上游文件里只有下面这些调用点，作用都是启用后不显示用不上的本地模型和 LLM 选项：
+
+| 文件 | 改动 | 原因 |
+|------|------|------|
+| `src-tauri/src/tray.rs` | `MenuInputs` 加 `hide_models`，为真时从菜单里去掉模型子菜单、「卸载模型」和后面的分隔线 | 没有本地模型时托盘不列模型 |
+| `src/components/Sidebar.tsx` | 按 `useEngineSettings()` 收起「模型」「后处理」页 | 设置界面 |
+| `src/components/footer/Footer.tsx` | 启用时用 `<GatewayStatus />` 代替 `<ModelSelector />` | 底栏显示服务名 |
+| `src/components/settings/advanced/AdvancedSettings.tsx` | 「卸载模型」「长录音分段」两项按 `showModels` 显示 | 只对本地模型有用 |
+| `src/components/onboarding/OnboardingFlow.tsx` | 启用时跳过 `model`、`correction` 两步，`modelReady` 为真；`model` 这一步可以换成 `<GatewayStep />` | 引导里填地址和密钥 |
+| `src/components/onboarding/screens/Model.tsx` | 加 `extra`（选项下面的内容） | 放「有自建的识别翻译服务？」入口 |
+| `src/components/onboarding/screens/TryIt.tsx` | `model` 只要 `name`；`onChangeModel` 可以不传，不传就不显示「试试更快的模型」 | 用服务时没有模型可换 |
+
+合并上游时重点看：引导的步骤（`STEP_ORDER`）或「模型就绪」的判断变了，`OnboardingFlow.tsx` 里的两处跟着改；托盘菜单的结构变了，`hide_models` 去掉的几项跟着改。
+
 ### 本机内置 LLM（M1 工作包 7）
 
 逻辑在 `crates/spext-llm/`（模型目录、按硬件推荐、启动和守护 llama-server、本机 HTTP）、`src-tauri/src/spext/local_llm.rs`（服务商、按需启动、空闲卸载、预热、下载）、`src/spext/local-llm/`（设置面板、引导步骤、致谢）。llama-server 由 `crates/spext-llm/build-llama-server.sh` / `.ps1` 从固定版本的 llama.cpp 源码编译，放进 `src-tauri/resources/spext-llm/`（不入库，由 Handy 已有的 `resources/**/*` 打包）。上游文件里只有下面这些调用点（设计见 [m1.md](m1.md) 工作包 7）：

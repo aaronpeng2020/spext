@@ -22,6 +22,7 @@ import {
 } from "@/spext/autocomplete/AutocompleteSettings";
 import { SyncSettingsPage, SyncSidebarIcon } from "@/spext/sync/SyncSettings";
 import SpextMark from "@/spext/brand/SpextMark";
+import { useEngineSettings } from "@/spext/asr/useGateway";
 import { useSettings } from "../hooks/useSettings";
 import {
   GeneralSettings,
@@ -136,9 +137,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const { t } = useTranslation();
   const { settings } = useSettings();
+  // SPEXT: with a self-hosted service, unused local models and LLMs are hidden
+  const { showModels, showLlm } = useEngineSettings();
 
   const availableSections = Object.entries(SECTIONS_CONFIG)
     .filter(([_, config]) => config.enabled(settings))
+    .filter(
+      ([id]) =>
+        (id !== "models" || showModels) && (id !== "postprocessing" || showLlm),
+    )
     .map(([id, config]) => ({ id: id as SidebarSection, ...config }));
 
   return (

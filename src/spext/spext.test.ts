@@ -8,6 +8,8 @@ import enOverrides from "./locales/overrides/en.json";
 import zhOverrides from "./locales/overrides/zh.json";
 import spextEn from "./locales/en.json";
 import spextZh from "./locales/zh.json";
+import { activeGateway, onlineRoute } from "./asr/asrStore";
+import { usesOwnPrompt } from "./modes/ownPrompt";
 import { spextShortcutError } from "./modes/shortcutErrors";
 import {
   canConfirmJoin,
@@ -29,7 +31,7 @@ import {
   syncChangedHistory,
   syncChangedSettings,
 } from "./sync/syncLogic";
-import type { JoinPreviewView, SyncView } from "@/bindings";
+import type { AsrProvider, JoinPreviewView, Mode, SyncView } from "@/bindings";
 import type { TFunction } from "i18next";
 import en from "@/i18n/locales/en/translation.json";
 import zh from "@/i18n/locales/zh/translation.json";
@@ -316,5 +318,47 @@ assert.equal(
   joinReducer(JOIN_START, { type: "previewed", preview }).step,
   "input",
 );
+
+// 自建识别翻译服务：设成默认并且同意过上传才算启用（和后端 AsrSettings::gateway 一致）
+{
+  const provider = (id: string, kind: AsrProvider["kind"]): AsrProvider => ({
+    id,
+    kind,
+    name: id,
+    base_url: "https://asr.example.com",
+    model: "",
+  });
+  const providers = [
+    provider("own", "gateway"),
+    provider("other", "openai_compatible"),
+  ];
+  const active = (default_route: string, consented_at: number | null = 1) =>
+    activeGateway({ providers, default_route, consented_at })?.id ?? null;
+  assert.equal(active(onlineRoute("own")), "own");
+  assert.equal(active(onlineRoute("own"), null), null);
+  assert.equal(active(onlineRoute("other")), null);
+  assert.equal(active(onlineRoute("gone")), null);
+  assert.equal(active("local"), null);
+}
+// 自带的校正提示词由自建服务做，用户自己的提示词要 LLM
+{
+  const prompts = ["spext_correct_zh", "email"].map((id) => ({
+    id,
+    name: id,
+    prompt: "",
+  }));
+  const own = (mode: Partial<Mode>, selected = "spext_correct_zh") =>
+    usesOwnPrompt(
+      { id: "m", name: "m", post_process: true, ...mode },
+      prompts,
+      selected,
+    );
+  assert.equal(own({}), false);
+  assert.equal(own({}, "email"), true);
+  assert.equal(own({ prompt_id: "email" }), true);
+  assert.equal(own({ prompt_id: "deleted" }), false);
+  assert.equal(own({ prompt_id: "email", post_process: false }), false);
+  assert.equal(own({ prompt_id: "email", target_language: "en" }), false);
+}
 
 console.log("spext: all assertions passed");

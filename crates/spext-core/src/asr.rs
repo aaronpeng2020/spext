@@ -405,18 +405,41 @@ fn error_message(body: &str) -> String {
     short(body)
 }
 
-/// 把返回的状态码和正文变成识别文本。
-///
-/// 2xx 要求正文是 JSON 且有字符串字段 `text`（可以是空串：没听到说话）。
-pub fn parse_response(status: u16, body: &str) -> Result<String, AsrError> {
+/// 一次线上识别的结果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Transcript {
+    /// 识别文本。
+    pub text: String,
+    /// 服务顺带给的整理稿：去掉了口头禅和重复、理顺了句子（只有 [`crate::gateway`] 有）。
+    pub polished: Option<String>,
+}
+
+impl From<String> for Transcript {
+    fn from(text: String) -> Self {
+        Self {
+            text,
+            polished: None,
+        }
+    }
+}
+
+/// 2xx 的正文解析成 JSON；别的状态码变成带服务说明的错误。
+pub(crate) fn json_body(status: u16, body: &str) -> Result<serde_json::Value, AsrError> {
     if !(200..300).contains(&status) {
         return Err(AsrError::Http {
             status,
             message: error_message(body),
         });
     }
-    let json: serde_json::Value = serde_json::from_str(body.trim())
-        .map_err(|_| AsrError::BadResponse(format!("not JSON: {}", short(body))))?;
+    serde_json::from_str(body.trim())
+        .map_err(|_| AsrError::BadResponse(format!("not JSON: {}", short(body))))
+}
+
+/// 把返回的状态码和正文变成识别文本。
+///
+/// 2xx 要求正文是 JSON 且有字符串字段 `text`（可以是空串：没听到说话）。
+pub fn parse_response(status: u16, body: &str) -> Result<String, AsrError> {
+    let json = json_body(status, body)?;
     match json.get("text") {
         Some(serde_json::Value::String(text)) => Ok(text.trim().to_string()),
         _ => Err(AsrError::BadResponse(format!(

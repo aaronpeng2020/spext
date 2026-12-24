@@ -98,7 +98,9 @@ fn translate_selection(app: &AppHandle) {
     // 修饰键还按着时读选区、按 ⌘C 都会串键
     super::undo::wait_for_modifiers();
     let settings = get_settings(app);
-    if !super::llm::provider_ready(&settings) {
+    // 启用了自建识别翻译服务就用它，不需要 LLM
+    let gateway = super::gateway::active(app);
+    if gateway.is_none() && !super::llm::provider_ready(&settings) {
         info!("Translate selection: no LLM provider is set up");
         raise(app, NoticeCode::TranslateFailed, "not_configured");
         return;
@@ -135,14 +137,24 @@ fn translate_selection(app: &AppHandle) {
                 );
             }
             let terms = super::lexicon::latin_terms(piece, &settings);
-            tauri::async_runtime::block_on(super::translate::translate_text(
-                &settings,
-                piece,
-                target,
-                &terms,
-                ts.base_timeout_ms,
-                super::correction::request,
-            ))
+            tauri::async_runtime::block_on(async {
+                match &gateway {
+                    Some(gateway) => {
+                        super::gateway::translate(gateway, piece, target, &terms).await
+                    }
+                    None => {
+                        super::translate::translate_text(
+                            &settings,
+                            piece,
+                            target,
+                            &terms,
+                            ts.base_timeout_ms,
+                            super::correction::request,
+                        )
+                        .await
+                    }
+                }
+            })
         },
     );
     match outcome {

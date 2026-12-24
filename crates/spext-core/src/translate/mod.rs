@@ -28,10 +28,12 @@ pub enum Failure {
     WrongLanguage,
     LengthMismatch,
     DroppedTerms,
+    /// 翻译服务不支持这种目标语言（自建服务，见 [`crate::gateway::language_id`]）。
+    UnsupportedLanguage,
 }
 
 impl Failure {
-    pub const ALL: [Failure; 9] = [
+    pub const ALL: [Failure; 10] = [
         Self::NotConfigured,
         Self::Timeout,
         Self::RequestFailed,
@@ -41,6 +43,7 @@ impl Failure {
         Self::WrongLanguage,
         Self::LengthMismatch,
         Self::DroppedTerms,
+        Self::UnsupportedLanguage,
     ];
 
     /// 存储和界面翻译用的代码。改了要同步改 `src/spext/locales` 里的 `spext.translate.reason.*`。
@@ -55,6 +58,7 @@ impl Failure {
             Self::WrongLanguage => "wrong_language",
             Self::LengthMismatch => "length_mismatch",
             Self::DroppedTerms => "dropped_terms",
+            Self::UnsupportedLanguage => "unsupported_language",
         }
     }
 
@@ -66,7 +70,7 @@ impl Failure {
     pub fn llm_answered(self) -> bool {
         !matches!(
             self,
-            Self::NotConfigured | Self::Timeout | Self::RequestFailed
+            Self::NotConfigured | Self::Timeout | Self::RequestFailed | Self::UnsupportedLanguage
         )
     }
 }
@@ -85,7 +89,7 @@ impl From<check::Rejection> for Failure {
 }
 
 /// 把一次翻译请求的结果变成可以粘贴的译文。`terms` 见 [`check::protected_terms`]，
-/// `prompt` 是这次的系统消息。目标是中文时再过一遍规则层（全角标点、中英文间距），其他语言不动。
+/// `prompt` 是这次的系统消息。
 pub fn finish(
     source: &str,
     target: &Target,
@@ -100,8 +104,13 @@ pub fn finish(
         LlmResult::Output(o) => o,
     };
     let text = check::check(source, &output, target, terms, prompt)?;
-    let text = check::canonical_terms(&text, terms);
-    Ok(if target.is_chinese() {
+    Ok(normalize(&text, target, terms))
+}
+
+/// 统一译文的写法：术语照词库；目标是中文时再过一遍规则层（全角标点、中英文间距），其他语言不动。
+pub fn normalize(text: &str, target: &Target, terms: &[String]) -> String {
+    let text = check::canonical_terms(text, terms);
+    if target.is_chinese() {
         rules::apply(
             &text,
             &RuleOptions {
@@ -110,7 +119,7 @@ pub fn finish(
         )
     } else {
         text
-    })
+    }
 }
 
 /// 时间预算的默认基础值（毫秒）和每个语义单位加多少。按 docs/m4.md「评测结果」里 4B 的实测延迟定。

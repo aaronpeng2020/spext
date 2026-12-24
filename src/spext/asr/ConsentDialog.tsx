@@ -62,6 +62,9 @@ export const useOnlineConsent = () => {
               host: hostOf(pending.base_url),
             })}
           </p>
+          {pending.kind === "gateway" && (
+            <p>{t("spext.asr.gateway.consent")}</p>
+          )}
           <p className="text-ink-3">{t("spext.asr.consent.overlay")}</p>
           <p className="text-ink-3">{t("spext.asr.consent.fallback")}</p>
         </div>

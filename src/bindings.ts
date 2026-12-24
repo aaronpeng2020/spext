@@ -1793,7 +1793,11 @@ id: string; name: string; kind?: AsrProviderKind;
 /**
  * 例如 `https://api.groq.com/openai/v1`，后面自动接 `/audio/transcriptions`。
  */
-base_url: string; model: string; 
+base_url: string; 
+/**
+ * 自建服务不用填。
+ */
+model: string; 
 /**
  * `None` 跟随 Handy 的识别语言（`auto` 时不传）。
  */
@@ -1807,10 +1811,17 @@ prompt?: string;
  */
 send_custom_words?: boolean; audio_format?: AsrAudioFormat; timeout_secs?: number }
 /**
- * 服务商的接口类型。现在只有 OpenAI 兼容的转写接口；国内厂商的流式接口以后加在这里
- * （见 docs/m1.md 工作包 6「国内厂商的流式接口」）。
+ * 服务商的接口类型。国内厂商的流式接口以后加在这里（见 docs/m1.md 工作包 6「国内厂商的流式接口」）。
  */
-export type AsrProviderKind = "openai_compatible"
+export type AsrProviderKind = 
+/**
+ * OpenAI 兼容的转写接口。
+ */
+"openai_compatible" | 
+/**
+ * 自建识别翻译服务（`spext_core::gateway`）：设成默认后识别、校正、翻译都由它做，见 `spext::gateway`。
+ */
+"gateway"
 /**
  * 历史里记下的识别方式。
  */

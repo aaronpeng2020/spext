@@ -20,6 +20,7 @@ pub mod asr;
 pub mod autocomplete;
 pub mod check;
 pub mod correction;
+pub mod gateway;
 pub mod lexicon;
 pub mod prompt;
 pub mod rules;
